@@ -1,4 +1,7 @@
+import 'dart:io';
 import 'package:file_picker/file_picker.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
@@ -83,13 +86,24 @@ class _LoansPageState extends State<LoansPage>{
     ),
   );
  }
+ Future<String?> _persistAttachment(PlatformFile file) async {
+  if(file.path==null)return null;
+  final root=await getDatabasesPath();
+  final folder=Directory(p.join(root,'loan_attachments'));
+  await folder.create(recursive:true);
+  final safeName=p.basename(file.name).replaceAll(RegExp(r'[^A-Za-z0-9._-]'),'_');
+  final target=p.join(folder.path,DateTime.now().microsecondsSinceEpoch.toString()+'_'+safeName);
+  await File(file.path!).copy(target);
+  return target;
+ }
+
  Future<void> pay(Map<String,Object?> i)async{
   final p=TextEditingController(text:i['remaining_principal'].toString()),s=TextEditingController(text:i['remaining_interest'].toString()),fee=TextEditingController(text:'0');final acc=await DarmaDatabase.instance.getTransactionAccounts('asset');final usable=acc.where((x)=>x['child_count']==0).toList();int? cash=usable.isEmpty?null:usable.first['id'] as int;final files=<PlatformFile>[];if(!mounted)return;
   final ok=await showDialog<bool>(context:context,builder:(d)=>StatefulBuilder(builder:(c,set)=>AlertDialog(title:Text('پرداخت قسط '+i['installment_no'].toString()),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
    TextField(controller:p,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'اصل پرداختی')),TextField(controller:s,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'سود پرداختی')),TextField(controller:fee,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'کارمزد')),
    DropdownButtonFormField<int>(value:cash,decoration:const InputDecoration(labelText:'حساب پرداخت‌کننده'),items:usable.map((x)=>DropdownMenuItem(value:x['id'] as int,child:Text(x['name'] as String))).toList(),onChanged:(v)=>set(()=>cash=v)),
    OutlinedButton.icon(onPressed:()async{final r=await FilePicker.platform.pickFiles(allowMultiple:true);if(r!=null)set(()=>files.addAll(r.files));},icon:const Icon(Icons.attach_file),label:Text('پیوست رسیدها ('+fa(files.length.toString())+')'))
-  ])),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('انصراف')),FilledButton(onPressed:cash==null?null:()async{try{final id=await DarmaDatabase.instance.payLoanInstallment(installmentId:i['id'] as int,financialAccountId:cash!,principalAmount:int.parse(p.text),interestAmount:int.parse(s.text),feeAmount:int.parse(fee.text));for(final f in files){if(f.path!=null)await DarmaDatabase.instance.addLoanPaymentAttachment(paymentId:id,fileName:f.name,filePath:f.path!);}if(d.mounted)Navigator.pop(d,true);}catch(e){ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(e.toString())));}},child:const Text('ثبت پرداخت'))])));
+  ])),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('انصراف')),FilledButton(onPressed:cash==null?null:()async{try{final id=await DarmaDatabase.instance.payLoanInstallment(installmentId:i['id'] as int,financialAccountId:cash!,principalAmount:int.parse(p.text),interestAmount:int.parse(s.text),feeAmount:int.parse(fee.text));for(final f in files){final path=await _persistAttachment(f);if(path!=null)await DarmaDatabase.instance.addLoanPaymentAttachment(paymentId:id,fileName:f.name,filePath:path);}if(d.mounted)Navigator.pop(d,true);}catch(e){ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(e.toString())));}},child:const Text('ثبت پرداخت'))])));
   if(ok==true){await refresh();message('پرداخت قسط ثبت شد');}
  }
 }
