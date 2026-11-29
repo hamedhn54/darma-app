@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
 
 class PeoplePage extends StatefulWidget {
@@ -44,11 +45,116 @@ class _PeoplePageState extends State<PeoplePage> {
   String _amount(Object? value) =>
       _money.format((value as num?)?.toInt() ?? 0);
 
+  String _dateLabel(DateTime? value) {
+    if (value == null) return 'بدون سررسید';
+    final date = Jalali.fromDateTime(value).formatter;
+    return '${date.yyyy}/${date.mm}/${date.dd}';
+  }
+
+  Future<DateTime?> _pickDate(
+    BuildContext context, {
+    required DateTime initialDate,
+    DateTime? firstDate,
+  }) {
+    return showDatePicker(
+      context: context,
+      locale: const Locale('fa'),
+      initialDate: initialDate,
+      firstDate: firstDate ?? DateTime(2000),
+      lastDate: DateTime(2100),
+      helpText: 'انتخاب تاریخ',
+      cancelText: 'انصراف',
+      confirmText: 'تأیید',
+    );
+  }
+
+  Widget _dateField({
+    required String label,
+    required DateTime? value,
+    required VoidCallback onTap,
+    required IconData icon,
+    bool optional = false,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: label,
+          prefixIcon: Icon(icon, color: scheme.primary),
+          suffixIcon: optional
+              ? Icon(Icons.expand_more_rounded, color: scheme.onSurfaceVariant)
+              : const Icon(Icons.calendar_month_rounded),
+        ),
+        child: Text(
+          value == null ? 'انتخاب نشده' : _dateLabel(value),
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            color: value == null ? scheme.onSurfaceVariant : scheme.onSurface,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _formIntro({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    Color? color,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final accent = color ?? scheme.primary;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: accent.withValues(alpha: .22)),
+        gradient: LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [
+            accent.withValues(alpha: .13),
+            scheme.surfaceContainerHighest.withValues(alpha: .48),
+          ],
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: .14),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, color: accent, size: 23),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(
+                  fontWeight: FontWeight.w900, fontSize: 14,
+                )),
+                const SizedBox(height: 3),
+                Text(subtitle, style: TextStyle(
+                  color: scheme.onSurfaceVariant, fontSize: 11, height: 1.5,
+                )),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _editPerson({Map<String, Object?>? person}) async {
-    final name = TextEditingController(
-        text: person?['full_name'] as String? ?? '');
-    final phone =
-        TextEditingController(text: person?['phone'] as String? ?? '');
+    final name = TextEditingController(text: person?['full_name'] as String? ?? '');
+    final phone = TextEditingController(text: person?['phone'] as String? ?? '');
     final note = TextEditingController(text: person?['note'] as String? ?? '');
     final key = GlobalKey<FormState>();
     final result = await showDialog<bool>(
@@ -56,73 +162,85 @@ class _PeoplePageState extends State<PeoplePage> {
       builder: (dialogContext) => Directionality(
         textDirection: ui.TextDirection.rtl,
         child: AlertDialog(
-          title: Text(person == null ? 'افزودن شخص' : 'ویرایش شخص'),
-          content: Form(
-            key: key,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+          titlePadding: const EdgeInsets.fromLTRB(22, 22, 22, 8),
+          contentPadding: const EdgeInsets.fromLTRB(22, 10, 22, 8),
+          actionsPadding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
+          title: Row(children: [
+            Icon(Icons.person_add_alt_1_rounded, color: Theme.of(context).colorScheme.primary),
+            const SizedBox(width: 10),
+            Text(person == null ? 'افزودن شخص' : 'ویرایش اطلاعات شخص'),
+          ]),
+          content: SizedBox(
+            width: 440,
+            child: Form(
+              key: key,
+              child: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  _formIntro(
+                    icon: Icons.contacts_rounded,
+                    title: 'اطلاعات طرف‌حساب',
+                    subtitle: 'اطلاعات تماس و مشخصات شخص را ثبت کنید.',
+                  ),
+                  const SizedBox(height: 18),
                   TextFormField(
                     controller: name,
                     autofocus: true,
+                    textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(
                       labelText: 'نام و نام خانوادگی',
-                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.badge_outlined),
                     ),
                     validator: (value) => value == null || value.trim().isEmpty
-                        ? 'نام شخص را وارد کنید'
-                        : null,
+                        ? 'نام شخص را وارد کنید' : null,
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 13),
                   TextFormField(
                     controller: phone,
                     keyboardType: TextInputType.phone,
+                    textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(
-                      labelText: 'شماره تماس (اختیاری)',
-                      border: OutlineInputBorder(),
+                      labelText: 'شماره تماس',
+                      hintText: 'اختیاری',
+                      prefixIcon: Icon(Icons.phone_rounded),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 13),
                   TextFormField(
                     controller: note,
                     minLines: 2,
                     maxLines: 3,
                     decoration: const InputDecoration(
-                      labelText: 'یادداشت (اختیاری)',
-                      border: OutlineInputBorder(),
+                      labelText: 'یادداشت',
+                      hintText: 'توضیحات تکمیلی (اختیاری)',
+                      alignLabelWithHint: true,
+                      prefixIcon: Icon(Icons.notes_rounded),
                     ),
                   ),
-                ],
+                ]),
               ),
             ),
           ),
           actions: [
-            TextButton(
+            OutlinedButton(
               onPressed: () => Navigator.pop(dialogContext, false),
               child: const Text('انصراف'),
             ),
-            FilledButton(
+            FilledButton.icon(
               onPressed: () async {
                 if (!key.currentState!.validate()) return;
                 try {
                   if (person == null) {
                     await DarmaDatabase.instance.createPerson(
-                      fullName: name.text,
-                      phone: phone.text,
-                      note: note.text,
+                      fullName: name.text, phone: phone.text, note: note.text,
                     );
                   } else {
                     await DarmaDatabase.instance.updatePerson(
                       personId: person['id'] as int,
-                      fullName: name.text,
-                      phone: phone.text,
-                      note: note.text,
+                      fullName: name.text, phone: phone.text, note: note.text,
                     );
                   }
-                  if (dialogContext.mounted) {
-                    Navigator.pop(dialogContext, true);
-                  }
+                  if (dialogContext.mounted) Navigator.pop(dialogContext, true);
                 } catch (error) {
                   if (dialogContext.mounted) {
                     ScaffoldMessenger.of(dialogContext).showSnackBar(
@@ -131,7 +249,8 @@ class _PeoplePageState extends State<PeoplePage> {
                   }
                 }
               },
-              child: const Text('ذخیره'),
+              icon: const Icon(Icons.check_rounded, size: 18),
+              label: const Text('ذخیره اطلاعات'),
             ),
           ],
         ),
@@ -186,55 +305,162 @@ class _PeoplePageState extends State<PeoplePage> {
     }
   }
 
-  Future<void> _createCounterpartyItem(Map<String, Object?> person, String direction) async {
-    final type = direction == 'receivable' ? 'income' : 'expense';
+  Future<void> _createCounterpartyItem(
+    Map<String, Object?> person,
+    String direction,
+  ) async {
+    final isReceivable = direction == 'receivable';
+    final type = isReceivable ? 'income' : 'expense';
     final rows = await DarmaDatabase.instance.getTransactionAccounts(type);
-    final accounts = rows.where((a) => (a['child_count'] as num?)?.toInt() == 0).toList();
+    final accounts = rows
+        .where((a) => (a['child_count'] as num?)?.toInt() == 0)
+        .toList();
     if (accounts.isEmpty) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ابتدا حساب تفصیلی مرتبط را تعریف کنید.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('ابتدا حساب تفصیلی مرتبط را تعریف کنید.'),
+        ));
+      }
       return;
     }
+
     final title = TextEditingController();
     final amount = TextEditingController();
     int? selected = accounts.first['id'] as int;
+    DateTime transactionDate = DateTime.now();
+    DateTime? dueDate;
     final key = GlobalKey<FormState>();
+    final accent = isReceivable ? Colors.teal : Colors.deepOrange;
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => Directionality(
           textDirection: ui.TextDirection.rtl,
           child: AlertDialog(
-            title: Text(direction == 'receivable' ? 'ثبت طلب از شخص' : 'ثبت بدهی به شخص'),
-            content: Form(
-              key: key,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                TextFormField(controller: title, decoration: const InputDecoration(labelText: 'شرح پرونده'), validator: (v) => v == null || v.trim().isEmpty ? 'شرح را وارد کنید' : null),
-                const SizedBox(height: 10),
-                TextFormField(controller: amount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ (ریال)'), validator: (v) { final n = int.tryParse((v ?? '').replaceAll(',', '').replaceAll('٬', '').trim()); return n == null || n <= 0 ? 'مبلغ معتبر وارد کنید' : null; }),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<int>(
-                  value: selected, isExpanded: true,
-                  decoration: InputDecoration(labelText: direction == 'receivable' ? 'حساب درآمد مرتبط' : 'حساب هزینه مرتبط'),
-                  items: accounts.map((a) => DropdownMenuItem<int>(value: a['id'] as int, child: Text(a['name'] as String, overflow: TextOverflow.ellipsis))).toList(),
-                  onChanged: (v) => setDialogState(() => selected = v),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+            titlePadding: const EdgeInsets.fromLTRB(22, 22, 22, 8),
+            contentPadding: const EdgeInsets.fromLTRB(22, 10, 22, 8),
+            actionsPadding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
+            title: Row(children: [
+              Icon(isReceivable ? Icons.call_received_rounded : Icons.call_made_rounded, color: accent),
+              const SizedBox(width: 10),
+              Text(isReceivable ? 'ثبت طلب از شخص' : 'ثبت بدهی به شخص'),
+            ]),
+            content: SizedBox(
+              width: 460,
+              child: Form(
+                key: key,
+                child: SingleChildScrollView(
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    _formIntro(
+                      icon: isReceivable ? Icons.south_west_rounded : Icons.north_east_rounded,
+                      title: isReceivable ? 'پرونده مطالبات' : 'پرونده بدهی‌ها',
+                      subtitle: 'طرف‌حساب: ${person['full_name']}\nمبلغ و تاریخ‌های پرونده را مشخص کنید.',
+                      color: accent,
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: title,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'شرح پرونده',
+                        hintText: 'مثلاً بابت فروش کالا یا قرض',
+                        prefixIcon: Icon(Icons.description_outlined),
+                      ),
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? 'شرح را وارد کنید' : null,
+                    ),
+                    const SizedBox(height: 13),
+                    TextFormField(
+                      controller: amount,
+                      keyboardType: TextInputType.number,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'مبلغ اولیه',
+                        suffixText: 'ریال',
+                        prefixIcon: Icon(Icons.payments_outlined),
+                      ),
+                      validator: (v) {
+                        final n = int.tryParse((v ?? '').replaceAll(',', '').replaceAll('٬', '').trim());
+                        return n == null || n <= 0 ? 'مبلغ معتبر وارد کنید' : null;
+                      },
+                    ),
+                    const SizedBox(height: 13),
+                    DropdownButtonFormField<int>(
+                      value: selected,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: isReceivable ? 'سرفصل درآمد مرتبط' : 'سرفصل هزینه مرتبط',
+                        prefixIcon: const Icon(Icons.account_tree_outlined),
+                      ),
+                      items: accounts.map((a) => DropdownMenuItem<int>(
+                        value: a['id'] as int,
+                        child: Text(a['name'] as String, overflow: TextOverflow.ellipsis),
+                      )).toList(),
+                      onChanged: (v) => setDialogState(() => selected = v),
+                    ),
+                    const SizedBox(height: 13),
+                    _dateField(
+                      label: 'تاریخ ثبت',
+                      value: transactionDate,
+                      icon: Icons.event_available_rounded,
+                      onTap: () async {
+                        final picked = await _pickDate(ctx, initialDate: transactionDate);
+                        if (picked != null) setDialogState(() => transactionDate = picked);
+                      },
+                    ),
+                    const SizedBox(height: 13),
+                    _dateField(
+                      label: 'سررسید (اختیاری)',
+                      value: dueDate,
+                      icon: Icons.event_busy_rounded,
+                      optional: true,
+                      onTap: () async {
+                        final picked = await _pickDate(ctx, initialDate: dueDate ?? transactionDate);
+                        if (picked != null) setDialogState(() => dueDate = picked);
+                      },
+                    ),
+                    if (dueDate != null)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () => setDialogState(() => dueDate = null),
+                          icon: const Icon(Icons.close_rounded, size: 16),
+                          label: const Text('حذف سررسید'),
+                        ),
+                      ),
+                  ]),
                 ),
-              ]),
+              ),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('انصراف')),
-              FilledButton(onPressed: () async {
-                if (!key.currentState!.validate() || selected == null) return;
-                try {
-                  await DarmaDatabase.instance.createCounterpartyItem(
-                    personId: person['id'] as int, direction: direction, title: title.text,
-                    amount: int.parse(amount.text.replaceAll(',', '').replaceAll('٬', '').trim()),
-                    categoryAccountId: selected!,
-                  );
-                  if (ctx.mounted) Navigator.pop(ctx, true);
-                } catch (e) {
-                  if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(e.toString())));
-                }
-              }, child: const Text('ثبت پرونده')),
+              OutlinedButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('انصراف'),
+              ),
+              FilledButton.icon(
+                onPressed: () async {
+                  if (!key.currentState!.validate() || selected == null) return;
+                  try {
+                    await DarmaDatabase.instance.createCounterpartyItem(
+                      personId: person['id'] as int,
+                      direction: direction,
+                      title: title.text,
+                      amount: int.parse(amount.text.replaceAll(',', '').replaceAll('٬', '').trim()),
+                      categoryAccountId: selected!,
+                      transactionDate: transactionDate,
+                      dueDate: dueDate,
+                    );
+                    if (ctx.mounted) Navigator.pop(ctx, true);
+                  } catch (e) {
+                    if (ctx.mounted) {
+                      ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(e.toString())));
+                    }
+                  }
+                },
+                icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
+                label: const Text('ثبت پرونده'),
+              ),
             ],
           ),
         ),
@@ -247,57 +473,156 @@ class _PeoplePageState extends State<PeoplePage> {
 
   Future<void> _settleCounterpartyItem(Map<String, Object?> item) async {
     final rows = await DarmaDatabase.instance.getTransactionAccounts('asset');
-    final accounts = rows.where((a) => (a['child_count'] as num?)?.toInt() == 0).toList();
+    final accounts = rows
+        .where((a) => (a['child_count'] as num?)?.toInt() == 0)
+        .toList();
     if (accounts.isEmpty) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('حساب نقدی یا بانکی تعریف نشده است.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('حساب نقدی یا بانکی تعریف نشده است.'),
+        ));
+      }
       return;
     }
-    final amount = TextEditingController(text: (item['remaining_amount'] as num).toInt().toString());
+
+    final isReceivable = item['direction'] == 'receivable';
+    final amount = TextEditingController(
+      text: (item['remaining_amount'] as num).toInt().toString(),
+    );
+    final note = TextEditingController();
     int? selected = accounts.first['id'] as int;
+    DateTime settlementDate = DateTime.now();
     final key = GlobalKey<FormState>();
+    final accent = isReceivable ? Colors.teal : Colors.deepOrange;
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => Directionality(
           textDirection: ui.TextDirection.rtl,
           child: AlertDialog(
-            title: Text(item['direction'] == 'receivable' ? 'ثبت دریافت' : 'ثبت پرداخت'),
-            content: Form(
-              key: key,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text('مانده پرونده: ' + _amount((item['remaining_amount'] as num).toInt()) + ' ریال'),
-                const SizedBox(height: 10),
-                TextFormField(controller: amount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ تسویه (ریال)'), validator: (v) { final n = int.tryParse((v ?? '').replaceAll(',', '').replaceAll('٬', '').trim()); final left = (item['remaining_amount'] as num).toInt(); return n == null || n <= 0 || n > left ? 'مبلغ باید بین ۱ تا مانده پرونده باشد' : null; }),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<int>(
-                  value: selected, isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'حساب بانکی یا نقدی'),
-                  items: accounts.map((a) => DropdownMenuItem<int>(value: a['id'] as int, child: Text(a['name'] as String, overflow: TextOverflow.ellipsis))).toList(),
-                  onChanged: (v) => setDialogState(() => selected = v),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+            titlePadding: const EdgeInsets.fromLTRB(22, 22, 22, 8),
+            contentPadding: const EdgeInsets.fromLTRB(22, 10, 22, 8),
+            actionsPadding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
+            title: Row(children: [
+              Icon(isReceivable ? Icons.south_west_rounded : Icons.north_east_rounded, color: accent),
+              const SizedBox(width: 10),
+              Text(isReceivable ? 'ثبت دریافت طلب' : 'ثبت پرداخت بدهی'),
+            ]),
+            content: SizedBox(
+              width: 460,
+              child: Form(
+                key: key,
+                child: SingleChildScrollView(
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    _formIntro(
+                      icon: Icons.account_balance_wallet_outlined,
+                      title: 'ثبت عملیات تسویه',
+                      subtitle: 'مبلغ را تا سقف مانده پرونده وارد کنید.',
+                      color: accent,
+                    ),
+                    const SizedBox(height: 15),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: .09),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: accent.withValues(alpha: .22)),
+                      ),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('مانده قابل تسویه', style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 5),
+                        Text('${_amount((item['remaining_amount'] as num).toInt())} ریال',
+                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+                      ]),
+                    ),
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      controller: amount,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'مبلغ این تسویه',
+                        suffixText: 'ریال',
+                        prefixIcon: Icon(Icons.payments_outlined),
+                      ),
+                      validator: (v) {
+                        final n = int.tryParse((v ?? '').replaceAll(',', '').replaceAll('٬', '').trim());
+                        final left = (item['remaining_amount'] as num).toInt();
+                        return n == null || n <= 0 || n > left
+                            ? 'مبلغ باید بین ۱ تا مانده پرونده باشد' : null;
+                      },
+                    ),
+                    const SizedBox(height: 13),
+                    DropdownButtonFormField<int>(
+                      value: selected,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'حساب بانکی یا نقدی',
+                        prefixIcon: Icon(Icons.account_balance_outlined),
+                      ),
+                      items: accounts.map((a) => DropdownMenuItem<int>(
+                        value: a['id'] as int,
+                        child: Text(a['name'] as String, overflow: TextOverflow.ellipsis),
+                      )).toList(),
+                      onChanged: (v) => setDialogState(() => selected = v),
+                    ),
+                    const SizedBox(height: 13),
+                    _dateField(
+                      label: 'تاریخ تسویه',
+                      value: settlementDate,
+                      icon: Icons.event_available_rounded,
+                      onTap: () async {
+                        final picked = await _pickDate(ctx, initialDate: settlementDate);
+                        if (picked != null) setDialogState(() => settlementDate = picked);
+                      },
+                    ),
+                    const SizedBox(height: 13),
+                    TextFormField(
+                      controller: note,
+                      decoration: const InputDecoration(
+                        labelText: 'توضیحات',
+                        hintText: 'اختیاری',
+                        prefixIcon: Icon(Icons.notes_rounded),
+                      ),
+                    ),
+                  ]),
                 ),
-              ]),
+              ),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('انصراف')),
-              FilledButton(onPressed: () async {
-                if (!key.currentState!.validate() || selected == null) return;
-                try {
-                  await DarmaDatabase.instance.settleCounterpartyItem(
-                    itemId: item['id'] as int,
-                    amount: int.parse(amount.text.replaceAll(',', '').replaceAll('٬', '').trim()),
-                    financialAccountId: selected!,
-                  );
-                  if (ctx.mounted) Navigator.pop(ctx, true);
-                } catch (e) {
-                  if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(e.toString())));
-                }
-              }, child: const Text('ثبت تسویه')),
+              OutlinedButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('انصراف'),
+              ),
+              FilledButton.icon(
+                onPressed: () async {
+                  if (!key.currentState!.validate() || selected == null) return;
+                  try {
+                    await DarmaDatabase.instance.settleCounterpartyItem(
+                      itemId: item['id'] as int,
+                      amount: int.parse(amount.text.replaceAll(',', '').replaceAll('٬', '').trim()),
+                      financialAccountId: selected!,
+                      settlementDate: settlementDate,
+                      note: note.text,
+                    );
+                    if (ctx.mounted) Navigator.pop(ctx, true);
+                  } catch (e) {
+                    if (ctx.mounted) {
+                      ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(e.toString())));
+                    }
+                  }
+                },
+                icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
+                label: const Text('ثبت تسویه'),
+              ),
             ],
           ),
         ),
       ),
     );
     amount.dispose();
+    note.dispose();
     if (saved == true) await _load();
   }
 
