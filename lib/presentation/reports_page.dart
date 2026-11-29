@@ -12,21 +12,24 @@ class FinancialReportsPage extends StatefulWidget {
 }
 
 class _FinancialReportsPageState extends State<FinancialReportsPage> {
-  DateTime start = DateTime(DateTime.now().year, DateTime.now().month, 1);
-  DateTime end = DateTime(DateTime.now().year, DateTime.now().month + 1, 1);
+  static DateTime _jalaliMonthStart(int year, int month) {
+    while (month < 1) { year--; month += 12; }
+    while (month > 12) { year++; month -= 12; }
+    return Jalali(year, month, 1).toDateTime();
+  }
+
+  DateTime start = _jalaliMonthStart(Jalali.now().year, Jalali.now().month);
+  DateTime end = _jalaliMonthStart(Jalali.now().year, Jalali.now().month + 1);
   String period = 'month', level = 'total', kind = 'all', chart = 'bar';
   int? accountId;
   bool loading = true;
   String? error;
   Map<String, Object?> report = {};
   List<Map<String, Object?>> accounts = [];
-  DateTime compareAStart =
-      DateTime(DateTime.now().year, DateTime.now().month - 1, 1);
-  DateTime compareAEnd = DateTime(DateTime.now().year, DateTime.now().month, 1);
-  DateTime compareBStart =
-      DateTime(DateTime.now().year, DateTime.now().month, 1);
-  DateTime compareBEnd =
-      DateTime(DateTime.now().year, DateTime.now().month + 1, 1);
+  DateTime compareAStart = _jalaliMonthStart(Jalali.now().year, Jalali.now().month - 1);
+  DateTime compareAEnd = _jalaliMonthStart(Jalali.now().year, Jalali.now().month);
+  DateTime compareBStart = _jalaliMonthStart(Jalali.now().year, Jalali.now().month);
+  DateTime compareBEnd = _jalaliMonthStart(Jalali.now().year, Jalali.now().month + 1);
   Map<String, Object?>? comparisonA;
   Map<String, Object?>? comparisonB;
   bool comparing = false;
@@ -94,148 +97,29 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
   }
 
   void setPeriod(String p) {
-    final n = DateTime.now();
+    final n = Jalali.now();
     setState(() {
       period = p;
       accountId = null;
       if (p == 'month') {
-        start = DateTime(n.year, n.month, 1);
-        end = DateTime(n.year, n.month + 1, 1);
+        start = _jalaliMonthStart(n.year, n.month);
+        end = _jalaliMonthStart(n.year, n.month + 1);
       } else if (p == 'quarter') {
-        start = DateTime(n.year, n.month - 2, 1);
-        end = DateTime(n.year, n.month + 1, 1);
+        start = _jalaliMonthStart(n.year, n.month - 2);
+        end = _jalaliMonthStart(n.year, n.month + 1);
       } else if (p == 'year') {
-        start = DateTime(n.year, 1, 1);
-        end = DateTime(n.year + 1, 1, 1);
+        start = Jalali(n.year, 1, 1).toDateTime();
+        end = Jalali(n.year + 1, 1, 1).toDateTime();
       } else {
-        start = DateTime(2000, 1, 1);
-        end = DateTime(n.year, n.month, n.day + 1);
+        start = Jalali(1300, 1, 1).toDateTime();
+        end = Jalali(n.year, n.month, n.day).addDays(1).toDateTime();
       }
     });
     load();
   }
 
-  Future<DateTime?> _pickJalaliDate(DateTime initialDate) async {
-    final initial = Jalali.fromDateTime(initialDate);
-    return showModalBottomSheet<DateTime>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheetContext) {
-        var year = initial.year,
-            month = initial.month,
-            selectedDay = initial.day;
-        const names = [
-          'فروردین',
-          'اردیبهشت',
-          'خرداد',
-          'تیر',
-          'مرداد',
-          'شهریور',
-          'مهر',
-          'آبان',
-          'آذر',
-          'دی',
-          'بهمن',
-          'اسفند'
-        ];
-        return StatefulBuilder(builder: (context, setSheet) {
-          final first = Jalali(year, month, 1).toDateTime();
-          final length = Jalali(year, month, 1).monthLength;
-          selectedDay = selectedDay.clamp(1, length).toInt();
-          final cells = <int?>[
-            ...List<int?>.filled((first.weekday + 1) % 7, null),
-            ...List<int>.generate(length, (i) => i + 1)
-          ];
-          while (cells.length % 7 != 0) {
-            cells.add(null);
-          }
-          return Directionality(
-              textDirection: TextDirection.rtl,
-              child: SafeArea(
-                  child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        IconButton(
-                            onPressed: () => setSheet(() {
-                                  if (month == 1) {
-                                    month = 12;
-                                    year--;
-                                  } else {
-                                    month--;
-                                  }
-                                }),
-                            icon: const Icon(Icons.chevron_right)),
-                        Text('${names[month - 1]} ${fa(year.toString())}',
-                            style:
-                                const TextStyle(fontWeight: FontWeight.bold)),
-                        IconButton(
-                            onPressed: () => setSheet(() {
-                                  if (month == 12) {
-                                    month = 1;
-                                    year++;
-                                  } else {
-                                    month++;
-                                  }
-                                }),
-                            icon: const Icon(Icons.chevron_left)),
-                      ]),
-                  Row(
-                    children: ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج']
-                        .map((x) => Expanded(
-                              child: Center(
-                                child: Text(x,
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.bold)),
-                              ),
-                            ))
-                        .toList(),
-                  ),
-                  const SizedBox(height: 8),
-                  GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: cells.length,
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 7),
-                      itemBuilder: (context, index) {
-                        final day = cells[index];
-                        if (day == null) return const SizedBox.shrink();
-                        final active = day == selectedDay;
-                        return InkWell(
-                            onTap: () => setSheet(() => selectedDay = day),
-                            child: Container(
-                                margin: const EdgeInsets.all(3),
-                                decoration: BoxDecoration(
-                                    color: active
-                                        ? Theme.of(context).colorScheme.primary
-                                        : null,
-                                    shape: BoxShape.circle),
-                                alignment: Alignment.center,
-                                child: Text(fa(day.toString()),
-                                    style: TextStyle(
-                                        color: active
-                                            ? Theme.of(context)
-                                                .colorScheme
-                                                .onPrimary
-                                            : null,
-                                        fontWeight:
-                                            active ? FontWeight.bold : null))));
-                      }),
-                  const SizedBox(height: 10),
-                  FilledButton(
-                      onPressed: () => Navigator.pop(sheetContext,
-                          Jalali(year, month, selectedDay).toDateTime()),
-                      child: const Text('تأیید تاریخ')),
-                ]),
-              )));
-        });
-      },
-    );
+  Future<DateTime?> _pickJalaliDate(DateTime initialDate) {
+    return showDarmaJalaliDatePicker(context, initialDate: initialDate);
   }
 
   Future<void> _chooseCompareDate(int periodIndex, bool isStart) async {
