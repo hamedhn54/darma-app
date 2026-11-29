@@ -1397,6 +1397,7 @@ class DarmaDatabase {
       COALESCE((SELECT SUM(i.principal_due-i.paid_principal+i.interest_due-i.paid_interest) FROM loan_installments i WHERE i.loan_id=l.id),0) AS remaining_amount,
       COALESCE((SELECT SUM(i.principal_due-i.paid_principal) FROM loan_installments i WHERE i.loan_id=l.id),0) AS remaining_principal,
       COALESCE((SELECT SUM(i.interest_due-i.paid_interest) FROM loan_installments i WHERE i.loan_id=l.id),0) AS remaining_interest,
+      (SELECT COUNT(*) FROM loan_installments i WHERE i.loan_id=l.id AND i.status='paid') AS paid_installment_count,
       (SELECT COUNT(*) FROM loan_installments i WHERE i.loan_id=l.id AND i.status!='paid') AS remaining_installments,
       (SELECT MAX(i.due_date) FROM loan_installments i WHERE i.loan_id=l.id) AS final_due_date,
       (SELECT MIN(i.due_date) FROM loan_installments i WHERE i.loan_id=l.id AND i.status!='paid') AS next_due_date
