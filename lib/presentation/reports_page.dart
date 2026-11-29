@@ -1249,19 +1249,154 @@ class PeopleReportsPage extends StatelessWidget {
   }));
 }
 
-class AccountsReportsPage extends StatelessWidget {
+class AccountsReportsPage extends StatefulWidget {
   const AccountsReportsPage({super.key});
-  Future<Map<String,int>> _metrics(DateTime start,DateTime end)async=>DarmaDatabase.instance.getAccountBalancesAt(end);
-  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('گزارش حساب‌ها')),body:FutureBuilder<List<Map<String,Object?>>>(future:DarmaDatabase.instance.getAccountSummaries(),builder:(context,s){
-    if(!s.hasData)return const Center(child:CircularProgressIndicator());
-    final rows=s.data!;
-    int total(String type)=>rows.where((r)=>r['type']==type).fold<int>(0,(a,r)=>a+((r['balance'] as num?)?.toInt()??0));
-    return ListView(padding:const EdgeInsets.all(14),children:[
-      PeriodComparisonPanel(title:'مقایسه مانده حساب‌ها در پایان دو بازه',metrics:const [('دارایی‌ها','asset'),('بدهی‌ها','liability'),('خالص دارایی','net_asset')],loadMetrics:_metrics),
-      _reportSummaryCard(context,'دارایی‌ها',formatPersianNumber(total('asset')),'ریال'),
-      _reportSummaryCard(context,'بدهی‌ها',formatPersianNumber(total('liability')),'ریال'),
-      _reportSummaryCard(context,'خالص دارایی',formatPersianNumber(total('asset')-total('liability')),'ریال'),
-      ...rows.where((r)=>r['parent_id']!=null).map((r)=>Card(child:ListTile(title:Text(r['name'] as String),subtitle:Text(r['type'] as String),trailing:Text(formatPersianNumber((r['balance'] as num?)?.toInt() ?? 0)+' ریال')))),
-    ]);
-  }));
+  @override
+  State<AccountsReportsPage> createState() => _AccountsReportsPageState();
+}
+
+class _AccountsReportsPageState extends State<AccountsReportsPage> {
+  final TextEditingController _search = TextEditingController();
+  String _query = '';
+
+  Future<Map<String,int>> _metrics(DateTime start,DateTime end) async =>
+      DarmaDatabase.instance.getAccountBalancesAt(end);
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('گزارش حساب‌ها')),
+    body: FutureBuilder<List<Map<String,Object?>>>(
+      future: DarmaDatabase.instance.getAccountSummaries(),
+      builder: (context,s) {
+        if (s.connectionState != ConnectionState.done) {
+          return const Center(child:CircularProgressIndicator());
+        }
+        if (s.hasError) return Center(child:Text('خطا در دریافت گزارش حساب‌ها: ${s.error}'));
+        final rows=s.data ?? [];
+        int total(String type)=>rows.where((r)=>r['type']==type)
+          .fold<int>(0,(a,r)=>a+((r['balance'] as num?)?.toInt()??0));
+        const types=<String,String>{
+          'asset':'دارایی‌ها','liability':'بدهی‌ها','income':'درآمدها','expense':'هزینه‌ها'
+        };
+        final q=_query.trim().toLowerCase();
+        final visible=rows.where((r)=>(r['name'] as String).toLowerCase().contains(q)).toList();
+        final grouped=<String,List<Map<String,Object?>>>{};
+        for(final row in visible) {
+          final type=row['type'] as String? ?? '';
+          (grouped[type] ??= []).add(row);
+        }
+        final scheme=Theme.of(context).colorScheme;
+        return ListView(
+          padding:const EdgeInsets.fromLTRB(14,12,14,100),
+          children:[
+            PeriodComparisonPanel(
+              title:'مقایسه مانده حساب‌ها در پایان دو بازه',
+              metrics:const [('دارایی‌ها','asset'),('بدهی‌ها','liability'),('خالص دارایی','net_asset')],
+              loadMetrics:_metrics,
+            ),
+            GridView.count(
+              shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),
+              crossAxisCount:2,childAspectRatio:2.15,mainAxisSpacing:7,crossAxisSpacing:7,
+              children:[
+                _reportSummaryCard(context,'دارایی‌ها',formatPersianNumber(total('asset')),'ریال'),
+                _reportSummaryCard(context,'بدهی‌ها',formatPersianNumber(total('liability')),'ریال'),
+                _reportSummaryCard(context,'خالص دارایی',formatPersianNumber(total('asset')-total('liability')),'ریال'),
+                _reportSummaryCard(context,'تعداد حساب‌ها',faDigits(rows.length.toString()),'حساب'),
+              ],
+            ),
+            const SizedBox(height:12),
+            TextField(
+              controller:_search,
+              onChanged:(v)=>setState(()=>_query=v),
+              decoration:InputDecoration(
+                hintText:'جست‌وجوی نام حساب...',
+                prefixIcon:const Icon(Icons.search),
+                suffixIcon:_query.isEmpty?null:IconButton(
+                  icon:const Icon(Icons.close),onPressed:()=>setState(()=>_search.clear().._query='')),
+                isDense:true,
+                border:OutlineInputBorder(borderRadius:BorderRadius.circular(14)),
+              ),
+            ),
+            const SizedBox(height:8),
+            ...types.entries.map((entry) {
+              final type=entry.key;
+              final typeRows=grouped[type] ?? [];
+              final allTypeRows=rows.where((r)=>r['type']==type).toList();
+              if(typeRows.isEmpty && q.isNotEmpty)return const SizedBox.shrink();
+              final typeBalance=allTypeRows.fold<int>(0,(a,r)=>a+((r['balance'] as num?)?.toInt()??0));
+              final parents=typeRows.where((r)=>r['parent_id']==r['root_id']).toList();
+              return Card(
+                margin:const EdgeInsets.only(bottom:7),
+                clipBehavior:Clip.antiAlias,
+                child:ExpansionTile(
+                  initiallyExpanded:q.isNotEmpty,
+                  tilePadding:const EdgeInsets.symmetric(horizontal:12,vertical:1),
+                  childrenPadding:const EdgeInsets.fromLTRB(8,0,8,8),
+                  leading:CircleAvatar(
+                    radius:16,
+                    backgroundColor:scheme.primary.withValues(alpha:.12),
+                    child:Icon(
+                      type=='asset'?Icons.account_balance_wallet_outlined:
+                      type=='liability'?Icons.credit_card_outlined:
+                      type=='income'?Icons.trending_up:Icons.trending_down,
+                      size:17,color:scheme.primary,
+                    ),
+                  ),
+                  title:Text(entry.value,style:const TextStyle(fontSize:13,fontWeight:FontWeight.w900)),
+                  subtitle:Text('${faDigits(allTypeRows.length.toString())} حساب',style:const TextStyle(fontSize:10)),
+                  trailing:Column(
+                    mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.end,
+                    children:[
+                      Text(formatPersianNumber(typeBalance),style:const TextStyle(fontSize:11,fontWeight:FontWeight.w800)),
+                      const Text('ریال',style:TextStyle(fontSize:9,color:Colors.grey)),
+                    ],
+                  ),
+                  children:parents.map((parent) {
+                    final parentId=parent['id'];
+                    final children=typeRows.where((r)=>r['parent_id']==parentId).toList();
+                    final parentBalance=(parent['balance'] as num?)?.toInt()??0;
+                    return Container(
+                      margin:const EdgeInsets.only(bottom:5),
+                      decoration:BoxDecoration(
+                        color:scheme.surfaceContainerHighest.withValues(alpha:.42),
+                        borderRadius:BorderRadius.circular(12),
+                      ),
+                      child:ExpansionTile(
+                        initiallyExpanded:q.isNotEmpty && (parent['name'] as String).toLowerCase().contains(q),
+                        tilePadding:const EdgeInsets.symmetric(horizontal:10),
+                        childrenPadding:const EdgeInsets.fromLTRB(8,0,8,6),
+                        dense:true,
+                        title:Text(parent['name'] as String,style:const TextStyle(fontSize:12,fontWeight:FontWeight.w700)),
+                        subtitle:Text('${faDigits(children.length.toString())} تفصیلی',style:const TextStyle(fontSize:9)),
+                        trailing:Text(formatPersianNumber(parentBalance)+' ریال',style:const TextStyle(fontSize:10,fontWeight:FontWeight.w700)),
+                        children:[
+                          if(children.isEmpty)
+                            const Padding(padding:EdgeInsets.all(8),child:Text('حساب تفصیلی ثبت نشده است.',style:TextStyle(fontSize:10,color:Colors.grey)))
+                          else ...children.map((child)=>ListTile(
+                            dense:true,visualDensity:const VisualDensity(vertical:-3),
+                            contentPadding:const EdgeInsets.symmetric(horizontal:8),
+                            leading:const Icon(Icons.subdirectory_arrow_left,size:16,color:Colors.grey),
+                            title:Text(child['name'] as String,style:const TextStyle(fontSize:11)),
+                            trailing:Text(formatPersianNumber((child['balance'] as num?)?.toInt()??0)+' ریال',style:const TextStyle(fontSize:10,fontWeight:FontWeight.w700)),
+                          )),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                ),
+              );
+            }),
+            if(q.isNotEmpty && visible.isEmpty)
+              const Padding(padding:EdgeInsets.all(24),child:Center(child:Text('حسابی با این نام پیدا نشد.'))),
+          ],
+        );
+      },
+    ),
+  );
 }
