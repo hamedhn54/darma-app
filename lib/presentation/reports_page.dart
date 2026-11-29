@@ -1092,6 +1092,7 @@ class _PeriodComparisonPanelState extends State<PeriodComparisonPanel>{
     FilledButton.icon(onPressed:busy?null:compare,icon:busy?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.compare_arrows),label:const Text('مقایسه بازه‌ها')),
     if(a!=null&&b!=null)...[
       const Divider(),
+      const Row(children:[Expanded(flex:2,child:Text('شاخص',style:TextStyle(fontSize:9,fontWeight:FontWeight.bold))),Expanded(child:Text('دوره اول',textAlign:TextAlign.center,style:TextStyle(fontSize:9,fontWeight:FontWeight.bold))),Expanded(child:Text('دوره دوم',textAlign:TextAlign.center,style:TextStyle(fontSize:9,fontWeight:FontWeight.bold))),Expanded(child:Text('تغییر',textAlign:TextAlign.end,style:TextStyle(fontSize:9,fontWeight:FontWeight.bold)))]),
       for(final item in widget.metrics)
         Builder(builder:(context){
           final x=a![item.$2]??0,y=b![item.$2]??0,d=y-x;
