@@ -2624,7 +2624,8 @@ class _DarmaHomeState extends State<DarmaHome> {
                           );
                         }),
                       ],
-                      const SizedBox(height: 14),
+                      if (entryMode == 'standard') ...[
+                        const SizedBox(height: 14),
                       DropdownButtonFormField<int>(
                         key: ValueKey('main-$selectedMainId'),
                         value: selectedMainId,
@@ -2676,6 +2677,7 @@ class _DarmaHomeState extends State<DarmaHome> {
                               ? 'حساب تفصیلی را انتخاب کنید'
                               : null,
                         ),
+                      ],
                       ],
                       const SizedBox(height: 12),
                       TextFormField(
@@ -2729,7 +2731,11 @@ class _DarmaHomeState extends State<DarmaHome> {
                                     final chosenItems = counterpartyItems
                                         .where((item) =>
                                             item['id'] ==
-                                            selectedCounterpartyItemId)
+                                                selectedCounterpartyItemId &&
+                                            item['direction'] ==
+                                                (selected == 'income'
+                                                    ? 'receivable'
+                                                    : 'payable'))
                                         .toList();
                                     if (chosenItems.isEmpty) {
                                       throw StateError('پرونده انتخاب‌شده معتبر نیست');
@@ -2764,7 +2770,7 @@ class _DarmaHomeState extends State<DarmaHome> {
                                       title: title.text.trim(),
                                       amount: _parseAmount(amount.text),
                                       kind: selected,
-                                      categoryAccountId: selectedCategoryId,
+                                      categoryAccountId: selectedCategoryId!,
                                       financialAccountId:
                                           selectedFinancialAccountId,
                                       fee: feeValue,
@@ -2777,7 +2783,7 @@ class _DarmaHomeState extends State<DarmaHome> {
                                       title: title.text.trim(),
                                       amount: _parseAmount(amount.text),
                                       kind: selected,
-                                      categoryAccountId: selectedCategoryId,
+                                      categoryAccountId: selectedCategoryId!,
                                       financialAccountId:
                                           selectedFinancialAccountId,
                                       fee: feeValue,
