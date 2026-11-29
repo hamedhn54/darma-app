@@ -58,7 +58,7 @@ class PersianAmountInputFormatter extends TextInputFormatter {
     );
     final digitsBeforeCursor = normalizeDigits(newValue.text.substring(
       0,
-      newValue.selection.extentOffset.clamp(0, newValue.text.length),
+      newValue.selection.extentOffset.clamp(0, newValue.text.length).toInt(),
     )).replaceAll(RegExp(r'[^0-9]'), '').length;
     var cursor = 0;
     var seen = 0;
