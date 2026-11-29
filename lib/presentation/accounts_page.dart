@@ -184,20 +184,7 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
       .replaceFirst('Bad state: ', '')
       .replaceFirst('Exception: ', '');
 
-  int? _parseInteger(String raw) {
-    const persian = '۰۱۲۳۴۵۶۷۸۹';
-    const arabic = '٠١٢٣٤٥٦٧٨٩';
-    var value = raw.trim();
-    for (var i = 0; i < 10; i++) {
-      value = value.replaceAll(persian[i], '$i').replaceAll(arabic[i], '$i');
-    }
-    value = value
-        .replaceAll(',', '')
-        .replaceAll('٬', '')
-        .replaceAll('،', '')
-        .replaceAll(' ', '');
-    return int.tryParse(value);
-  }
+  int? _parseInteger(String raw) => int.tryParse(normalizeDigits(raw).replaceAll(RegExp(r'[^0-9-]'), ''));
 
   void _message(String message) {
     if (mounted)
@@ -335,7 +322,7 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                       TextFormField(
                         controller: card,
                         keyboardType: TextInputType.number,
-                      inputFormatters: [PersianAmountInputFormatter()],
+                      inputFormatters: [PersianDigitsInputFormatter()],
                         decoration: const InputDecoration(
                             labelText: 'شماره کارت (اختیاری)',
                             border: OutlineInputBorder()),
@@ -410,7 +397,7 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
     final card =
         TextEditingController(text: account['card_number'] as String? ?? '');
     final opening = TextEditingController(
-      text: ((account['opening_balance'] as num?)?.toInt() ?? 0).toString(),
+      text: formatPersianNumber((account['opening_balance'] as num?)?.toInt() ?? 0),
     );
     String kind = account['account_kind'] as String? ?? 'bank';
     final formKey = GlobalKey<FormState>();
@@ -479,7 +466,7 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                       TextFormField(
                         controller: card,
                         keyboardType: TextInputType.number,
-                      inputFormatters: [PersianAmountInputFormatter()],
+                      inputFormatters: [PersianDigitsInputFormatter()],
                         decoration: const InputDecoration(
                             labelText: 'شماره کارت (اختیاری)',
                             border: OutlineInputBorder()),
@@ -603,7 +590,7 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
       parts.add(
           'کارت **** ${card.length > 4 ? card.substring(card.length - 4) : card}');
     }
-    parts.add('مانده: ${balance.toString()} ریال');
+    parts.add('مانده: ${formatPersianNumber(balance)} ریال');
     return Text(parts.join(' • '));
   }
 
