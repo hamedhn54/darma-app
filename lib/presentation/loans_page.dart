@@ -135,7 +135,7 @@ class _LoansPageState extends State<LoansPage>{
       DropdownButtonFormField<String>(value:kind,decoration:const InputDecoration(labelText:'نوع وام'),items:const[
         DropdownMenuItem(value:'current',child:Text('وام جدید')),
         DropdownMenuItem(value:'existing',child:Text('وام قبلی')),
-      ],onChanged:(v)=>set(()=>kind=v??kind)),
+      ],onChanged:null),
       DropdownButtonFormField<String>(value:period,decoration:const InputDecoration(labelText:'دوره اقساط'),items:const[
         DropdownMenuItem(value:'monthly',child:Text('ماهانه')),
         DropdownMenuItem(value:'weekly',child:Text('هفتگی')),
