@@ -1577,10 +1577,48 @@ class DarmaDatabase {
       final accountId = rows.first['account_id'] as int;
       final payments = Sqflite.firstIntValue(await txn.rawQuery(
         'SELECT COUNT(*) FROM loan_payments WHERE loan_id = ?', [loanId])) ?? 0;
-      final entries = Sqflite.firstIntValue(await txn.rawQuery(
-        'SELECT COUNT(*) FROM journal_entries WHERE account_id = ?', [accountId])) ?? 0;
-      if (payments > 0 || entries > 0) {
-        throw StateError('این وام سابقه پرداخت یا سند حسابداری دارد و قابل حذف نیست');
+      final entryRows = await txn.query(
+        'journal_entries', where: 'account_id = ?', whereArgs: [accountId]);
+      if (payments > 0) {
+        throw StateError('این وام سابقه پرداخت دارد و قابل حذف نیست');
+      }
+
+      // A current loan has one initial receipt journal. It can be reversed
+      // safely only when it is the loan account's sole journal entry and the
+      // linked transaction is the expected, balanced loan-received document.
+      if (entryRows.isNotEmpty) {
+        if (entryRows.length != 1) {
+          throw StateError('این وام اسناد حسابداری دیگری دارد و قابل حذف نیست');
+        }
+        final receiptEntry = entryRows.single;
+        final receiptId = receiptEntry['transaction_id'] as int;
+        final receipt = await txn.query(
+          'journal_transactions',
+          where: "id = ? AND transaction_type = 'loan_received'",
+          whereArgs: [receiptId],
+          limit: 1,
+        );
+        if (receipt.isEmpty) {
+          throw StateError('سند حسابداری وام قابل شناسایی نیست؛ حذف انجام نشد');
+        }
+        final receiptEntries = await txn.query(
+          'journal_entries',
+          where: 'transaction_id = ?',
+          whereArgs: [receiptId],
+        );
+        final debit = receiptEntries.fold<int>(
+          0, (sum, row) => sum + (row['debit'] as num).toInt());
+        final credit = receiptEntries.fold<int>(
+          0, (sum, row) => sum + (row['credit'] as num).toInt());
+        if (receiptEntries.length != 2 ||
+            debit != credit ||
+            receiptEntries.where((row) => row['account_id'] == accountId).length != 1) {
+          throw StateError('سند دریافت وام معتبر یا متوازن نیست؛ حذف انجام نشد');
+        }
+        await txn.delete('journal_entries',
+          where: 'transaction_id = ?', whereArgs: [receiptId]);
+        await txn.delete('journal_transactions',
+          where: 'id = ?', whereArgs: [receiptId]);
       }
       await txn.delete('loan_installments', where: 'loan_id = ?', whereArgs: [loanId]);
       await txn.delete('loans', where: 'id = ?', whereArgs: [loanId]);
