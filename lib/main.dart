@@ -1299,15 +1299,15 @@ class _DarmaHomeState extends State<DarmaHome> {
             final date = _transactionDateText(transaction['created_at']);
             final dateLabel = date.isNotEmpty ? ' • $date' : '';
             final subtitle = special
-                ? '$specialLabel$dateLabel\\n${_moneyText((transaction['amount'] as num).toInt())} ریال'
+                ? '$specialLabel$dateLabel\n${_moneyText((transaction['amount'] as num).toInt())} ریال'
                 : transfer
-                    ? 'انتقال وجه$dateLabel\\n'
-                        '${transaction['from_account_name'] ?? 'مبدأ'} ← ${transaction['to_account_name'] ?? 'مقصد'}\\n'
+                    ? 'انتقال وجه$dateLabel\n'
+                        '${transaction['from_account_name'] ?? 'مبدأ'} ← ${transaction['to_account_name'] ?? 'مقصد'}\n'
                         '${_moneyText((transaction['amount'] as num).toInt())} ریال'
                         '${fee > 0 ? ' • کارمزد: ${_moneyText(fee)} ریال' : ''}'
                     : '${income ? 'دریافت' : 'پرداخت'}$dateLabel • '
-                        '${transaction['parent_name'] ?? transaction['category_name']}\\n'
-                        'حساب: ${transaction['financial_account_name'] ?? 'کیف پول نقدی'}\\n'
+                        '${transaction['parent_name'] ?? transaction['category_name']}\n'
+                        'حساب: ${transaction['financial_account_name'] ?? 'کیف پول نقدی'}\n'
                         '${_moneyText((transaction['amount'] as num).toInt())} ریال'
                         '${fee > 0 ? ' • کارمزد: ${_moneyText(fee)} ریال' : ''}';
             final transactionColor = special || transfer
