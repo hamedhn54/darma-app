@@ -109,7 +109,7 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
         end = Jalali(n.year + 1, 1, 1).toDateTime();
       } else {
         start = Jalali(1300, 1, 1).toDateTime();
-        end = Jalali(n.year, n.month, n.day).addDays(1).toDateTime();
+        end = Jalali(n.year, n.month, n.day).toDateTime().add(const Duration(days: 1));
       }
     });
     load();
