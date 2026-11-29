@@ -470,7 +470,7 @@ class _PeoplePageState extends State<PeoplePage> {
                       validator: (v) {
                         final n = parseLocalizedInteger(v ?? '');
                         final left = (item['remaining_amount'] as num).toInt();
-                        return n == null || n <= 0 || n > left
+                        return n <= 0 || n > left
                             ? 'مبلغ باید بین ۱ تا مانده پرونده باشد' : null;
                       },
                     ),
