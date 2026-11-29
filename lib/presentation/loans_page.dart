@@ -4,15 +4,15 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'package:flutter/material.dart';
 import 'widgets/darma_formatters.dart';
-import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
 class LoansPage extends StatefulWidget{const LoansPage({super.key});@override State<LoansPage> createState()=>_LoansPageState();}
 class _LoansPageState extends State<LoansPage>{
- int tab=0;bool busy=true;String filter='all';Map<String,Object?> summary={};List<Map<String,Object?>> loans=[],installments=[];final fmt=NumberFormat('#,###','en_US');
+ int tab=0;bool busy=true;String filter='all';Map<String,Object?> summary={};List<Map<String,Object?>> loans=[],installments=[];
  String fa(String s){const a='0123456789',b='۰۱۲۳۴۵۶۷۸۹';for(var i=0;i<10;i++){s=s.replaceAll(a[i],b[i]);}return s;}
- String money(Object? n)=>fa(fmt.format((n as num?)?.toInt()??0));
+ String money(Object? n)=>formatPersianNumber((n as num?)?.toInt()??0);
  String date(Object? raw){if(raw is! String)return '—';final d=DateTime.tryParse(raw);if(d==null)return '—';final j=Jalali.fromDateTime(d);return fa(j.year.toString())+'/'+fa(j.month.toString().padLeft(2,'0'))+'/'+fa(j.day.toString().padLeft(2,'0'));}
+ DateTime _nextJalaliMonthDate(DateTime value){final j=Jalali.fromDateTime(value);var year=j.year,month=j.month+1;if(month>12){month=1;year++;}final day=j.day.clamp(1,Jalali(year,month,1).monthLength).toInt();return Jalali(year,month,day).toDateTime();}
  @override void initState(){super.initState();refresh();}
  Future<void> refresh()async{if(mounted)setState(()=>busy=true);try{final a=await DarmaDatabase.instance.getLoanDashboard();final b=await DarmaDatabase.instance.getLoans();final c=await DarmaDatabase.instance.getLoanInstallmentsOverview(status:filter);if(!mounted)return;setState(() { summary=a; loans=b; installments=c; busy=false; });}catch(e){if(mounted)setState(()=>busy=false);message(e.toString());}}
  void message(String s){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));}
@@ -21,11 +21,11 @@ class _LoansPageState extends State<LoansPage>{
  Widget dashboard(){final n=summary['next_installment'] as Map<String,Object?>?;return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[metric('مجموع بدهی باقی‌مانده',money(summary['remaining_total'])+' ریال',Icons.account_balance_wallet),Row(children:[Expanded(child:metric('وام فعال',fa((summary['active_count']??0).toString()),Icons.account_balance)),Expanded(child:metric('اقساط این ماه',money(summary['month_amount'])+' ریال',Icons.calendar_month))]),metric('تعداد اقساط باقی‌مانده ماه',fa((summary['month_count']??0).toString())+' قسط',Icons.event_repeat),Card(child:ListTile(title:const Text('اولین قسط پیش‌رو'),subtitle:Text(n==null?'قسط پرداخت‌نشده‌ای وجود ندارد':(n['loan_title'] as String)+' • '+date(n['due_date'])),trailing:n==null?null:Text(money(n['remaining_amount'])+' ریال'))),const Text('خلاصه وام‌ها',style:TextStyle(fontWeight:FontWeight.w900)),if(loans.isEmpty)const Text('هنوز وامی ثبت نشده است')else ...loans.take(5).map(loanTile),TextButton(onPressed:()=>setState(()=>tab=1),child:const Text('مشاهده همه وام‌ها'))]);}
  Widget loanTile(Map<String,Object?> l)=>Card(child:ListTile(onTap:()=>details(l),title:Text(l['title'] as String,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text(fa(l['remaining_installments'].toString())+' قسط مانده • پایان '+date(l['final_due_date'])),trailing:Text(money(l['remaining_amount'])+' ریال')));
  Widget loanList()=>Column(children:[const Text('فهرست وام‌ها',style:TextStyle(fontWeight:FontWeight.w900)),if(loans.isEmpty)const Text('برای شروع وام جدید ثبت کنید')else ...loans.map(loanTile)]);
- Widget installmentList()=>Column(children:[Wrap(spacing:4,children:[chip('همه','all'),chip('سررسید','due'),chip('معوق','overdue'),chip('آینده','upcoming'),chip('ناقص','partial')]),if(installments.isEmpty)const Text('قسطی پیدا نشد')else ...installments.map((i)=>Card(child:ListTile(title:Text((i['loan_title'] as String)+' • قسط '+i['installment_no'].toString()),subtitle:Text(date(i['due_date'])+' • اصل '+money(i['remaining_principal'])+' • سود '+money(i['remaining_interest'])),trailing:Text(money(i['remaining_amount'])+' ریال'),onTap:()=>pay(i))))]);
+ Widget installmentList()=>Column(children:[Wrap(spacing:4,children:[chip('همه','all'),chip('سررسید','due'),chip('معوق','overdue'),chip('آینده','upcoming'),chip('ناقص','partial')]),if(installments.isEmpty)const Text('قسطی پیدا نشد')else ...installments.map((i)=>Card(child:ListTile(title:Text((i['loan_title'] as String)+' • قسط '+fa(i['installment_no'].toString())),subtitle:Text(date(i['due_date'])+' • اصل '+money(i['remaining_principal'])+' • سود '+money(i['remaining_interest'])),trailing:Text(money(i['remaining_amount'])+' ریال'),onTap:()=>pay(i))))]);
  Widget chip(String t,String v)=>ChoiceChip(label:Text(t),selected:filter==v,onSelected:(_)async{setState(()=>filter=v);await refresh();});
  Future<void> addLoan()async{
   final title=TextEditingController(),p=TextEditingController(),interest=TextEditingController(text:'0'),inst=TextEditingController(),count=TextEditingController(),paid=TextEditingController(text:'0');
-  String kind='current',period='monthly';DateTime received=DateTime.now(),first=DateTime(DateTime.now().year,DateTime.now().month+1,DateTime.now().day);DateTime? last;int? cash;
+  String kind='current',period='monthly';DateTime received=DateTime.now(),first=_nextJalaliMonthDate(DateTime.now());DateTime? last;int? cash;
   final acc=await DarmaDatabase.instance.getTransactionAccounts('asset');final usable=acc.where((x)=>x['child_count']==0).toList();if(usable.isNotEmpty)cash=usable.first['id'] as int;if(!mounted)return;
   final ok=await showDialog<bool>(context:context,builder:(d)=>StatefulBuilder(builder:(c,set)=>AlertDialog(title:const Text('ثبت وام'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
    TextField(controller:title,decoration:const InputDecoration(labelText:'عنوان وام')),
@@ -78,7 +78,7 @@ class _LoansPageState extends State<LoansPage>{
           ...payments.map((p)=>ListTile(
             contentPadding:EdgeInsets.zero,
             leading:const Icon(Icons.receipt_long_outlined),
-            title:Text('قسط '+p['installment_no'].toString()+' • '+date(p['paid_at'])),
+            title:Text('قسط '+fa(p['installment_no'].toString())+' • '+date(p['paid_at'])),
             subtitle:Text('اصل '+money(p['principal_amount'])+' • سود '+money(p['interest_amount'])+' • کارمزد '+money(p['fee_amount'])),
             trailing:Text(money((p['principal_amount'] as int)+(p['interest_amount'] as int))+' ریال'),
           )),
@@ -99,7 +99,7 @@ class _LoansPageState extends State<LoansPage>{
  }
 
  Future<void> pay(Map<String,Object?> i)async{
-  final p=TextEditingController(text:i['remaining_principal'].toString()),s=TextEditingController(text:i['remaining_interest'].toString()),fee=TextEditingController(text:'0');final acc=await DarmaDatabase.instance.getTransactionAccounts('asset');final usable=acc.where((x)=>x['child_count']==0).toList();int? cash=usable.isEmpty?null:usable.first['id'] as int;final files=<PlatformFile>[];if(!mounted)return;
+  final p=TextEditingController(text:formatPersianNumber(i['remaining_principal'])),s=TextEditingController(text:formatPersianNumber(i['remaining_interest'])),fee=TextEditingController(text:'0');final acc=await DarmaDatabase.instance.getTransactionAccounts('asset');final usable=acc.where((x)=>x['child_count']==0).toList();int? cash=usable.isEmpty?null:usable.first['id'] as int;final files=<PlatformFile>[];if(!mounted)return;
   final ok=await showDialog<bool>(context:context,builder:(d)=>StatefulBuilder(builder:(c,set)=>AlertDialog(title:Text('پرداخت قسط '+i['installment_no'].toString()),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
    TextField(controller:p,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'اصل پرداختی')),TextField(controller:s,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'سود پرداختی')),TextField(controller:fee,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'کارمزد')),
    DropdownButtonFormField<int>(value:cash,decoration:const InputDecoration(labelText:'حساب پرداخت‌کننده'),items:usable.map((x)=>DropdownMenuItem(value:x['id'] as int,child:Text(x['name'] as String))).toList(),onChanged:(v)=>set(()=>cash=v)),
