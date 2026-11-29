@@ -65,6 +65,17 @@ class _PeoplePageState extends State<PeoplePage> {
         '${_digits(date.day.toString().padLeft(2, '0'))}';
   }
 
+  String _dateTimeLabel(Object? value) {
+    if (value == null) return 'تاریخ نامشخص';
+    final parsed = DateTime.tryParse(value.toString());
+    if (parsed == null) return 'تاریخ نامشخص';
+    final date = Jalali.fromDateTime(parsed.toLocal());
+    final dateText = _dateLabel(date.toDateTime());
+    final timeText = '${_digits(date.hour.toString().padLeft(2, '0'))}:'
+        '${_digits(date.minute.toString().padLeft(2, '0'))}';
+    return '$dateText • $timeText';
+  }
+
   Future<DateTime?> _pickDate(
     BuildContext context, {
     required DateTime initialDate,
@@ -347,8 +358,7 @@ class _PeoplePageState extends State<PeoplePage> {
                   if (person == null) ...[
                     const SizedBox(height: 13),
                     DropdownButtonFormField<String>(
-                      value: openingDirection,                      decoration: const InputDecoration(
-                        labelText: 'وضعیت مانده افتتاحیه',
+                      value: openingDirection,                      decoration: const InputDecoration(                        labelText: 'وضعیت مانده افتتاحیه',
                         prefixIcon: Icon(Icons.swap_horiz_rounded),
                       ),
                       items: const [
@@ -697,8 +707,7 @@ class _PeoplePageState extends State<PeoplePage> {
                         subtitle: Text(label + ' • ' + status),
                         trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
                           Text(_amount((item['remaining_amount'] as num).toInt()) + ' ریال', style: const TextStyle(fontWeight: FontWeight.w800)),                          if (!settled) TextButton(
-                            onPressed: () { Navigator.pop(sheet); _settleCounterpartyItem(item); },
-                            child: Text(item['direction'] == 'receivable' ? 'ثبت دریافت' : 'ثبت پرداخت'),
+                            onPressed: () { Navigator.pop(sheet); _settleCounterpartyItem(item); },                            child: Text(item['direction'] == 'receivable' ? 'ثبت دریافت' : 'ثبت پرداخت'),
                           ),
                         ]),
                       );
@@ -753,7 +762,9 @@ class _PeoplePageState extends State<PeoplePage> {
                             contentPadding: EdgeInsets.zero,
                             title: Text(row['title'] as String? ?? ''),
                             subtitle: Text(
-                                '${row['account_name']} • ${row['created_at']}'),
+                              '${row['account_name']}\n${_dateTimeLabel(row['created_at'])}',
+                              style: const TextStyle(fontSize: 11, height: 1.6),
+                            ),
                             trailing: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               crossAxisAlignment: CrossAxisAlignment.end,
