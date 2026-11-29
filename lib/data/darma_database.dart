@@ -1483,7 +1483,10 @@ class DarmaDatabase {
               (loan['received_at'] as String).substring(0, 10) ||
           firstDueDate.toIso8601String().substring(0, 10) !=
               (loan['first_due_date'] as String).substring(0, 10);
-      if (loanKind != loan['loan_kind']) {\n        throw StateError('نوع وام پس از ثبت قابل تغییر نیست');\n      }\n      if ((paymentCount > 0 || journalCount > 0) && structuralChange) {
+      if (loanKind != loan['loan_kind']) {
+        throw StateError('نوع وام پس از ثبت قابل تغییر نیست');
+      }
+      if ((paymentCount > 0 || journalCount > 0) && structuralChange) {
         throw StateError('این وام سابقه پرداخت یا سند حسابداری دارد؛ فقط عنوان و اطلاعات غیرمالی آن قابل ویرایش است');
       }
       final accountId = loan['account_id'] as int;
@@ -1531,7 +1534,12 @@ class DarmaDatabase {
         }
       }
       await txn.update('loans', {'status': 'active'}, where: 'id = ?', whereArgs: [loanId]);
-      if (journalCount > 0) {\n        await txn.rawUpdate(\n          \"UPDATE journal_transactions SET title = ? WHERE id IN (SELECT e.transaction_id FROM journal_entries e WHERE e.account_id = ?) AND transaction_type = 'loan_received'\",\n          ['دریافت وام: '+name, accountId],\n        );\n      }
+      if (journalCount > 0) {
+        await txn.rawUpdate(
+          \"UPDATE journal_transactions SET title = ? WHERE id IN (SELECT e.transaction_id FROM journal_entries e WHERE e.account_id = ?) AND transaction_type = 'loan_received'\",
+          ['دریافت وام: '+name, accountId],
+        );
+      }
     });
   }
 
