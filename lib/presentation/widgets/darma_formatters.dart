@@ -50,28 +50,24 @@ class PersianAmountInputFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    final raw = normalizeDigits(newValue.text).replaceAll(RegExp(r'[^0-9]'), '');
+    final source = normalizeDigits(newValue.text);
+    final raw = source.replaceAll(RegExp(r'[^0-9]'), '');
     if (raw.isEmpty) return const TextEditingValue();
     final formatted = raw.replaceAllMapped(
-      RegExp(r'\B(?=(\d{3})+(?!\d))'),
+      RegExp(r'\\B(?=(\\d{3})+(?!\\d))'),
       (_) => ',',
     );
-    final digitsBeforeCursor = normalizeDigits(newValue.text.substring(
+    final before = source.substring(
       0,
-      newValue.selection.extentOffset.clamp(0, newValue.text.length).toInt(),
-    )).replaceAll(RegExp(r'[^0-9]'), '').length;
-    var cursor = 0;
-    var seen = 0;
-    while (cursor < formatted.length && seen < digitsBeforeCursor) {
-      if (formatted.codeUnitAt(cursor) >= 48 &&
-          formatted.codeUnitAt(cursor) <= 57) {
-        seen++;
-      }
-      cursor++;
-    }
+      newValue.selection.extentOffset.clamp(0, source.length).toInt(),
+    );
+    final digitsBefore = before.replaceAll(RegExp(r'[^0-9]'), '').length;
+    final cursor = digitsBefore == 0
+        ? 0
+        : digitsBefore + ((digitsBefore - 1) ~/ 3);
     return TextEditingValue(
       text: faDigits(formatted),
-      selection: TextSelection.collapsed(offset: cursor),
+      selection: TextSelection.collapsed(offset: cursor.clamp(0, formatted.length)),
       composing: TextRange.empty,
     );
   }
