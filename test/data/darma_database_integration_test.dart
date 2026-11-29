@@ -542,5 +542,67 @@ void main() {
       );
       expect(await balanceOf(bankOneId), 1000000);
     });
+    test('tracks gross person cash totals and excludes them from income/expense reports', () async {
+      final personId = await database.createPerson(fullName: 'شخص گزارش');
+      await database.addPersonCashTransaction(
+        personId: personId,
+        direction: 'receipt',
+        amount: 30000,
+        financialAccountId: bankOneId,
+        transactionDate: DateTime(2026, 11, 5),
+      );
+      await database.addPersonCashTransaction(
+        personId: personId,
+        direction: 'payment',
+        amount: 10000,
+        financialAccountId: bankOneId,
+        transactionDate: DateTime(2026, 11, 6),
+      );
+      await database.createCounterpartyItem(
+        personId: personId,
+        direction: 'receivable',
+        title: 'طلب ثبت‌شده',
+        amount: 120000,
+        categoryAccountId: incomeId,
+        transactionDate: DateTime(2026, 11, 7),
+      );
+      await database.createCounterpartyItem(
+        personId: personId,
+        direction: 'payable',
+        title: 'بدهی ثبت‌شده',
+        amount: 40000,
+        categoryAccountId: expenseId,
+        transactionDate: DateTime(2026, 11, 8),
+      );
+      await database.addSimpleTransaction(
+        title: 'درآمد مستقل',
+        amount: 50000,
+        kind: 'income',
+        categoryAccountId: incomeId,
+        financialAccountId: bankOneId,
+        transactionDate: DateTime(2026, 11, 9),
+      );
+      await database.addSimpleTransaction(
+        title: 'هزینه مستقل',
+        amount: 15000,
+        kind: 'expense',
+        categoryAccountId: expenseId,
+        financialAccountId: bankOneId,
+        transactionDate: DateTime(2026, 11, 10),
+      );
+
+      final person = (await database.getPeople()).single;
+      expect(person['total_received'], 30000);
+      expect(person['total_paid'], 10000);
+
+      final report = await database.getFinancialReport(
+        startDate: DateTime(2026, 11, 1),
+        endDate: DateTime(2026, 12, 1),
+      );
+      expect(report['income'], 170000);
+      expect(report['expense'], 55000);
+      expect(report['transaction_count'], 4);
+    });
+
   });
 }
