@@ -488,7 +488,7 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                       decoration: const InputDecoration(
                           labelText: 'موجودی اولیه به ریال',
                           helperText:
-                              'پس از ثبت گردش مالی، موجودی اولیه قابل تغییر نیست؛ برای اصلاح آن باید سند اصلاحی ثبت شود.',
+                              'مانده افتتاحیه مستقل از گردش‌های ثبت‌شده است و در محاسبه مانده نهایی لحاظ می‌شود.',
                           border: OutlineInputBorder()),
                       validator: (value) {
                         final parsed = _parseInteger(value ?? '');
