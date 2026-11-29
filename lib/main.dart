@@ -943,7 +943,7 @@ class _DarmaHomeState extends State<DarmaHome> {
       child: InkWell(
         onTap: _openLoans,
         child: Padding(
-          padding: const EdgeInsets.all(15),
+          padding: const EdgeInsets.all(12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
               Icon(Icons.account_balance_outlined, color: scheme.primary),
@@ -997,16 +997,24 @@ class _DarmaHomeState extends State<DarmaHome> {
     final surface = Theme.of(context).colorScheme.surface;
     final outline = Theme.of(context).colorScheme.outline;
     return Container(
-      padding: const EdgeInsets.fromLTRB(11, 10, 11, 11),
+      padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
       decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: outline.withValues(alpha: .42)),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            surface.withValues(alpha: dark ? .98 : 1),
+            color.withValues(alpha: dark ? .13 : .055),
+            surface,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: color.withValues(alpha: .22)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: dark ? .10 : .035),
-            blurRadius: 14,
-            offset: const Offset(0, 5),
+            blurRadius: 11,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -1016,13 +1024,13 @@ class _DarmaHomeState extends State<DarmaHome> {
           Row(
             children: [
               Container(
-                width: 28,
-                height: 28,
+                width: 25,
+                height: 25,
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: .12),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(9),
                 ),
-                child: Icon(icon, color: color, size: 17),
+                child: Icon(icon, color: color, size: 15),
               ),
               const Spacer(),
               Icon(Icons.more_horiz_rounded,
