@@ -1036,40 +1036,115 @@ Widget _reportSummaryCard(BuildContext context,String title,String value,String 
   ])),
 );
 
-class LoanReportsPage extends StatefulWidget {
-  const LoanReportsPage({super.key});
-  @override
-  State<LoanReportsPage> createState()=>_LoanReportsPageState();
+typedef PeriodMetricsLoader = Future<Map<String, int>> Function(DateTime start, DateTime end);
+
+class PeriodComparisonPanel extends StatefulWidget {
+  final String title;
+  final List<(String,String)> metrics;
+  final PeriodMetricsLoader loadMetrics;
+  const PeriodComparisonPanel({super.key,required this.title,required this.metrics,required this.loadMetrics});
+  @override State<PeriodComparisonPanel> createState()=>_PeriodComparisonPanelState();
 }
 
-class _LoanReportsPageState extends State<LoanReportsPage> {
+class _PeriodComparisonPanelState extends State<PeriodComparisonPanel>{
+  late DateTime aStart,aEnd,bStart,bEnd;
+  Map<String,int>? a,b;
+  bool busy=false;
+  @override void initState(){
+    super.initState();
+    final j=Jalali.now();
+    DateTime month(int y,int m){while(m<1){y--;m+=12;}while(m>12){y++;m-=12;}return Jalali(y,m,1).toDateTime();}
+    aStart=month(j.year,j.month-1);aEnd=month(j.year,j.month);
+    bStart=month(j.year,j.month);bEnd=month(j.year,j.month+1);
+  }
+  String date(DateTime d){final j=Jalali.fromDateTime(d);return '${j.year}/${j.month.toString().padLeft(2,'0')}/${j.day.toString().padLeft(2,'0')}';}
+  String money(int n)=>formatPersianNumber(n);
+  Future<void> pick(int which,bool start)async{
+    final old=which==0?(start?aStart:aEnd.subtract(const Duration(days:1))):(start?bStart:bEnd.subtract(const Duration(days:1)));
+    final value=await showDarmaJalaliDatePicker(context,initialDate:old);
+    if(value==null)return;
+    final d=DateTime(value.year,value.month,value.day);
+    setState((){
+      if(which==0){if(start)aStart=d;else aEnd=d.add(const Duration(days:1));}
+      else{if(start)bStart=d;else bEnd=d.add(const Duration(days:1));}
+      a=null;b=null;
+    });
+  }
+  Future<void> compare()async{
+    if(!aStart.isBefore(aEnd)||!bStart.isBefore(bEnd)){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('بازه‌های انتخاب‌شده معتبر نیستند')));return;
+    }
+    setState(()=>busy=true);
+    try{
+      final x=await widget.loadMetrics(aStart,aEnd.subtract(const Duration(days:1)));
+      final y=await widget.loadMetrics(bStart,bEnd.subtract(const Duration(days:1)));
+      if(mounted)setState(()=>{a=x,b=y,busy=false});
+    }catch(e){if(mounted){setState(()=>busy=false);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
+  }
+  Widget dateButton(String label,int which,bool start,DateTime value)=>OutlinedButton(
+    onPressed:()=>pick(which,start),
+    child:Text('$label: ${date(start?value:value.subtract(const Duration(days:1)))}',style:const TextStyle(fontSize:10)));
+  @override Widget build(BuildContext context)=>Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    Text(widget.title,style:const TextStyle(fontWeight:FontWeight.w900)),
+    const SizedBox(height:8),
+    Row(children:[Expanded(child:Column(children:[const Text('دوره اول',style:TextStyle(fontWeight:FontWeight.bold)),dateButton('از',0,true,aStart),dateButton('تا',0,false,aEnd)])),const SizedBox(width:8),Expanded(child:Column(children:[const Text('دوره دوم',style:TextStyle(fontWeight:FontWeight.bold)),dateButton('از',1,true,bStart),dateButton('تا',1,false,bEnd)]))]),
+    const SizedBox(height:8),
+    FilledButton.icon(onPressed:busy?null:compare,icon:busy?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.compare_arrows),label:const Text('مقایسه بازه‌ها')),
+    if(a!=null&&b!=null)...[
+      const Divider(),
+      for(final item in widget.metrics)
+        Builder(builder:(context){
+          final x=a![item.$2]??0,y=b![item.$2]??0,d=y-x;
+          final pct=x==0?null:d/x.abs()*100;
+          return Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[
+            Expanded(flex:2,child:Text(item.$1,style:const TextStyle(fontSize:11))),
+            Expanded(child:Text(money(x),textAlign:TextAlign.center,style:const TextStyle(fontSize:10))),
+            Expanded(child:Text(money(y),textAlign:TextAlign.center,style:const TextStyle(fontSize:10))),
+            Expanded(child:Text('${d>0?'+':''}${money(d)}
+${pct==null?'—':'${pct.toStringAsFixed(1)}٪'}',textAlign:TextAlign.end,style:TextStyle(fontSize:10,color:d>0?Colors.green:d<0?Colors.red:Colors.grey))),
+          ]));
+        }),
+      const Text('ترتیب ارقام: دوره اول، دوره دوم، اختلاف و درصد تغییر',style:TextStyle(fontSize:9,color:Colors.grey)),
+    ],
+  ])));
+
+class LoanReportsPage extends StatefulWidget {
+  const LoanReportsPage({super.key});
+  @override State<LoanReportsPage> createState()=>_LoanReportsPageState();
+}
+class _LoanReportsPageState extends State<LoanReportsPage>{
   bool loading=true;
   List<Map<String,Object?>> loans=[],upcoming=[];
+  Map<String,Object?> analytics={};
   int paidPrincipal=0,paidInterest=0,fees=0;
-  @override void initState(){super.initState();load();}
+  late DateTime reportStart,reportEnd;
+  @override void initState(){super.initState();final j=Jalali.now();reportStart=Jalali(j.year,1,1).toDateTime();reportEnd=Jalali(j.year+1,1,1).toDateTime();load();}
   Future<void> load()async{
     setState(()=>loading=true);
     try{
       final all=await DarmaDatabase.instance.getLoans();
       final schedule=await DarmaDatabase.instance.getLoanInstallmentsOverview(status:'all');
+      final data=await DarmaDatabase.instance.getLoanAnalytics(startDate:reportStart,endDate:reportEnd.subtract(const Duration(days:1)));
       var principal=0,interest=0,fee=0;
       for(final loan in all){
         final payments=await DarmaDatabase.instance.getLoanPayments(loan['id'] as int);
-        for(final p in payments){
-          principal+=(p['principal_amount'] as num).toInt();
-          interest+=(p['interest_amount'] as num).toInt();
-          fee+=(p['fee_amount'] as num).toInt();
-        }
+        for(final p in payments){principal+=(p['principal_amount'] as num).toInt();interest+=(p['interest_amount'] as num).toInt();fee+=(p['fee_amount'] as num).toInt();}
       }
-      if(mounted)setState(() { loans=all; upcoming=schedule; paidPrincipal=principal; paidInterest=interest; fees=fee; loading=false; });
-    }catch(_){if(mounted)setState(()=>loading=false);}
+      if(mounted)setState(()=>{loans=all,upcoming=schedule,paidPrincipal=principal,paidInterest=interest,fees=fee,analytics=data,loading=false});
+    }catch(e){if(mounted)setState(()=>loading=false);}
   }
   String fa(String s){const a='0123456789',b='۰۱۲۳۴۵۶۷۸۹';for(var i=0;i<10;i++){s=s.replaceAll(a[i],b[i]);}return s;}
   String money(int n)=>formatPersianNumber(n);
   String date(Object? raw){if(raw is! String)return '—';final d=DateTime.tryParse(raw);if(d==null)return '—';final j=Jalali.fromDateTime(d);return fa(j.year.toString())+'/'+fa(j.month.toString().padLeft(2,'0'))+'/'+fa(j.day.toString().padLeft(2,'0'));}
+  Future<Map<String,int>> _loanMetrics(DateTime start,DateTime end)async{
+    final r=await DarmaDatabase.instance.getLoanAnalytics(startDate:start,endDate:end);
+    return {'principal':(r['principal_paid'] as num).toInt(),'interest':(r['interest_paid'] as num).toInt(),'fees':(r['fees_paid'] as num).toInt(),'payments':(r['payment_count'] as num).toInt()};
+  }
   @override Widget build(BuildContext context){
     final remaining=loans.fold<int>(0,(a,l)=>a+((l['remaining_amount'] as num?)?.toInt()??0));
     final scheduled=upcoming.fold<int>(0,(a,i)=>a+((i['remaining_amount'] as num?)?.toInt()??0));
+    final trend=((analytics['trend'] as List?)??[]).whereType<Map<String,Object?>>().toList();
+    final maxValue=trend.fold<double>(0,(m,r)=>math.max(m,((r['principal'] as num?)?.toDouble()??0)+((r['interest'] as num?)?.toDouble()??0)));
     return Scaffold(appBar:AppBar(title:const Text('گزارش وام‌ها'),actions:[IconButton(onPressed:load,icon:const Icon(Icons.refresh))]),
       body:loading?const Center(child:CircularProgressIndicator()):RefreshIndicator(onRefresh:load,child:ListView(padding:const EdgeInsets.all(14),children:[
         GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:2,childAspectRatio:1.7,mainAxisSpacing:8,crossAxisSpacing:8,children:[
@@ -1079,24 +1154,36 @@ class _LoanReportsPageState extends State<LoanReportsPage> {
           _reportSummaryCard(context,'کارمزد پرداخت‌شده',money(fees),'ریال'),
         ]),
         Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          const Text('مقایسه وام‌ها',style:TextStyle(fontWeight:FontWeight.w900)),
+          const Text('تحلیل روند پرداخت اقساط',style:TextStyle(fontWeight:FontWeight.w900)),
+          const SizedBox(height:10),
+          if(trend.isEmpty)const Text('در این بازه پرداختی ثبت نشده است.')
+          else SizedBox(height:220,child:BarChart(BarChartData(
+            maxY:maxValue<=0?10:maxValue*1.2,
+            gridData:const FlGridData(show:true,drawVerticalLine:false),borderData:FlBorderData(show:false),
+            titlesData:FlTitlesData(topTitles:const AxisTitles(sideTitles:SideTitles(showTitles:false)),rightTitles:const AxisTitles(sideTitles:SideTitles(showTitles:false)),
+              bottomTitles:AxisTitles(sideTitles:SideTitles(showTitles:true,getTitlesWidget:(v,_) {final i=v.toInt();if(i<0||i>=trend.length)return const SizedBox.shrink();final d=DateTime.tryParse('${trend[i]['month_key']}-01');return Text(d==null?'':fa(Jalali.fromDateTime(d).month.toString()),style:const TextStyle(fontSize:9));}))),
+            barGroups:List.generate(trend.length,(i)=>BarChartGroupData(x:i,barsSpace:3,barRods:[
+              BarChartRodData(toY:(trend[i]['principal'] as num).toDouble(),width:9,color:Colors.blue,borderRadius:BorderRadius.circular(3)),
+              BarChartRodData(toY:(trend[i]['interest'] as num).toDouble(),width:9,color:Colors.orange,borderRadius:BorderRadius.circular(3)),
+              BarChartRodData(toY:(trend[i]['fees'] as num).toDouble(),width:9,color:Colors.red,borderRadius:BorderRadius.circular(3)),
+            ])),
+          ))),
+          const Text('آبی: اصل • نارنجی: سود • قرمز: کارمزد',style:TextStyle(fontSize:9,color:Colors.grey)),
+        ]))),
+        PeriodComparisonPanel(title:'مقایسه پرداخت وام‌ها در دو بازه',metrics:const [('اصل پرداختی','principal'),('سود پرداختی','interest'),('کارمزد','fees'),('تعداد پرداخت','payments')],loadMetrics:_loanMetrics),
+        Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Text('مقایسه وام‌ها و پیشرفت بازپرداخت',style:TextStyle(fontWeight:FontWeight.w900)),
           const SizedBox(height:8),
           if(loans.isEmpty)const Text('اطلاعاتی برای گزارش وجود ندارد.')
-          else ...loans.map((l){
-            final principal=(l['principal_amount'] as num).toInt();
-            final left=(l['remaining_principal'] as num).toInt();
-            final progress=principal<=0?0.0:(1-left/principal).clamp(0.0,1.0).toDouble();
-            return Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-              Row(children:[Expanded(child:Text(l['title'] as String,style:const TextStyle(fontWeight:FontWeight.bold))),Text(money((l['remaining_amount'] as num).toInt())+' ریال')]),
-              const SizedBox(height:5),LinearProgressIndicator(value:progress),
-              Text('اصل پرداخت‌شده '+money(principal-left)+' • اقساط مانده '+fa(l['remaining_installments'].toString())+' • پایان '+date(l['final_due_date']),style:const TextStyle(fontSize:10,color:Colors.grey)),
-            ]));
-          }),
+          else ...loans.map((l){final principal=(l['principal_amount'] as num).toInt();final left=(l['remaining_principal'] as num).toInt();final progress=principal<=0?0.0:(1-left/principal).clamp(0.0,1.0).toDouble();return Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Row(children:[Expanded(child:Text(l['title'] as String,style:const TextStyle(fontWeight:FontWeight.bold))),Text(money((l['remaining_amount'] as num).toInt())+' ریال')]),
+            const SizedBox(height:5),LinearProgressIndicator(value:progress),
+            Text('اصل پرداخت‌شده '+money(principal-left)+' • اقساط مانده '+fa(l['remaining_installments'].toString())+' • پایان '+date(l['final_due_date']),style:const TextStyle(fontSize:10,color:Colors.grey)),
+          ]));}),
         ]))),
         Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           const Text('تعهدات اقساط باقی‌مانده',style:TextStyle(fontWeight:FontWeight.w900)),
-          const SizedBox(height:5),
-          Text('مجموع مانده اقساط برنامه‌ریزی‌شده: '+money(scheduled)+' ریال',style:const TextStyle(fontSize:11,color:Colors.grey)),
+          const SizedBox(height:5),Text('مجموع مانده اقساط برنامه‌ریزی‌شده: '+money(scheduled)+' ریال',style:const TextStyle(fontSize:11,color:Colors.grey)),
           if(upcoming.isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('تعهد پرداخت‌نشده‌ای وجود ندارد.'))
           else ...upcoming.take(12).map((i)=>ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text((i['loan_title'] as String)+' • قسط '+fa(i['installment_no'].toString())),subtitle:Text(date(i['due_date'])),trailing:Text(money((i['remaining_amount'] as num).toInt())+' ریال'))),
         ]))),
@@ -1106,12 +1193,14 @@ class _LoanReportsPageState extends State<LoanReportsPage> {
 
 class PeopleReportsPage extends StatelessWidget {
   const PeopleReportsPage({super.key});
+  Future<Map<String,int>> _metrics(DateTime start,DateTime end)async=>DarmaDatabase.instance.getPeopleBalancesAt(end);
   @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('گزارش اشخاص')),body:FutureBuilder<List<Map<String,Object?>>>(future:DarmaDatabase.instance.getPeople(includeInactive:true),builder:(context,s){
     if(!s.hasData)return const Center(child:CircularProgressIndicator());
     final rows=s.data!;
     final receivable=rows.fold<int>(0,(a,p)=>a+((p['receivable_balance'] as num?)?.toInt()??0));
     final payable=rows.fold<int>(0,(a,p)=>a+((p['payable_balance'] as num?)?.toInt()??0));
     return ListView(padding:const EdgeInsets.all(14),children:[
+      PeriodComparisonPanel(title:'مقایسه مانده اشخاص در پایان دو بازه',metrics:const [('طلب از اشخاص','receivable'),('بدهی به اشخاص','payable'),('خالص اشخاص','net')],loadMetrics:_metrics),
       _reportSummaryCard(context,'طلب از اشخاص',formatPersianNumber(receivable),'ریال'),
       _reportSummaryCard(context,'بدهی به اشخاص',formatPersianNumber(payable),'ریال'),
       _reportSummaryCard(context,'تعداد اشخاص',faDigits(rows.length.toString()),'نفر'),
@@ -1122,11 +1211,13 @@ class PeopleReportsPage extends StatelessWidget {
 
 class AccountsReportsPage extends StatelessWidget {
   const AccountsReportsPage({super.key});
+  Future<Map<String,int>> _metrics(DateTime start,DateTime end)async=>DarmaDatabase.instance.getAccountBalancesAt(end);
   @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('گزارش حساب‌ها')),body:FutureBuilder<List<Map<String,Object?>>>(future:DarmaDatabase.instance.getAccountSummaries(),builder:(context,s){
     if(!s.hasData)return const Center(child:CircularProgressIndicator());
     final rows=s.data!;
     int total(String type)=>rows.where((r)=>r['type']==type).fold<int>(0,(a,r)=>a+((r['balance'] as num?)?.toInt()??0));
     return ListView(padding:const EdgeInsets.all(14),children:[
+      PeriodComparisonPanel(title:'مقایسه مانده حساب‌ها در پایان دو بازه',metrics:const [('دارایی‌ها','asset'),('بدهی‌ها','liability'),('خالص دارایی','net_asset')],loadMetrics:_metrics),
       _reportSummaryCard(context,'دارایی‌ها',formatPersianNumber(total('asset')),'ریال'),
       _reportSummaryCard(context,'بدهی‌ها',formatPersianNumber(total('liability')),'ریال'),
       _reportSummaryCard(context,'خالص دارایی',formatPersianNumber(total('asset')-total('liability')),'ریال'),
