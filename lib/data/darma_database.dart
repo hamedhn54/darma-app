@@ -1536,7 +1536,7 @@ class DarmaDatabase {
       await txn.update('loans', {'status': 'active'}, where: 'id = ?', whereArgs: [loanId]);
       if (journalCount > 0) {
         await txn.rawUpdate(
-          \"UPDATE journal_transactions SET title = ? WHERE id IN (SELECT e.transaction_id FROM journal_entries e WHERE e.account_id = ?) AND transaction_type = 'loan_received'\",
+          "UPDATE journal_transactions SET title = ? WHERE id IN (SELECT e.transaction_id FROM journal_entries e WHERE e.account_id = ?) AND transaction_type = 'loan_received'",
           ['دریافت وام: '+name, accountId],
         );
       }
