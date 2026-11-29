@@ -1073,6 +1073,46 @@ class DarmaDatabase {
     ''', [includeInactive ? 1 : 0]);
   }
 
+  Future<Map<String, int>> getPeopleBalancesAt(DateTime asOf) async {
+    final db = await database;
+    final cutoff = DateTime(asOf.year, asOf.month, asOf.day).add(const Duration(days: 1)).toIso8601String();
+    final row = (await db.rawQuery('''
+      SELECT
+        COALESCE(SUM(CASE WHEN a.name='طلب از اشخاص' THEN e.debit-e.credit ELSE 0 END),0) AS receivable,
+        COALESCE(SUM(CASE WHEN a.name='بدهی به اشخاص' THEN e.credit-e.debit ELSE 0 END),0) AS payable
+      FROM journal_entries e
+      JOIN accounts a ON a.id=e.account_id
+      JOIN journal_transactions t ON t.id=e.transaction_id
+      WHERE e.person_id IS NOT NULL AND t.created_at < ?
+    ''', [cutoff])).first;
+    final receivable=(row['receivable'] as num).toInt();
+    final payable=(row['payable'] as num).toInt();
+    return {'receivable':receivable,'payable':payable,'net':receivable-payable};
+  }
+
+  Future<Map<String, int>> getAccountBalancesAt(DateTime asOf) async {
+    final db = await database;
+    final cutoff = DateTime(asOf.year, asOf.month, asOf.day).add(const Duration(days: 1)).toIso8601String();
+    final rows = await db.rawQuery('''
+      SELECT a.type,
+        SUM(CASE WHEN a.type IN ('asset','expense')
+          THEN COALESCE(a.opening_balance,0)+COALESCE(x.balance,0)
+          ELSE COALESCE(a.opening_balance,0)-COALESCE(x.balance,0) END) AS amount
+      FROM accounts a
+      LEFT JOIN (
+        SELECT e.account_id,SUM(e.debit-e.credit) AS balance
+        FROM journal_entries e JOIN journal_transactions t ON t.id=e.transaction_id
+        WHERE t.created_at < ? GROUP BY e.account_id
+      ) x ON x.account_id=a.id
+      WHERE a.parent_id IS NOT NULL
+      GROUP BY a.type
+    ''', [cutoff]);
+    final result=<String,int>{'asset':0,'liability':0,'income':0,'expense':0};
+    for(final row in rows){result[row['type'] as String]=(row['amount'] as num?)?.toInt()??0;}
+    result['net_asset']=(result['asset']??0)-(result['liability']??0);
+    return result;
+  }
+
   Future<List<Map<String, Object?>>> getCounterpartyItems(int personId) async {
     final db = await database;
     await getPerson(personId);
