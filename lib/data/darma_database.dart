@@ -881,9 +881,9 @@ class DarmaDatabase {
       JOIN accounts a ON a.id = e.account_id
       LEFT JOIN accounts p ON p.id = a.parent_id
       WHERE a.type IN ('income', 'expense')
-        AND t.kind IN ('income', 'expense')
+        AND (t.kind IN ('income', 'expense') OR (t.transaction_type = 'receivable' AND a.type = 'income') OR (t.transaction_type = 'payable' AND a.type = 'expense'))
         AND t.created_at >= ? AND t.created_at < ?
-        AND (? = 'all' OR t.kind = ?)
+        AND (? = 'all' OR (CASE WHEN t.transaction_type = 'receivable' THEN 'income' WHEN t.transaction_type = 'payable' THEN 'expense' ELSE t.kind END) = ?)
         AND (? IS NULL OR a.id = ? OR a.parent_id = ?)
     ''', [
       start,
@@ -916,9 +916,9 @@ class DarmaDatabase {
       JOIN accounts a ON a.id = e.account_id
       LEFT JOIN accounts p ON p.id = a.parent_id
       WHERE a.type IN ('income', 'expense')
-        AND t.kind IN ('income', 'expense')
+        AND (t.kind IN ('income', 'expense') OR (t.transaction_type = 'receivable' AND a.type = 'income') OR (t.transaction_type = 'payable' AND a.type = 'expense'))
         AND t.created_at >= ? AND t.created_at < ?
-        AND (? = 'all' OR t.kind = ?)
+        AND (? = 'all' OR (CASE WHEN t.transaction_type = 'receivable' THEN 'income' WHEN t.transaction_type = 'payable' THEN 'expense' ELSE t.kind END) = ?)
         AND (? IS NULL OR a.id = ? OR a.parent_id = ?)
       GROUP BY account_id, label, a.type
       HAVING amount != 0
@@ -946,9 +946,9 @@ class DarmaDatabase {
       JOIN journal_transactions t ON t.id = e.transaction_id
       JOIN accounts a ON a.id = e.account_id
       WHERE a.type IN ('income', 'expense')
-        AND t.kind IN ('income', 'expense')
+        AND (t.kind IN ('income', 'expense') OR (t.transaction_type = 'receivable' AND a.type = 'income') OR (t.transaction_type = 'payable' AND a.type = 'expense'))
         AND t.created_at >= ? AND t.created_at < ?
-        AND (? = 'all' OR t.kind = ?)
+        AND (? = 'all' OR (CASE WHEN t.transaction_type = 'receivable' THEN 'income' WHEN t.transaction_type = 'payable' THEN 'expense' ELSE t.kind END) = ?)
         AND (? IS NULL OR a.id = ? OR a.parent_id = ?)
       GROUP BY month_key
       ORDER BY month_key
