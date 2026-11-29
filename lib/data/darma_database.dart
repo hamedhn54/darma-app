@@ -1377,7 +1377,7 @@ class DarmaDatabase {
         final receiver = await txn.query('accounts', columns: ['name','account_kind'], where: 'id = ?', whereArgs: [receivingAccountId], limit: 1);
         if (receiver.isEmpty || (receiver.first['account_kind'] == null && receiver.first['name'] != 'کیف پول نقدی')) throw StateError('حساب دریافت‌کننده باید بانکی، نقدی یا کیف پول باشد');
         final tx = await txn.insert('journal_transactions',{'title':'دریافت وام: '+name,'amount':principalAmount,'fee':0,'kind':'transfer','transaction_type':'loan_received','created_at':receivedAt.toIso8601String()});
-        await _insertJournalEntries(tx,[
+        await _insertJournalEntries(txn,tx,[
           LedgerEntry(accountId:receivingAccountId,debit:principalAmount),
           LedgerEntry(accountId:accountId,credit:principalAmount)
         ]);
@@ -1466,7 +1466,7 @@ class DarmaDatabase {
       }
       final total=principalAmount+interestAmount;
       final tx=await txn.insert('journal_transactions',{'title':'پرداخت قسط '+(r['loan_title'] as String)+' - '+(r['installment_no'] as int).toString(),'amount':total,'fee':feeAmount,'kind':'expense','transaction_type':'loan_installment_payment','created_at':date});
-      await _insertJournalEntries(tx,[
+      await _insertJournalEntries(txn,tx,[
         if(principalAmount>0) LedgerEntry(accountId:r['account_id'] as int,debit:principalAmount),
         if(interestAmount>0) LedgerEntry(accountId:interestId!,debit:interestAmount),
         if(feeAmount>0) LedgerEntry(accountId:feeId!,debit:feeAmount),
