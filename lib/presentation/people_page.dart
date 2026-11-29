@@ -42,13 +42,27 @@ class _PeoplePageState extends State<PeoplePage> {
     });
   }
 
+  String _digits(String value) => value
+      .replaceAll('0', '۰')
+      .replaceAll('1', '۱')
+      .replaceAll('2', '۲')
+      .replaceAll('3', '۳')
+      .replaceAll('4', '۴')
+      .replaceAll('5', '۵')
+      .replaceAll('6', '۶')
+      .replaceAll('7', '۷')
+      .replaceAll('8', '۸')
+      .replaceAll('9', '۹');
+
   String _amount(Object? value) =>
-      _money.format((value as num?)?.toInt() ?? 0);
+      _digits(_money.format((value as num?)?.toInt() ?? 0));
 
   String _dateLabel(DateTime? value) {
     if (value == null) return 'بدون سررسید';
-    final date = Jalali.fromDateTime(value).formatter;
-    return '${date.yyyy}/${date.mm}/${date.dd}';
+    final date = Jalali.fromDateTime(value);
+    return '${_digits(date.year.toString())}/'
+        '${_digits(date.month.toString().padLeft(2, '0'))}/'
+        '${_digits(date.day.toString().padLeft(2, '0'))}';
   }
 
   Future<DateTime?> _pickDate(
@@ -99,7 +113,7 @@ class _PeoplePageState extends State<PeoplePage> {
                             icon: const Icon(Icons.chevron_right_rounded),
                           ),
                           Text(
-                            '${monthNames[month - 1]} ${year.toString()}',
+                            '${monthNames[month - 1]} ${_digits(year.toString())}',
                             style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
                           ),
                           IconButton(
@@ -154,7 +168,7 @@ class _PeoplePageState extends State<PeoplePage> {
                               ),
                               alignment: Alignment.center,
                               child: Text(
-                                day.toString(),
+                                _digits(day.toString()),
                                 style: TextStyle(
                                   fontWeight: isSelected || isToday ? FontWeight.w900 : FontWeight.w500,
                                   color: isSelected ? accent : null,
