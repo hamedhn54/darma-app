@@ -1078,7 +1078,7 @@ class _PeriodComparisonPanelState extends State<PeriodComparisonPanel>{
     try{
       final x=await widget.loadMetrics(aStart,aEnd.subtract(const Duration(days:1)));
       final y=await widget.loadMetrics(bStart,bEnd.subtract(const Duration(days:1)));
-      if(mounted)setState(()=>{a=x,b=y,busy=false});
+      if(mounted)setState(() { a=x; b=y; busy=false; });
     }catch(e){if(mounted){setState(()=>busy=false);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
   }
   Widget dateButton(String label,int which,bool start,DateTime value)=>OutlinedButton(
@@ -1130,7 +1130,7 @@ class _LoanReportsPageState extends State<LoanReportsPage>{
         final payments=await DarmaDatabase.instance.getLoanPayments(loan['id'] as int);
         for(final p in payments){principal+=(p['principal_amount'] as num).toInt();interest+=(p['interest_amount'] as num).toInt();fee+=(p['fee_amount'] as num).toInt();}
       }
-      if(mounted)setState(()=>{loans=all,upcoming=schedule,paidPrincipal=principal,paidInterest=interest,fees=fee,analytics=data,loading=false});
+      if(mounted)setState(() { loans=all; upcoming=schedule; paidPrincipal=principal; paidInterest=interest; fees=fee; analytics=data; loading=false; });
     }catch(e){if(mounted)setState(()=>loading=false);}
   }
   String fa(String s){const a='0123456789',b='۰۱۲۳۴۵۶۷۸۹';for(var i=0;i<10;i++){s=s.replaceAll(a[i],b[i]);}return s;}
