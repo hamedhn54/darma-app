@@ -10,7 +10,8 @@ void main() {
   setUp(() async {
     db = DarmaDatabase.forTesting(databasePath: 'loan_test_' + DateTime.now().microsecondsSinceEpoch.toString() + '.db');
     final raw = await db.database;
-    final group = Sqflite.firstIntValue(await raw.rawQuery("SELECT id FROM accounts WHERE name='حساب بانکی' AND type='asset'"));
+    final groupRows = await raw.rawQuery("SELECT id FROM accounts WHERE name='حساب بانکی' AND type='asset'");
+    final group = groupRows.single['id'] as int;
     bankId = await db.createAccount(name:'بانک وام آزمایشی',type:'asset',parentId:group,accountKind:'bank',bankName:'بانک آزمایش',openingBalance:1000000);
   });
   tearDown(() async => db.close());
