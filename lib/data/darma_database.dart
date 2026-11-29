@@ -1372,6 +1372,8 @@ class DarmaDatabase {
       if (loanKind == 'current') {
         if (receivingAccountId == null) throw ArgumentError('حساب دریافت وام جدید را انتخاب کنید');
         await _validateAssetAccounts(txn,[receivingAccountId]);
+        final receiver = await txn.query('accounts', columns: ['name','account_kind'], where: 'id = ?', whereArgs: [receivingAccountId], limit: 1);
+        if (receiver.isEmpty || (receiver.first['account_kind'] == null && receiver.first['name'] != 'کیف پول نقدی')) throw StateError('حساب دریافت‌کننده باید بانکی، نقدی یا کیف پول باشد');
         final tx = await txn.insert('journal_transactions',{'title':'دریافت وام: '+name,'amount':principalAmount,'fee':0,'kind':'transfer','transaction_type':'loan_received','created_at':receivedAt.toIso8601String()});
         await _insertJournalEntries(tx,[
           LedgerEntry(accountId:receivingAccountId,debit:principalAmount),
@@ -1431,7 +1433,7 @@ class DarmaDatabase {
       i.interest_due-i.paid_interest AS remaining_interest,
       i.principal_due-i.paid_principal+i.interest_due-i.paid_interest AS remaining_amount
       FROM loan_installments i JOIN loans l ON l.id=i.loan_id
-      WHERE l.status='active' AND (?='all' OR (?='partial' AND i.status='partial') OR (?='due' AND i.status!='paid' AND date(i.due_date)=date('now','localtime')) OR (?='overdue' AND i.status!='paid' AND date(i.due_date)<date('now','localtime')) OR (?='upcoming' AND i.status!='paid' AND date(i.due_date)>date('now','localtime')))
+      WHERE l.status='active' AND ((?='all' AND i.status!='paid') OR (?='partial' AND i.status='partial') OR (?='due' AND i.status!='paid' AND date(i.due_date)=date('now','localtime')) OR (?='overdue' AND i.status!='paid' AND date(i.due_date)<date('now','localtime')) OR (?='upcoming' AND i.status!='paid' AND date(i.due_date)>date('now','localtime')))
       AND (? IS NULL OR l.id=?) ORDER BY i.due_date,l.title,i.installment_no
     ''',[status,status,status,status,status,loanId,loanId]);
     return rows;
@@ -1442,6 +1444,8 @@ class DarmaDatabase {
     final db=await database;
     return db.transaction((txn) async {
       await _validateAssetAccounts(txn,[financialAccountId]);
+      final financial = await txn.query('accounts', columns: ['name','account_kind'], where: 'id = ?', whereArgs: [financialAccountId], limit: 1);
+      if (financial.isEmpty || (financial.first['account_kind'] == null && financial.first['name'] != 'کیف پول نقدی')) throw StateError('حساب پرداخت‌کننده باید بانکی، نقدی یا کیف پول باشد');
       final rows=await txn.rawQuery("SELECT i.*,l.id AS loan_id,l.title AS loan_title,l.account_id FROM loan_installments i JOIN loans l ON l.id=i.loan_id WHERE i.id=? AND l.status='active' LIMIT 1",[installmentId]);
       if(rows.isEmpty) throw StateError('قسط موردنظر پیدا نشد');
       final r=rows.first;
