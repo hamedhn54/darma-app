@@ -54,17 +54,139 @@ class _PeoplePageState extends State<PeoplePage> {
   Future<DateTime?> _pickDate(
     BuildContext context, {
     required DateTime initialDate,
-    DateTime? firstDate,
-  }) {
-    return showDatePicker(
+  }) async {
+    final initial = Jalali.fromDateTime(initialDate);
+    return showModalBottomSheet<DateTime>(
       context: context,
-      locale: const Locale('fa'),
-      initialDate: initialDate,
-      firstDate: firstDate ?? DateTime(2000),
-      lastDate: DateTime(2100),
-      helpText: 'انتخاب تاریخ',
-      cancelText: 'انصراف',
-      confirmText: 'تأیید',
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        var month = initial.month;
+        var year = initial.year;
+        return StatefulBuilder(
+          builder: (sheetContext, setSheet) {
+            const monthNames = [
+              'فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور',
+              'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند',
+            ];
+            final firstDay = Jalali(year, month, 1).toDateTime();
+            final leading = (firstDay.weekday + 1) % 7;
+            final monthLength = Jalali(year, month, 1).monthLength;
+            final cells = <int?>[
+              ...List<int?>.filled(leading, null),
+              ...List<int>.generate(monthLength, (i) => i + 1),
+            ];
+            while (cells.length % 7 != 0) {
+              cells.add(null);
+            }
+            final selected = Jalali.fromDateTime(initialDate);
+            final today = Jalali.now();
+            return Directionality(
+              textDirection: ui.TextDirection.rtl,
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 22),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          IconButton(
+                            onPressed: () => setSheet(() {
+                              if (month == 1) { month = 12; year--; } else { month--; }
+                            }),
+                            icon: const Icon(Icons.chevron_right_rounded),
+                          ),
+                          Text(
+                            '${monthNames[month - 1]} ${year.toString()}',
+                            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
+                          ),
+                          IconButton(
+                            onPressed: () => setSheet(() {
+                              if (month == 12) { month = 1; year++; } else { month++; }
+                            }),
+                            icon: const Icon(Icons.chevron_left_rounded),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج']
+                            .map((day) => Expanded(
+                              child: Center(
+                                child: Text(day, style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                )),
+                              ),
+                            )).toList(),
+                      ),
+                      const SizedBox(height: 8),
+                      GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: cells.length,
+                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 7,
+                          mainAxisSpacing: 5,
+                          crossAxisSpacing: 5,
+                        ),
+                        itemBuilder: (context, index) {
+                          final day = cells[index];
+                          if (day == null) return const SizedBox.shrink();
+                          final isSelected = selected.year == year &&
+                              selected.month == month && selected.day == day;
+                          final isToday = today.year == year &&
+                              today.month == month && today.day == day;
+                          final accent = Theme.of(context).colorScheme.primary;
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(24),
+                            onTap: () => Navigator.pop(
+                              sheetContext, Jalali(year, month, day).toDateTime(),
+                            ),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: isSelected ? accent.withValues(alpha: .2) : null,
+                                shape: BoxShape.circle,
+                                border: isToday ? Border.all(color: accent) : null,
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                day.toString(),
+                                style: TextStyle(
+                                  fontWeight: isSelected || isToday ? FontWeight.w900 : FontWeight.w500,
+                                  color: isSelected ? accent : null,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(sheetContext),
+                            child: const Text('انصراف'),
+                          ),
+                          const Spacer(),
+                          FilledButton.icon(
+                            onPressed: () => Navigator.pop(sheetContext, today.toDateTime()),
+                            icon: const Icon(Icons.today_rounded, size: 17),
+                            label: const Text('امروز'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
