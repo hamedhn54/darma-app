@@ -1112,10 +1112,10 @@ class PeopleReportsPage extends StatelessWidget {
     final receivable=rows.fold<int>(0,(a,p)=>a+((p['receivable_balance'] as num?)?.toInt()??0));
     final payable=rows.fold<int>(0,(a,p)=>a+((p['payable_balance'] as num?)?.toInt()??0));
     return ListView(padding:const EdgeInsets.all(14),children:[
-      _reportSummaryCard(context,'طلب از اشخاص',money(receivable),'ریال'),
-      _reportSummaryCard(context,'بدهی به اشخاص',money(payable),'ریال'),
-      _reportSummaryCard(context,'تعداد اشخاص',fa(rows.length.toString()),'نفر'),
-      ...rows.map((p)=>Card(child:ListTile(title:Text(p['full_name'] as String),subtitle:Text('طلب: '+money((p['receivable_balance'] as num?)?.toInt() ?? 0)+' • بدهی: '+money((p['payable_balance'] as num?)?.toInt() ?? 0)),trailing:Text(money((p['net_balance'] as num?)?.toInt() ?? 0))))),
+      _reportSummaryCard(context,'طلب از اشخاص',formatPersianNumber(receivable),'ریال'),
+      _reportSummaryCard(context,'بدهی به اشخاص',formatPersianNumber(payable),'ریال'),
+      _reportSummaryCard(context,'تعداد اشخاص',faDigits(rows.length.toString()),'نفر'),
+      ...rows.map((p)=>Card(child:ListTile(title:Text(p['full_name'] as String),subtitle:Text('طلب: '+formatPersianNumber((p['receivable_balance'] as num?)?.toInt() ?? 0)+' • بدهی: '+formatPersianNumber((p['payable_balance'] as num?)?.toInt() ?? 0)),trailing:Text(formatPersianNumber((p['net_balance'] as num?)?.toInt() ?? 0))))),
     ]);
   }));
 }
@@ -1127,10 +1127,10 @@ class AccountsReportsPage extends StatelessWidget {
     final rows=s.data!;
     int total(String type)=>rows.where((r)=>r['type']==type).fold<int>(0,(a,r)=>a+((r['balance'] as num?)?.toInt()??0));
     return ListView(padding:const EdgeInsets.all(14),children:[
-      _reportSummaryCard(context,'دارایی‌ها',money(total('asset')),'ریال'),
-      _reportSummaryCard(context,'بدهی‌ها',money(total('liability')),'ریال'),
-      _reportSummaryCard(context,'خالص دارایی',money(total('asset')-total('liability')),'ریال'),
-      ...rows.where((r)=>r['parent_id']!=null).map((r)=>Card(child:ListTile(title:Text(r['name'] as String),subtitle:Text(r['type'] as String),trailing:Text(money((r['balance'] as num?)?.toInt() ?? 0)+' ریال')))),
+      _reportSummaryCard(context,'دارایی‌ها',formatPersianNumber(total('asset')),'ریال'),
+      _reportSummaryCard(context,'بدهی‌ها',formatPersianNumber(total('liability')),'ریال'),
+      _reportSummaryCard(context,'خالص دارایی',formatPersianNumber(total('asset')-total('liability')),'ریال'),
+      ...rows.where((r)=>r['parent_id']!=null).map((r)=>Card(child:ListTile(title:Text(r['name'] as String),subtitle:Text(r['type'] as String),trailing:Text(formatPersianNumber((r['balance'] as num?)?.toInt() ?? 0)+' ریال')))),
     ]);
   }));
 }
