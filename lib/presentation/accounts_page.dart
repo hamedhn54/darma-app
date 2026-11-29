@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'widgets/darma_formatters.dart';
 import '../data/darma_database.dart';
 
 class AccountsPage extends StatelessWidget {
@@ -334,6 +335,7 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                       TextFormField(
                         controller: card,
                         keyboardType: TextInputType.number,
+                      inputFormatters: [PersianAmountInputFormatter()],
                         decoration: const InputDecoration(
                             labelText: 'شماره کارت (اختیاری)',
                             border: OutlineInputBorder()),
@@ -343,6 +345,7 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                     TextFormField(
                       controller: opening,
                       keyboardType: TextInputType.number,
+                      inputFormatters: [PersianAmountInputFormatter()],
                       decoration: const InputDecoration(
                           labelText: 'موجودی اولیه به ریال',
                           helperText:
@@ -476,6 +479,7 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                       TextFormField(
                         controller: card,
                         keyboardType: TextInputType.number,
+                      inputFormatters: [PersianAmountInputFormatter()],
                         decoration: const InputDecoration(
                             labelText: 'شماره کارت (اختیاری)',
                             border: OutlineInputBorder()),
@@ -485,6 +489,7 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                     TextFormField(
                       controller: opening,
                       keyboardType: TextInputType.number,
+                      inputFormatters: [PersianAmountInputFormatter()],
                       decoration: const InputDecoration(
                           labelText: 'موجودی اولیه به ریال',
                           helperText:
