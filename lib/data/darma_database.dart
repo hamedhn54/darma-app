@@ -652,9 +652,11 @@ class DarmaDatabase {
       if ((count ?? 0) == 0) throw StateError('تراکنش پیدا نشد');
       final linked = Sqflite.firstIntValue(await txn.rawQuery('''
         SELECT (SELECT COUNT(*) FROM counterparty_items WHERE created_transaction_id = ?) +
-               (SELECT COUNT(*) FROM counterparty_settlements WHERE transaction_id = ?)
-      ''', [transactionId, transactionId])) ?? 0;
-      if (linked > 0) throw StateError('این تراکنش به پرونده طلب/بدهی متصل است و قابل حذف مستقیم نیست');
+               (SELECT COUNT(*) FROM counterparty_settlements WHERE transaction_id = ?) +
+               (SELECT COUNT(*) FROM loan_payments WHERE transaction_id = ?) +
+               (SELECT COUNT(*) FROM journal_transactions WHERE id = ? AND transaction_type = 'loan_received')
+      ''', [transactionId, transactionId, transactionId, transactionId])) ?? 0;
+      if (linked > 0) throw StateError('این تراکنش به پرونده طلب، بدهی یا وام متصل است و فقط از بخش مربوط قابل اصلاح است');
       await txn.delete('journal_entries',
           where: 'transaction_id = ?', whereArgs: [transactionId]);
       await txn.delete('journal_transactions',
