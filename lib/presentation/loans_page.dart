@@ -101,7 +101,7 @@ class _LoansPageState extends State<LoansPage>{
  Future<void> _deleteLoan(Map<String,Object?> loan) async {
   final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(
     title:const Text('حذف وام'),
-    content:Text('وام «${loan['title']}» حذف شود؟ فقط وامی که هیچ پرداخت یا سند حسابداری ندارد قابل حذف است.'),
+    content:Text('وام «${loan['title']}» حذف شود؟ در صورت نداشتن پرداخت قسط، سند دریافت اولیه نیز به‌صورت خودکار برگشت داده می‌شود.'),
     actions:[
       TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('انصراف')),
       FilledButton.tonal(onPressed:()=>Navigator.pop(d,true),child:const Text('حذف')),
