@@ -1475,7 +1475,7 @@ class DarmaDatabase {
       final receiptRows = await txn.rawQuery(
         "SELECT DISTINCT t.id FROM journal_transactions t JOIN journal_entries e ON e.transaction_id=t.id WHERE e.account_id=? AND t.transaction_type='loan_received'",
         [loan['account_id']]);
-      final hasReceipt = receiptRows.length == 1 && journalCount == 2;
+      final hasReceipt = receiptRows.length == 1 && journalCount == 1;
       final structuralChange = loanKind != loan['loan_kind'] ||
           principalAmount != loan['principal_amount'] ||
           totalInterest != loan['total_interest'] ||
