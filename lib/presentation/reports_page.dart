@@ -1100,8 +1100,7 @@ class _PeriodComparisonPanelState extends State<PeriodComparisonPanel>{
             Expanded(flex:2,child:Text(item.$1,style:const TextStyle(fontSize:11))),
             Expanded(child:Text(money(x),textAlign:TextAlign.center,style:const TextStyle(fontSize:10))),
             Expanded(child:Text(money(y),textAlign:TextAlign.center,style:const TextStyle(fontSize:10))),
-            Expanded(child:Text('${d>0?'+':''}${money(d)}
-${pct==null?'—':'${pct.toStringAsFixed(1)}٪'}',textAlign:TextAlign.end,style:TextStyle(fontSize:10,color:d>0?Colors.green:d<0?Colors.red:Colors.grey))),
+            Expanded(child:Text('${d>0?'+':''}${money(d)}\\n${pct==null?'—':'${pct.toStringAsFixed(1)}٪'}',textAlign:TextAlign.end,style:TextStyle(fontSize:10,color:d>0?Colors.green:d<0?Colors.red:Colors.grey))),
           ]));
         }),
       const Text('ترتیب ارقام: دوره اول، دوره دوم، اختلاف و درصد تغییر',style:TextStyle(fontSize:9,color:Colors.grey)),
