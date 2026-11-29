@@ -1159,30 +1159,72 @@ Widget _reportSummaryCard(BuildContext context,String title,String value,String 
   ])),
 );
 
-class LoanReportsPage extends StatelessWidget {
+class LoanReportsPage extends StatefulWidget {
   const LoanReportsPage({super.key});
+  @override
+  State<LoanReportsPage> createState()=>_LoanReportsPageState();
+}
+
+class _LoanReportsPageState extends State<LoanReportsPage> {
+  bool loading=true;
+  List<Map<String,Object?>> loans=[],upcoming=[];
+  int paidPrincipal=0,paidInterest=0,fees=0;
+  @override void initState(){super.initState();load();}
+  Future<void> load()async{
+    setState(()=>loading=true);
+    try{
+      final all=await DarmaDatabase.instance.getLoans();
+      final schedule=await DarmaDatabase.instance.getLoanInstallmentsOverview(status:'all');
+      var principal=0,interest=0,fee=0;
+      for(final loan in all){
+        final payments=await DarmaDatabase.instance.getLoanPayments(loan['id'] as int);
+        for(final p in payments){
+          principal+=(p['principal_amount'] as num).toInt();
+          interest+=(p['interest_amount'] as num).toInt();
+          fee+=(p['fee_amount'] as num).toInt();
+        }
+      }
+      if(mounted)setState(()=>{loans=all,upcoming=schedule,paidPrincipal=principal,paidInterest=interest,fees=fee,loading=false});
+    }catch(_){if(mounted)setState(()=>loading=false);}
+  }
   String fa(String s){const a='0123456789',b='۰۱۲۳۴۵۶۷۸۹';for(var i=0;i<10;i++){s=s.replaceAll(a[i],b[i]);}return s;}
-  @override Widget build(BuildContext context)=>Scaffold(
-    appBar:AppBar(title:const Text('گزارش وام‌ها')),
-    body:FutureBuilder<List<Map<String,Object?>>>(future:DarmaDatabase.instance.getLoans(),builder:(context,s){
-      if(!s.hasData)return const Center(child:CircularProgressIndicator());
-      final loans=s.data!;
-      final remaining=loans.fold<int>(0,(a,l)=>a+((l['remaining_amount'] as num?)?.toInt()??0));
-      final active=loans.where((l)=>l['status']=='active').length;
-      return ListView(padding:const EdgeInsets.all(14),children:[
-        _reportSummaryCard(context,'بدهی باقی‌مانده',remaining.toString(),'ریال'),
-        _reportSummaryCard(context,'وام فعال',fa(active.toString()),'وام'),
-        _reportSummaryCard(context,'تعداد اقساط باقی‌مانده',fa(loans.fold<int>(0,(a,l)=>a+((l['remaining_installments'] as num?)?.toInt()??0)).toString()),'قسط'),
-        const Padding(padding:EdgeInsets.symmetric(vertical:10),child:Text('مقایسه وام‌ها',style:TextStyle(fontWeight:FontWeight.w900,fontSize:15))),
-        if(loans.isEmpty)const Text('اطلاعاتی برای گزارش وجود ندارد.')
-        else ...loans.map((l)=>Card(child:ListTile(
-          title:Text(l['title'] as String,style:const TextStyle(fontWeight:FontWeight.bold)),
-          subtitle:Text('مانده اصل: '+(l['remaining_principal']??0).toString()+' • سود باقی‌مانده: '+(l['remaining_interest']??0).toString()+' • پایان: '+(l['final_due_date']??'—').toString()),
-          trailing:Text((l['remaining_amount']??0).toString()+' ریال'),
-        ))),
-      ]);
-    }),
-  );
+  String money(int n)=>fa(n.abs().toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'),(m)=>m[1]!+','));
+  String date(Object? raw){if(raw is! String)return '—';final d=DateTime.tryParse(raw);if(d==null)return '—';final j=Jalali.fromDateTime(d);return fa(j.year.toString())+'/'+fa(j.month.toString().padLeft(2,'0'))+'/'+fa(j.day.toString().padLeft(2,'0'));}
+  @override Widget build(BuildContext context){
+    final remaining=loans.fold<int>(0,(a,l)=>a+((l['remaining_amount'] as num?)?.toInt()??0));
+    final scheduled=upcoming.fold<int>(0,(a,i)=>a+((i['remaining_amount'] as num?)?.toInt()??0));
+    return Scaffold(appBar:AppBar(title:const Text('گزارش وام‌ها'),actions:[IconButton(onPressed:load,icon:const Icon(Icons.refresh))]),
+      body:loading?const Center(child:CircularProgressIndicator()):RefreshIndicator(onRefresh:load,child:ListView(padding:const EdgeInsets.all(14),children:[
+        GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:2,childAspectRatio:1.7,mainAxisSpacing:8,crossAxisSpacing:8,children:[
+          _reportSummaryCard(context,'بدهی باقی‌مانده',money(remaining),'ریال'),
+          _reportSummaryCard(context,'اصل پرداخت‌شده',money(paidPrincipal),'ریال'),
+          _reportSummaryCard(context,'سود پرداخت‌شده',money(paidInterest),'ریال'),
+          _reportSummaryCard(context,'کارمزد پرداخت‌شده',money(fees),'ریال'),
+        ]),
+        Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Text('مقایسه وام‌ها',style:TextStyle(fontWeight:FontWeight.w900)),
+          const SizedBox(height:8),
+          if(loans.isEmpty)const Text('اطلاعاتی برای گزارش وجود ندارد.')
+          else ...loans.map((l){
+            final principal=(l['principal_amount'] as num).toInt();
+            final left=(l['remaining_principal'] as num).toInt();
+            final progress=principal<=0?0.0:(1-left/principal).clamp(0.0,1.0);
+            return Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Row(children:[Expanded(child:Text(l['title'] as String,style:const TextStyle(fontWeight:FontWeight.bold))),Text(money((l['remaining_amount'] as num).toInt())+' ریال')]),
+              const SizedBox(height:5),LinearProgressIndicator(value:progress),
+              Text('اصل پرداخت‌شده '+money(principal-left)+' • اقساط مانده '+fa(l['remaining_installments'].toString())+' • پایان '+date(l['final_due_date']),style:const TextStyle(fontSize:10,color:Colors.grey)),
+            ]));
+          }),
+        ]))),
+        Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Text('تعهدات اقساط باقی‌مانده',style:TextStyle(fontWeight:FontWeight.w900)),
+          const SizedBox(height:5),
+          Text('مجموع مانده اقساط برنامه‌ریزی‌شده: '+money(scheduled)+' ریال',style:const TextStyle(fontSize:11,color:Colors.grey)),
+          if(upcoming.isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('تعهد پرداخت‌نشده‌ای وجود ندارد.'))
+          else ...upcoming.take(12).map((i)=>ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text((i['loan_title'] as String)+' • قسط '+i['installment_no'].toString()),subtitle:Text(date(i['due_date'])),trailing:Text(money((i['remaining_amount'] as num).toInt())+' ریال'))),
+        ]))),
+      ])));
+  }
 }
 
 class PeopleReportsPage extends StatelessWidget {
