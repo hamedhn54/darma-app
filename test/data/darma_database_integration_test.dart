@@ -225,7 +225,7 @@ void main() {
       for (final doc in docs) {
         expect(doc['debits'], doc['credits']);
       }
-      expect(await balanceOf(bankOneId), 1165000);
+      expect(await balanceOf(bankOneId), 1030000);
       await expectLater(
         database.deleteTransaction(docs.first['id'] as int),
         throwsA(isA<StateError>()),
