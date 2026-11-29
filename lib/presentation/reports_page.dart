@@ -1106,6 +1106,7 @@ class _PeriodComparisonPanelState extends State<PeriodComparisonPanel>{
       const Text('ترتیب ارقام: دوره اول، دوره دوم، اختلاف و درصد تغییر',style:TextStyle(fontSize:9,color:Colors.grey)),
     ],
   ])));
+}
 
 class LoanReportsPage extends StatefulWidget {
   const LoanReportsPage({super.key});
