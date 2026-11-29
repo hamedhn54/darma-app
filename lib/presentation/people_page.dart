@@ -397,8 +397,7 @@ class _PeoplePageState extends State<PeoplePage> {
                   const SizedBox(height: 13),
                   TextFormField(
                     controller: note,
-                    minLines: 2,
-                    maxLines: 3,
+                    minLines: 2,                    maxLines: 3,
                     decoration: const InputDecoration(
                       labelText: 'یادداشت',
                       hintText: 'توضیحات تکمیلی (اختیاری)',
@@ -798,7 +797,6 @@ class _PeoplePageState extends State<PeoplePage> {
       return name.contains(query) || phone.contains(query);
     }).toList();
     final scheme = Theme.of(context).colorScheme;
-
     return Directionality(
       textDirection: ui.TextDirection.rtl,
       child: Scaffold(
@@ -992,8 +990,8 @@ class _PeoplePageState extends State<PeoplePage> {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  Expanded(child: Text('شخص به ما بدهکار: ' + _amount(receivable) + ' ریال', style: const TextStyle(fontSize: 11))),
-                  Expanded(child: Text('ما به شخص بدهکاریم: ' + _amount(payable) + ' ریال', textAlign: TextAlign.end, style: const TextStyle(fontSize: 11))),
+                  Expanded(child: Text('مانده طلب از شخص: ' + _amount(receivable) + ' ریال', style: const TextStyle(fontSize: 11))),
+                  Expanded(child: Text('مانده بدهی به شخص: ' + _amount(payable) + ' ریال', textAlign: TextAlign.end, style: const TextStyle(fontSize: 11))),
                 ],
               ),
               const SizedBox(height: 10),
