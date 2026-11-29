@@ -2682,9 +2682,11 @@ class _DarmaHomeState extends State<DarmaHome> {
                       const SizedBox(height: 12),
                       TextFormField(
                         controller: title,
-                        decoration: const InputDecoration(
-                            labelText: 'شرح تراکنش',
-                            border: OutlineInputBorder()),
+                        decoration: InputDecoration(
+                            labelText: entryMode == 'person'
+                                ? 'شرح یا یادداشت (اختیاری)'
+                                : 'شرح تراکنش',
+                            border: const OutlineInputBorder()),
                         validator: (v) => entryMode == 'person'
                             ? null
                             : (v == null || v.trim().isEmpty)
