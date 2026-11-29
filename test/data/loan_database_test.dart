@@ -89,7 +89,7 @@ void main() {
     expect(accountRows,isEmpty);
   });
 
-  test('an unpaid current loan can be edited safely but cannot be deleted', () async {
+  test('an unpaid current loan can be deleted and its initial receipt is reversed', () async {
     final loanId=await db.createLoan(
       title:'وام دارای سند',loanKind:'current',principalAmount:100000,
       totalInterest:10000,installmentAmount:11000,installmentCount:10,
@@ -97,19 +97,18 @@ void main() {
       firstDueDate:DateTime(2026,2,1),paidInstallments:0,
       receivingAccountId:bankId,
     );
-    await expectLater(db.deleteLoan(loanId), throwsStateError);
-    await db.updateLoan(
-      loanId:loanId,title:'وام اصلاح‌شده',loanKind:'current',
-      principalAmount:120000,totalInterest:10000,installmentAmount:13000,
-      installmentCount:10,period:'monthly',receivedAt:DateTime(2026,1,1),
-      firstDueDate:DateTime(2026,3,1),paidInstallments:0,
-    );
-    final loan=(await db.getLoans()).single;
-    expect(loan['title'],'وام اصلاح‌شده');
-    expect(loan['remaining_amount'],130000);
-    final accounts=await db.getAccountSummaries();
-    expect(accounts.singleWhere((a)=>a['id']==bankId)['balance'],1120000);
-    expect(accounts.singleWhere((a)=>a['name']=='وام اصلاح‌شده')['balance'],120000);
+    var accounts=await db.getAccountSummaries();
+    expect(accounts.singleWhere((a)=>a['id']==bankId)['balance'],1100000);
+    await db.deleteLoan(loanId);
+    expect(await db.getLoans(),isEmpty);
+    accounts=await db.getAccountSummaries();
+    expect(accounts.singleWhere((a)=>a['id']==bankId)['balance'],1000000);
+    final receipts=await (await db.database).query(
+      'journal_transactions',where:"transaction_type='loan_received'");
+    expect(receipts,isEmpty);
+    final loanAccounts=await (await db.database).query(
+      'accounts',where:"name='وام دارای سند'");
+    expect(loanAccounts,isEmpty);
   });
 
   test('loan analytics aggregates principal, interest, fees and payment count by date range', () async {
