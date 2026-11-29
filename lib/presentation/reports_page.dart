@@ -44,10 +44,7 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
     return s;
   }
 
-  String money(int n) => fa(n
-      .abs()
-      .toString()
-      .replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]},'));
+  String money(int n) => formatPersianNumber(n);
   String compact(double n) => n.abs() >= 1000000000
       ? ' ${(n / 1000000000).toStringAsFixed(1)}B'
       : n.abs() >= 1000000
@@ -1068,7 +1065,7 @@ class _LoanReportsPageState extends State<LoanReportsPage> {
     }catch(_){if(mounted)setState(()=>loading=false);}
   }
   String fa(String s){const a='0123456789',b='۰۱۲۳۴۵۶۷۸۹';for(var i=0;i<10;i++){s=s.replaceAll(a[i],b[i]);}return s;}
-  String money(int n)=>fa(n.abs().toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'),(m)=>m[1]!+','));
+  String money(int n)=>formatPersianNumber(n);
   String date(Object? raw){if(raw is! String)return '—';final d=DateTime.tryParse(raw);if(d==null)return '—';final j=Jalali.fromDateTime(d);return fa(j.year.toString())+'/'+fa(j.month.toString().padLeft(2,'0'))+'/'+fa(j.day.toString().padLeft(2,'0'));}
   @override Widget build(BuildContext context){
     final remaining=loans.fold<int>(0,(a,l)=>a+((l['remaining_amount'] as num?)?.toInt()??0));
