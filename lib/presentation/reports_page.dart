@@ -722,7 +722,8 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
                     style: TextStyle(
                         color: color,
                         fontSize: 14,
-                        fontWeight: FontWeight.w900)),
+                        fontWeight: FontWeight.w900,
+                        decoration: TextDecoration.none)),
               ),
             ],
           ),
@@ -1188,9 +1189,9 @@ class _LoanReportsPageState extends State<LoanReportsPage>{
           const Text('مقایسه وام‌ها و پیشرفت بازپرداخت',style:TextStyle(fontWeight:FontWeight.w900)),
           const SizedBox(height:8),
           if(loans.isEmpty)const Text('اطلاعاتی برای گزارش وجود ندارد.')
-          else ...loans.map((l){final principal=(l['principal_amount'] as num).toInt();final left=(l['remaining_principal'] as num).toInt();final progress=principal<=0?0.0:(1-left/principal).clamp(0.0,1.0).toDouble();return Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          else ...loans.map((l){final principal=(l['principal_amount'] as num).toInt();final left=(l['remaining_principal'] as num).toInt();final progress=principal<=0?0.0:(1-left/principal).clamp(0.0,1.0).toDouble();return Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Row(children:[Expanded(child:Text(l['title'] as String,style:const TextStyle(fontWeight:FontWeight.bold))),Text(money((l['remaining_amount'] as num).toInt())+' ریال')]),
-            const SizedBox(height:5),LinearProgressIndicator(value:progress),
+            const SizedBox(height:4),SizedBox(height:5,child:ClipRRect(borderRadius:BorderRadius.circular(8),child:LinearProgressIndicator(value:progress))),
             Text('اصل پرداخت‌شده '+money(principal-left)+' • اقساط مانده '+fa(l['remaining_installments'].toString())+' • پایان '+date(l['final_due_date']),style:const TextStyle(fontSize:10,color:Colors.grey)),
           ]));}),
         ]))),
