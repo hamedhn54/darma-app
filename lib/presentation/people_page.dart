@@ -915,6 +915,8 @@ class _PeoplePageState extends State<PeoplePage> {
     final scheme = Theme.of(context).colorScheme;
     final active = (person['is_active'] as num).toInt() == 1;
     final net = (person['net_balance'] as num?)?.toInt() ?? 0;
+    final totalReceived = (person['total_received'] as num?)?.toInt() ?? 0;
+    final totalPaid = (person['total_paid'] as num?)?.toInt() ?? 0;
     final receivable = (person['receivable_balance'] as num?)?.toInt() ?? 0;
     final payable = (person['payable_balance'] as num?)?.toInt() ?? 0;
     final color = net > 0
@@ -999,8 +1001,8 @@ class _PeoplePageState extends State<PeoplePage> {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  Expanded(child: Text('مانده طلب از شخص: ' + _amount(receivable) + ' ریال', style: const TextStyle(fontSize: 11))),
-                  Expanded(child: Text('مانده بدهی به شخص: ' + _amount(payable) + ' ریال', textAlign: TextAlign.end, style: const TextStyle(fontSize: 11))),
+                  Expanded(child: Text('کل دریافتی از شخص: ' + _amount(totalReceived) + ' ریال', style: const TextStyle(fontSize: 11))),
+                  Expanded(child: Text('کل پرداختی به شخص: ' + _amount(totalPaid) + ' ریال', textAlign: TextAlign.end, style: const TextStyle(fontSize: 11))),
                 ],
               ),
               const SizedBox(height: 10),
