@@ -176,6 +176,7 @@ class _DarmaHomeState extends State<DarmaHome> {
   List<Map<String, Object?>> _cashAccounts = [];
   int? _selectedCashAccountId;
   DateTime? _selectedTransactionDate;
+  int _transactionMonthOffset = 0;
   List<Map<String, Object?>> _recent = [];
   List<Map<String, Object?>> _transactions = [];
   Map<String, Object?> _loanSummary = {};
@@ -1169,71 +1170,105 @@ class _DarmaHomeState extends State<DarmaHome> {
   Widget _transactionsPage() => RefreshIndicator(
         onRefresh: _refresh,
         child: ListView.builder(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 112),
+          padding: const EdgeInsets.fromLTRB(12, 9, 12, 112),
           itemCount: _visibleTransactions.isEmpty
               ? 2
               : _visibleTransactions.length + 1,
           itemBuilder: (context, index) {
             if (index == 0) {
+              final base = Jalali.now();
+              final monthDate = base.addMonths(_transactionMonthOffset);
+              const monthNames = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
+              final monthLength = Jalali(monthDate.year, monthDate.month, 1).monthLength;
+              final activeDate = _selectedTransactionDate == null ? null : Jalali.fromDateTime(_selectedTransactionDate!);
+              final weekDays = ['ش','ی','د','س','چ','پ','ج'];
               return Card(
+                margin: const EdgeInsets.only(bottom: 10),
                 clipBehavior: Clip.antiAlias,
-                margin: const EdgeInsets.only(bottom: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(22),
-                  side: BorderSide(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .primary
-                          .withValues(alpha: .28)),
-                ),
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        Theme.of(context)
-                            .colorScheme
-                            .primary
-                            .withValues(alpha: .13),
-                        Theme.of(context).colorScheme.surface
-                      ],
-                      begin: Alignment.topRight,
-                      end: Alignment.bottomLeft,
-                    ),
-                  ),
-                  child: ListTile(
-                    contentPadding:
-                        const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
-                    leading: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .primary
-                            .withValues(alpha: .15),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Icon(Icons.calendar_month_rounded,
-                          color: Theme.of(context).colorScheme.primary),
-                    ),
-                    title: Text(_selectedTransactionDate == null
-                        ? 'همه تاریخ‌ها'
-                        : 'تراکنش‌های ${_jalaliDateLabel(_selectedTransactionDate!)}'),
-                    subtitle: const Text('برای انتخاب روز موردنظر لمس کنید'),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (_selectedTransactionDate != null)
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
+                  child: Column(
+                    children: [
+                      Row(children:[
+                        IconButton(
+                          visualDensity:VisualDensity.compact,
+                          onPressed:()=>setState(()=>_transactionMonthOffset--),
+                          icon:const Icon(Icons.chevron_right,size:20),
+                        ),
+                        Expanded(child:Center(child:Text(
+                          '${monthNames[monthDate.month-1]} ${_digits(monthDate.year.toString())}',
+                          style:const TextStyle(fontSize:12,fontWeight:FontWeight.w800),
+                        ))),
+                        if(_selectedTransactionDate!=null)
                           IconButton(
-                            tooltip: 'حذف فیلتر تاریخ',
-                            onPressed: () =>
-                                setState(() => _selectedTransactionDate = null),
-                            icon: const Icon(Icons.close),
+                            tooltip:'حذف فیلتر',
+                            visualDensity:VisualDensity.compact,
+                            onPressed:()=>setState(()=>_selectedTransactionDate=null),
+                            icon:const Icon(Icons.close,size:18),
                           ),
-                        const Icon(Icons.date_range_outlined),
-                      ],
-                    ),
-                    onTap: _pickTransactionDate,
+                        IconButton(
+                          visualDensity:VisualDensity.compact,
+                          onPressed:()=>setState(()=>_transactionMonthOffset++),
+                          icon:const Icon(Icons.chevron_left,size:20),
+                        ),
+                      ]),
+                      SizedBox(
+                        height:66,
+                        child:ListView.separated(
+                          scrollDirection:Axis.horizontal,
+                          itemCount:monthLength+1,
+                          separatorBuilder:(_,__)=>const SizedBox(width:5),
+                          itemBuilder:(context,dayIndex){
+                            if(dayIndex==0){
+                              final selected=_selectedTransactionDate==null;
+                              return InkWell(
+                                borderRadius:BorderRadius.circular(13),
+                                onTap:()=>setState(()=>_selectedTransactionDate=null),
+                                child:Container(
+                                  width:48,
+                                  decoration:BoxDecoration(
+                                    color:selected?Theme.of(context).colorScheme.primary.withValues(alpha:.18):null,
+                                    borderRadius:BorderRadius.circular(13),
+                                    border:Border.all(color:selected?Theme.of(context).colorScheme.primary:Theme.of(context).colorScheme.outline.withValues(alpha:.35)),
+                                  ),
+                                  child:const Center(child:Text('همه',style:TextStyle(fontSize:10,fontWeight:FontWeight.w700))),
+                                ),
+                              );
+                            }
+                            final day=dayIndex;
+                            final date=Jalali(monthDate.year,monthDate.month,day);
+                            final selected=activeDate!=null&&activeDate.year==date.year&&activeDate.month==date.month&&activeDate.day==day;
+                            final weekday=date.toDateTime().weekday;
+                            return InkWell(
+                              borderRadius:BorderRadius.circular(13),
+                              onTap:()=>setState(()=>_selectedTransactionDate=date.toDateTime()),
+                              child:Container(
+                                width:42,
+                                decoration:BoxDecoration(
+                                  color:selected?Theme.of(context).colorScheme.primary:null,
+                                  borderRadius:BorderRadius.circular(13),
+                                  border:Border.all(color:selected?Theme.of(context).colorScheme.primary:Theme.of(context).colorScheme.outline.withValues(alpha:.35)),
+                                ),
+                                child:Column(
+                                  mainAxisAlignment:MainAxisAlignment.center,
+                                  children:[
+                                    Text(weekDays[weekday%7],style:TextStyle(fontSize:9,color:selected?Theme.of(context).colorScheme.onPrimary:Theme.of(context).colorScheme.onSurfaceVariant)),
+                                    const SizedBox(height:5),
+                                    Text(_digits(day.toString()),style:TextStyle(fontSize:12,fontWeight:FontWeight.w800,color:selected?Theme.of(context).colorScheme.onPrimary:null)),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      if(_selectedTransactionDate!=null)
+                        Padding(
+                          padding:const EdgeInsets.only(top:5),
+                          child:Text('تراکنش‌های روز ${_jalaliDateLabel(_selectedTransactionDate!)}',
+                            style:TextStyle(fontSize:9,color:Theme.of(context).colorScheme.primary,fontWeight:FontWeight.w700)),
+                        ),
+                    ],
                   ),
                 ),
               );
@@ -1282,9 +1317,9 @@ class _DarmaHomeState extends State<DarmaHome> {
                     : const Color(0xFFE16B70);
             return Card(
               clipBehavior: Clip.antiAlias,
-              margin: const EdgeInsets.only(bottom: 11),
+              margin: const EdgeInsets.only(bottom: 7),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(16),
                 side:
                     BorderSide(color: transactionColor.withValues(alpha: .25)),
               ),
@@ -1295,11 +1330,12 @@ class _DarmaHomeState extends State<DarmaHome> {
                 ),
                 child: ListTile(
                   contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                      const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
                   onTap: special ? null : transfer
                       ? () => _newTransfer(existing: transaction)
                       : () => _newTransaction(existing: transaction),
                   leading: CircleAvatar(
+                    radius: 17,
                     backgroundColor: transactionColor.withValues(alpha: 0.14),
                     child: Icon(
                       special ? Icons.receipt_long_rounded : transfer
@@ -1311,8 +1347,8 @@ class _DarmaHomeState extends State<DarmaHome> {
                     ),
                   ),
                   title: Text(transaction['title'] as String,
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text(subtitle),
+                      style: const TextStyle(fontWeight: FontWeight.w700,fontSize:12)),
+                  subtitle: Text(subtitle,style:const TextStyle(fontSize:10,height:1.25)),
                   trailing: PopupMenuButton<String>(
                     onSelected: (value) async {
                       if (value == 'edit') {
