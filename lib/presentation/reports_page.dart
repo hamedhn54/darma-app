@@ -1184,7 +1184,7 @@ class _LoanReportsPageState extends State<LoanReportsPage> {
           fee+=(p['fee_amount'] as num).toInt();
         }
       }
-      if(mounted)setState(()=>{loans=all,upcoming=schedule,paidPrincipal=principal,paidInterest=interest,fees=fee,loading=false});
+      if(mounted)setState(() { loans=all; upcoming=schedule; paidPrincipal=principal; paidInterest=interest; fees=fee; loading=false; });
     }catch(_){if(mounted)setState(()=>loading=false);}
   }
   String fa(String s){const a='0123456789',b='۰۱۲۳۴۵۶۷۸۹';for(var i=0;i<10;i++){s=s.replaceAll(a[i],b[i]);}return s;}
@@ -1208,7 +1208,7 @@ class _LoanReportsPageState extends State<LoanReportsPage> {
           else ...loans.map((l){
             final principal=(l['principal_amount'] as num).toInt();
             final left=(l['remaining_principal'] as num).toInt();
-            final progress=principal<=0?0.0:(1-left/principal).clamp(0.0,1.0);
+            final progress=principal<=0?0.0:(1-left/principal).clamp(0.0,1.0).toDouble();
             return Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
               Row(children:[Expanded(child:Text(l['title'] as String,style:const TextStyle(fontWeight:FontWeight.bold))),Text(money((l['remaining_amount'] as num).toInt())+' ریال')]),
               const SizedBox(height:5),LinearProgressIndicator(value:progress),
