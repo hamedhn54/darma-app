@@ -1478,6 +1478,9 @@ class DarmaDatabase {
           installmentAmount != loan['installment_amount'] ||
           installmentCount != loan['installment_count'] ||
           period != loan['period'] ||
+          paidInstallments != loan['paid_installments'] ||
+          receivedAt.toIso8601String().substring(0, 10) !=
+              (loan['received_at'] as String).substring(0, 10) ||
           firstDueDate.toIso8601String().substring(0, 10) !=
               (loan['first_due_date'] as String).substring(0, 10);
       if (loanKind != loan['loan_kind']) {\n        throw StateError('نوع وام پس از ثبت قابل تغییر نیست');\n      }\n      if ((paymentCount > 0 || journalCount > 0) && structuralChange) {
@@ -1492,7 +1495,6 @@ class DarmaDatabase {
         [name, root, accountId])) ?? 0;
       if (duplicate > 0) throw StateError('وام دیگری با این عنوان وجود دارد');
       await txn.update('accounts', {'name': name}, where: 'id = ?', whereArgs: [accountId]);
-      final now = DateTime.now().toIso8601String();
       await txn.update('loans', {
         'title': name,
         'loan_kind': loanKind,
