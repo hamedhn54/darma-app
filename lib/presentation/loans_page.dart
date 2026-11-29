@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'package:flutter/material.dart';
+import 'widgets/darma_formatters.dart';
 import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
@@ -31,10 +32,10 @@ class _LoansPageState extends State<LoansPage>{
    DropdownButtonFormField<String>(value:kind,decoration:const InputDecoration(labelText:'وضعیت دریافت'),items:const[DropdownMenuItem(value:'current',child:Text('اکنون می‌گیرم')),DropdownMenuItem(value:'existing',child:Text('قبلاً گرفته‌ام'))],onChanged:(v)=>set(()=>kind=v??kind)),
    TextField(controller:p,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'اصل وام (ریال)')),TextField(controller:interest,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ کل سود (ریال)')),TextField(controller:count,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'تعداد کل اقساط')),TextField(controller:inst,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ هر قسط (ریال)')),
    DropdownButtonFormField<String>(value:period,decoration:const InputDecoration(labelText:'دوره پرداخت'),items:const[DropdownMenuItem(value:'monthly',child:Text('ماهانه')),DropdownMenuItem(value:'weekly',child:Text('هفتگی'))],onChanged:(v)=>set(()=>period=v??period)),
-   ListTile(title:const Text('تاریخ دریافت'),subtitle:Text(date(received.toIso8601String())),onTap:()async{final x=await showDatePicker(context:c,initialDate:received,firstDate:DateTime(2000),lastDate:DateTime(2100));if(x!=null)set(()=>received=x);}),
-   ListTile(title:const Text('اولین سررسید'),subtitle:Text(date(first.toIso8601String())),onTap:()async{final x=await showDatePicker(context:c,initialDate:first,firstDate:DateTime(2000),lastDate:DateTime(2100));if(x!=null)set(()=>first=x);}),
+   ListTile(title:const Text('تاریخ دریافت'),subtitle:Text(date(received.toIso8601String())),onTap:()async{final x=await showDarmaJalaliDatePicker(c,initialDate:received);if(x!=null)set(()=>received=x);}),
+   ListTile(title:const Text('اولین سررسید'),subtitle:Text(date(first.toIso8601String())),onTap:()async{final x=await showDarmaJalaliDatePicker(c,initialDate:first);if(x!=null)set(()=>first=x);}),
    if(kind=='current')DropdownButtonFormField<int>(value:cash,decoration:const InputDecoration(labelText:'حساب دریافت‌کننده'),items:usable.map((x)=>DropdownMenuItem(value:x['id'] as int,child:Text(x['name'] as String))).toList(),onChanged:(v)=>set(()=>cash=v)),
-   if(kind=='existing')... [TextField(controller:paid,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'اقساط پرداخت‌شده')),ListTile(title:const Text('تاریخ آخرین پرداخت'),subtitle:Text(last==null?'انتخاب نشده':date(last!.toIso8601String())),onTap:()async{final x=await showDatePicker(context:c,initialDate:DateTime.now(),firstDate:DateTime(2000),lastDate:DateTime(2100));if(x!=null)set(()=>last=x);})],
+   if(kind=='existing')... [TextField(controller:paid,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'اقساط پرداخت‌شده')),ListTile(title:const Text('تاریخ آخرین پرداخت'),subtitle:Text(last==null?'انتخاب نشده':date(last!.toIso8601String())),onTap:()async{final x=await showDarmaJalaliDatePicker(c,initialDate:DateTime.now());if(x!=null)set(()=>last=x);})],
    const Text('اصل و سود کل باید برابر مبلغ هر قسط × تعداد اقساط باشد.',style:TextStyle(fontSize:10,color:Colors.grey))
   ])),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('انصراف')),FilledButton(onPressed:()async{try{await DarmaDatabase.instance.createLoan(title:title.text,loanKind:kind,principalAmount:int.parse(p.text),totalInterest:int.parse(interest.text),installmentAmount:int.parse(inst.text),installmentCount:int.parse(count.text),period:period,receivedAt:received,firstDueDate:first,paidInstallments:kind=='existing'?int.parse(paid.text):0,lastPaymentDate:last,receivingAccountId:kind=='current'?cash:null);if(d.mounted)Navigator.pop(d,true);}catch(e){ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(e.toString())));}},child:const Text('ثبت'))])));
   if(ok==true){await refresh();message('وام ثبت شد');}
