@@ -1979,7 +1979,7 @@ class _DarmaHomeState extends State<DarmaHome> {
     final title = TextEditingController(
         text: existing?['title'] as String? ?? 'انتقال وجه');
     final amount = TextEditingController(
-      text: existing == null ? '' : (existing['amount'] as num).toString(),
+      text: existing == null ? '' : formatPersianNumber(existing['amount']),
     );
     final fee = TextEditingController(
       text: existing == null
