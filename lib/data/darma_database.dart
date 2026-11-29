@@ -1333,7 +1333,7 @@ class DarmaDatabase {
     final m = first.month - 1 + index;
     final y = first.year + m ~/ 12;
     final month = m % 12 + 1;
-    return DateTime(y, month, first.day.clamp(1, DateTime(y, month + 1, 0).day));
+    return DateTime(y, month, first.day.clamp(1, DateTime(y, month + 1, 0).day).toInt());
   }
 
   Future<int> createLoan({
