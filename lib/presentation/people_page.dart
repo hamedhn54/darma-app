@@ -410,7 +410,7 @@ class _PeoplePageState extends State<PeoplePage> {
       text: formatPersianNumber((item['remaining_amount'] as num).toInt()),
     );
     final note = TextEditingController();
-    int? selected = accounts.first['id'] as int;
+    int selected = accounts.first['id'] as int;
     DateTime settlementDate = DateTime.now();
     final key = GlobalKey<FormState>();
     final accent = isReceivable ? Colors.teal : Colors.deepOrange;
@@ -518,12 +518,12 @@ class _PeoplePageState extends State<PeoplePage> {
               ),
               FilledButton.icon(
                 onPressed: () async {
-                  if (!key.currentState!.validate() || selected == null) return;
+                  if (!key.currentState!.validate()) return;
                   try {
                     await DarmaDatabase.instance.settleCounterpartyItem(
                       itemId: item['id'] as int,
                       amount: parseLocalizedInteger(amount.text),
-                      financialAccountId: selected!,
+                      financialAccountId: selected,
                       settlementDate: settlementDate,
                       note: note.text,
                     );
