@@ -1285,7 +1285,10 @@ class _AccountsReportsPageState extends State<AccountsReportsPage> {
           'asset':'دارایی‌ها','liability':'بدهی‌ها','income':'درآمدها','expense':'هزینه‌ها'
         };
         final q=_query.trim().toLowerCase();
-        final visible=rows.where((r)=>(r['name'] as String).toLowerCase().contains(q)).toList();
+        final matches=rows.where((r)=>(r['name'] as String).toLowerCase().contains(q)).toList();
+        final matchedIds=matches.map((r)=>r['id']).toSet();
+        final ancestorIds=matches.map((r)=>r['parent_id']).where((id)=>id!=null).toSet();
+        final visible=q.isEmpty?rows:rows.where((r)=>matchedIds.contains(r['id'])||ancestorIds.contains(r['id'])).toList();
         final grouped=<String,List<Map<String,Object?>>>{};
         for(final row in visible) {
           final type=row['type'] as String? ?? '';
@@ -1318,7 +1321,7 @@ class _AccountsReportsPageState extends State<AccountsReportsPage> {
                 hintText:'جست‌وجوی نام حساب...',
                 prefixIcon:const Icon(Icons.search),
                 suffixIcon:_query.isEmpty?null:IconButton(
-                  icon:const Icon(Icons.close),onPressed:()=>setState(()=>_search.clear().._query='')),
+                  icon:const Icon(Icons.close),onPressed:(){_search.clear();setState(()=>_query='');}),
                 isDense:true,
                 border:OutlineInputBorder(borderRadius:BorderRadius.circular(14)),
               ),
@@ -1392,7 +1395,7 @@ class _AccountsReportsPageState extends State<AccountsReportsPage> {
                 ),
               );
             }),
-            if(q.isNotEmpty && visible.isEmpty)
+            if(q.isNotEmpty && matches.isEmpty)
               const Padding(padding:EdgeInsets.all(24),child:Center(child:Text('حسابی با این نام پیدا نشد.'))),
           ],
         );
