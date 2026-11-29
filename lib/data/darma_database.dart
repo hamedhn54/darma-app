@@ -19,7 +19,7 @@ class DarmaDatabase {
     final path = _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
     _db = await openDatabase(
       path,
-      version: 7,
+      version: 8,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -64,6 +64,10 @@ class DarmaDatabase {
           await db.execute(
             'CREATE INDEX idx_people_name ON people(full_name COLLATE NOCASE)',
           );
+        }
+        if (oldVersion < 8) {
+          await db.execute("ALTER TABLE journal_transactions ADD COLUMN transaction_type TEXT NOT NULL DEFAULT 'standard'");
+          await _createCounterpartySchema(db);
         }
         if (oldVersion < 4) {
           await db.execute(
@@ -144,6 +148,7 @@ class DarmaDatabase {
         amount INTEGER NOT NULL CHECK(amount > 0),
         fee INTEGER NOT NULL DEFAULT 0 CHECK(fee >= 0),
         kind TEXT NOT NULL CHECK(kind IN ('income','expense','transfer')),
+        transaction_type TEXT NOT NULL DEFAULT 'standard',
         note TEXT,
         created_at TEXT NOT NULL
       )
@@ -171,6 +176,45 @@ class DarmaDatabase {
         'CREATE INDEX idx_entries_person ON journal_entries(person_id)');
     await db.execute(
         'CREATE INDEX idx_people_name ON people(full_name COLLATE NOCASE)');
+    await _createCounterpartySchema(db);
+  }
+
+  Future<void> _createCounterpartySchema(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE counterparty_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        person_id INTEGER NOT NULL,
+        direction TEXT NOT NULL CHECK(direction IN ('receivable','payable')),
+        title TEXT NOT NULL,
+        original_amount INTEGER NOT NULL CHECK(original_amount > 0),
+        remaining_amount INTEGER NOT NULL CHECK(remaining_amount >= 0 AND remaining_amount <= original_amount),
+        due_date TEXT,
+        control_account_id INTEGER NOT NULL,
+        category_account_id INTEGER NOT NULL,
+        created_transaction_id INTEGER NOT NULL UNIQUE,
+        status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','partial','settled')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(person_id) REFERENCES people(id) ON DELETE RESTRICT,
+        FOREIGN KEY(control_account_id) REFERENCES accounts(id),
+        FOREIGN KEY(category_account_id) REFERENCES accounts(id),
+        FOREIGN KEY(created_transaction_id) REFERENCES journal_transactions(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE counterparty_settlements (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_id INTEGER NOT NULL,
+        transaction_id INTEGER NOT NULL UNIQUE,
+        amount INTEGER NOT NULL CHECK(amount > 0),
+        settled_at TEXT NOT NULL,
+        FOREIGN KEY(item_id) REFERENCES counterparty_items(id) ON DELETE RESTRICT,
+        FOREIGN KEY(transaction_id) REFERENCES journal_transactions(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('CREATE INDEX idx_counterparty_person_status ON counterparty_items(person_id, status)');
+    await db.execute('CREATE INDEX idx_counterparty_due ON counterparty_items(due_date)');
+    await db.execute('CREATE INDEX idx_settlements_item ON counterparty_settlements(item_id)');
   }
 
   Future<void> _seedDefaultAccounts(DatabaseExecutor db) async {
@@ -401,6 +445,9 @@ class DarmaDatabase {
       final rows = await txn.query('journal_transactions',
           where: 'id = ?', whereArgs: [transactionId], limit: 1);
       if (rows.isEmpty) throw StateError('تراکنش پیدا نشد');
+      if ((rows.first['transaction_type'] as String? ?? 'standard') != 'standard') {
+        throw StateError('تراکنش‌های مرتبط با طلب و بدهی فقط از پرونده شخص قابل اصلاح هستند');
+      }
       if (rows.first['kind'] == 'transfer')
         throw StateError('برای ویرایش انتقال از updateTransfer استفاده کنید');
 
@@ -523,6 +570,9 @@ class DarmaDatabase {
       final rows = await txn.query('journal_transactions',
           where: 'id = ?', whereArgs: [transactionId], limit: 1);
       if (rows.isEmpty) throw StateError('انتقال پیدا نشد');
+      if ((rows.first['transaction_type'] as String? ?? 'standard') != 'standard') {
+        throw StateError('تراکنش‌های مرتبط با طلب و بدهی فقط از پرونده شخص قابل اصلاح هستند');
+      }
       if (rows.first['kind'] != 'transfer')
         throw StateError('این تراکنش انتقال نیست');
 
@@ -563,7 +613,9 @@ class DarmaDatabase {
   Future<List<Map<String, Object?>>> getTransactions() async {
     final db = await database;
     return db.rawQuery('''
-      SELECT t.id, t.title, t.amount, t.fee, t.kind, t.note, t.created_at,
+      SELECT t.id, t.title, t.amount, t.fee,
+        CASE WHEN t.transaction_type = 'standard' THEN t.kind ELSE t.transaction_type END AS kind,
+        t.transaction_type, t.note, t.created_at,
         (SELECT e.account_id FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.transaction_id = t.id AND a.type = t.kind LIMIT 1) AS category_account_id,
         (SELECT a.name FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.transaction_id = t.id AND a.type = t.kind LIMIT 1) AS category_name,
         (SELECT CASE WHEN p.parent_id IS NULL THEN a.name ELSE p.name END FROM journal_entries e JOIN accounts a ON a.id = e.account_id LEFT JOIN accounts p ON p.id = a.parent_id WHERE e.transaction_id = t.id AND a.type = t.kind LIMIT 1) AS parent_name,
@@ -586,6 +638,11 @@ class DarmaDatabase {
         [transactionId],
       ));
       if ((count ?? 0) == 0) throw StateError('تراکنش پیدا نشد');
+      final linked = Sqflite.firstIntValue(await txn.rawQuery('''
+        SELECT (SELECT COUNT(*) FROM counterparty_items WHERE created_transaction_id = ?) +
+               (SELECT COUNT(*) FROM counterparty_settlements WHERE transaction_id = ?)
+      ''', [transactionId, transactionId])) ?? 0;
+      if (linked > 0) throw StateError('این تراکنش به پرونده طلب/بدهی متصل است و قابل حذف مستقیم نیست');
       await txn.delete('journal_entries',
           where: 'transaction_id = ?', whereArgs: [transactionId]);
       await txn.delete('journal_transactions',
@@ -946,17 +1003,103 @@ class DarmaDatabase {
     return db.rawQuery('''
       SELECT p.id, p.full_name, p.phone, p.note, p.is_active,
         p.created_at, p.updated_at,
-        COALESCE(SUM(e.debit - e.credit), 0) AS net_balance,
-        CASE WHEN COALESCE(SUM(e.debit - e.credit), 0) > 0
-          THEN COALESCE(SUM(e.debit - e.credit), 0) ELSE 0 END AS receivable_balance,
-        CASE WHEN COALESCE(SUM(e.debit - e.credit), 0) < 0
-          THEN -COALESCE(SUM(e.debit - e.credit), 0) ELSE 0 END AS payable_balance
+        COALESCE((SELECT SUM(i.remaining_amount) FROM counterparty_items i WHERE i.person_id = p.id AND i.direction = 'receivable' AND i.status != 'settled'), 0) AS receivable_balance,
+        COALESCE((SELECT SUM(i.remaining_amount) FROM counterparty_items i WHERE i.person_id = p.id AND i.direction = 'payable' AND i.status != 'settled'), 0) AS payable_balance,
+        COALESCE((SELECT SUM(i.remaining_amount) FROM counterparty_items i WHERE i.person_id = p.id AND i.direction = 'receivable' AND i.status != 'settled'), 0) -
+        COALESCE((SELECT SUM(i.remaining_amount) FROM counterparty_items i WHERE i.person_id = p.id AND i.direction = 'payable' AND i.status != 'settled'), 0) AS net_balance
       FROM people p
-      LEFT JOIN journal_entries e ON e.person_id = p.id
       WHERE (? = 1 OR p.is_active = 1)
-      GROUP BY p.id
       ORDER BY p.is_active DESC, p.full_name COLLATE NOCASE, p.id
     ''', [includeInactive ? 1 : 0]);
+  }
+
+  Future<List<Map<String, Object?>>> getCounterpartyItems(int personId) async {
+    final db = await database;
+    await getPerson(personId);
+    return db.rawQuery('''
+      SELECT i.*, COALESCE((SELECT SUM(s.amount) FROM counterparty_settlements s WHERE s.item_id = i.id), 0) AS settled_amount
+      FROM counterparty_items i WHERE i.person_id = ?
+      ORDER BY CASE i.status WHEN 'open' THEN 0 WHEN 'partial' THEN 1 ELSE 2 END,
+        i.due_date IS NULL, i.due_date, i.id DESC
+    ''', [personId]);
+  }
+
+  Future<int> createCounterpartyItem({
+    required int personId, required String direction, required String title,
+    required int amount, required int categoryAccountId,
+    DateTime? dueDate, DateTime? transactionDate,
+  }) async {
+    if (direction != 'receivable' && direction != 'payable') throw ArgumentError('نوع پرونده نامعتبر است');
+    if (title.trim().isEmpty) throw ArgumentError('شرح طلب یا بدهی الزامی است');
+    if (amount <= 0) throw ArgumentError('مبلغ باید بیشتر از صفر باشد');
+    final db = await database;
+    return db.transaction((txn) async {
+      final person = await txn.query('people', columns: ['id','is_active'], where: 'id = ?', whereArgs: [personId], limit: 1);
+      if (person.isEmpty) throw StateError('شخص موردنظر پیدا نشد');
+      if (person.first['is_active'] != 1) throw StateError('برای شخص غیرفعال پرونده جدید ثبت نمی‌شود');
+      final categoryType = direction == 'receivable' ? 'income' : 'expense';
+      final category = await txn.query('accounts', where: 'id = ? AND type = ? AND parent_id IS NOT NULL', whereArgs: [categoryAccountId, categoryType], limit: 1);
+      if (category.isEmpty) throw StateError('حساب مقابل معتبر نیست');
+      final childCount = Sqflite.firstIntValue(await txn.rawQuery('SELECT COUNT(*) FROM accounts WHERE parent_id = ?', [categoryAccountId])) ?? 0;
+      if (childCount > 0) throw StateError('برای ثبت، حساب تفصیلی را انتخاب کنید');
+      final controlName = direction == 'receivable' ? 'طلب از اشخاص' : 'بدهی به اشخاص';
+      final controlRows = await txn.query('accounts', where: 'name = ? AND type = ? AND parent_id IS NOT NULL', whereArgs: [controlName, direction == 'receivable' ? 'asset' : 'liability'], limit: 1);
+      if (controlRows.isEmpty) throw StateError('حساب کنترلی ' + controlName + ' یافت نشد');
+      final controlId = controlRows.first['id'] as int;
+      final date = (transactionDate ?? DateTime.now()).toIso8601String();
+      final txId = await txn.insert('journal_transactions', {
+        'title': title.trim(), 'amount': amount, 'fee': 0, 'kind': 'transfer',
+        'transaction_type': direction, 'created_at': date,
+      });
+      final entries = direction == 'receivable'
+        ? [LedgerEntry(accountId: controlId, debit: amount, personId: personId), LedgerEntry(accountId: categoryAccountId, credit: amount)]
+        : [LedgerEntry(accountId: categoryAccountId, debit: amount), LedgerEntry(accountId: controlId, credit: amount, personId: personId)];
+      await _insertJournalEntries(txn, txId, entries);
+      await _assertBalanced(txn, txId);
+      return txn.insert('counterparty_items', {
+        'person_id': personId, 'direction': direction, 'title': title.trim(),
+        'original_amount': amount, 'remaining_amount': amount,
+        'due_date': dueDate?.toIso8601String(), 'control_account_id': controlId,
+        'category_account_id': categoryAccountId, 'created_transaction_id': txId,
+        'status': 'open', 'created_at': date, 'updated_at': date,
+      });
+    });
+  }
+
+  Future<int> settleCounterpartyItem({
+    required int itemId, required int amount, required int financialAccountId,
+    DateTime? settlementDate, String? note,
+  }) async {
+    if (amount <= 0) throw ArgumentError('مبلغ تسویه باید بیشتر از صفر باشد');
+    final db = await database;
+    return db.transaction((txn) async {
+      final rows = await txn.query('counterparty_items', where: 'id = ?', whereArgs: [itemId], limit: 1);
+      if (rows.isEmpty) throw StateError('پرونده طلب/بدهی پیدا نشد');
+      final item = rows.first;
+      final remaining = item['remaining_amount'] as int;
+      if (remaining <= 0 || item['status'] == 'settled') throw StateError('این پرونده تسویه شده است');
+      if (amount > remaining) throw StateError('مبلغ تسویه از مانده پرونده بیشتر است');
+      await _validateAssetAccounts(txn, [financialAccountId]);
+      final direction = item['direction'] as String;
+      final personId = item['person_id'] as int;
+      final controlId = item['control_account_id'] as int;
+      final date = (settlementDate ?? DateTime.now()).toIso8601String();
+      final type = direction == 'receivable' ? 'receivable_settlement' : 'payable_settlement';
+      final txId = await txn.insert('journal_transactions', {
+        'title': note?.trim().isNotEmpty == true ? note!.trim() : 'تسویه پرونده',
+        'amount': amount, 'fee': 0, 'kind': 'transfer',
+        'transaction_type': type, 'created_at': date,
+      });
+      final entries = direction == 'receivable'
+        ? [LedgerEntry(accountId: financialAccountId, debit: amount), LedgerEntry(accountId: controlId, credit: amount, personId: personId)]
+        : [LedgerEntry(accountId: controlId, debit: amount, personId: personId), LedgerEntry(accountId: financialAccountId, credit: amount)];
+      await _insertJournalEntries(txn, txId, entries);
+      await _assertBalanced(txn, txId);
+      await txn.insert('counterparty_settlements', {'item_id': itemId, 'transaction_id': txId, 'amount': amount, 'settled_at': date});
+      final left = remaining - amount;
+      await txn.update('counterparty_items', {'remaining_amount': left, 'status': left == 0 ? 'settled' : 'partial', 'updated_at': date}, where: 'id = ?', whereArgs: [itemId]);
+      return txId;
+    });
   }
 
   Future<Map<String, Object?>> getPerson(int personId) async {
