@@ -542,6 +542,8 @@ class _PeoplePageState extends State<PeoplePage> {
     final scheme = Theme.of(context).colorScheme;
     final active = (person['is_active'] as num).toInt() == 1;
     final net = (person['net_balance'] as num?)?.toInt() ?? 0;
+    final receivable = (person['receivable_balance'] as num?)?.toInt() ?? 0;
+    final payable = (person['payable_balance'] as num?)?.toInt() ?? 0;
     final color = net > 0
         ? Colors.teal
         : net < 0
@@ -592,7 +594,7 @@ class _PeoplePageState extends State<PeoplePage> {
                         value: 'toggle',
                         child: Text(active ? 'غیرفعال‌سازی' : 'فعال‌سازی'),
                       ),
-                      if (net == 0)
+                      if (receivable == 0 && payable == 0)
                         const PopupMenuItem(
                             value: 'delete', child: Text('حذف')),
                     ],
@@ -619,6 +621,13 @@ class _PeoplePageState extends State<PeoplePage> {
                   Text('${_amount(net.abs())} ریال',
                       style: TextStyle(
                           color: color, fontWeight: FontWeight.w900)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(child: Text('طلب‌های باز: ' + _amount(receivable) + ' ریال', style: const TextStyle(fontSize: 11))),
+                  Expanded(child: Text('بدهی‌های باز: ' + _amount(payable) + ' ریال', textAlign: TextAlign.end, style: const TextStyle(fontSize: 11))),
                 ],
               ),
               const SizedBox(height: 10),
