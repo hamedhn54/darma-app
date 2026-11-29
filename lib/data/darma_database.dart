@@ -1536,7 +1536,7 @@ class DarmaDatabase {
         }, where: 'transaction_id = ? AND account_id = ?', whereArgs: [receiptId, accountId]);
         await _assertBalanced(txn, receiptId);
       }
-      if (paymentCount == 0 && journalCount == 0) {
+      if (paymentCount == 0) {
         final pp = principalAmount ~/ installmentCount, pr = principalAmount % installmentCount;
         final ip = totalInterest ~/ installmentCount, ir = totalInterest % installmentCount;
         final principals = List<int>.generate(installmentCount, (i) => pp + (i >= installmentCount - pr ? 1 : 0));
@@ -1559,7 +1559,7 @@ class DarmaDatabase {
         }
       }
       await txn.update('loans', {'status': 'active'}, where: 'id = ?', whereArgs: [loanId]);
-      if (journalCount > 0 && !hasReceipt) {
+      if (journalCount > 0 && (!hasReceipt || paymentCount > 0)) {
         await txn.rawUpdate(
           "UPDATE journal_transactions SET title = ? WHERE id IN (SELECT e.transaction_id FROM journal_entries e WHERE e.account_id = ?) AND transaction_type = 'loan_received'",
           ['دریافت وام: '+name, accountId],
