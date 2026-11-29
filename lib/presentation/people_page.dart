@@ -214,6 +214,7 @@ class _PeoplePageState extends State<PeoplePage> {
                   TextFormField(
                     controller: phone,
                     keyboardType: TextInputType.phone,
+                    inputFormatters: [PersianDigitsInputFormatter()],
                     textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(
                       labelText: 'شماره تماس',
@@ -404,7 +405,7 @@ class _PeoplePageState extends State<PeoplePage> {
 
     final isReceivable = item['direction'] == 'receivable';
     final amount = TextEditingController(
-      text: (item['remaining_amount'] as num).toInt().toString(),
+      text: formatPersianNumber((item['remaining_amount'] as num).toInt()),
     );
     final note = TextEditingController();
     int? selected = accounts.first['id'] as int;
@@ -465,7 +466,7 @@ class _PeoplePageState extends State<PeoplePage> {
                         prefixIcon: Icon(Icons.payments_outlined),
                       ),
                       validator: (v) {
-                        final n = int.tryParse((v ?? '').replaceAll(',', '').replaceAll('٬', '').trim());
+                        final n = parseLocalizedInteger(v ?? '');
                         final left = (item['remaining_amount'] as num).toInt();
                         return n == null || n <= 0 || n > left
                             ? 'مبلغ باید بین ۱ تا مانده پرونده باشد' : null;
@@ -519,7 +520,7 @@ class _PeoplePageState extends State<PeoplePage> {
                   try {
                     await DarmaDatabase.instance.settleCounterpartyItem(
                       itemId: item['id'] as int,
-                      amount: int.parse(amount.text.replaceAll(',', '').replaceAll('٬', '').trim()),
+                      amount: parseLocalizedInteger(amount.text),
                       financialAccountId: selected!,
                       settlementDate: settlementDate,
                       note: note.text,
