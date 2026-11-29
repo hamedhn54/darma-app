@@ -1183,7 +1183,10 @@ class _DarmaHomeState extends State<DarmaHome> {
             final specialLabel = kind == 'receivable' ? 'ثبت طلب' :
                 kind == 'payable' ? 'ثبت بدهی' :
                 kind == 'receivable_settlement' ? 'دریافت طلب' :
-                kind == 'payable_settlement' ? 'پرداخت بدهی' : 'عملیات طرف‌حساب';
+                kind == 'payable_settlement' ? 'پرداخت بدهی' :
+                kind == 'person_receipt' ? 'دریافت از شخص' :
+                kind == 'person_payment' ? 'پرداخت به شخص' :
+                kind == 'person_opening' ? 'مانده افتتاحیه شخص' : 'عملیات طرف‌حساب';
             final fee = (transaction['fee'] as num?)?.toInt() ?? 0;
             final date = _transactionDateText(transaction['created_at']);
             final dateLabel = date.isNotEmpty ? ' • $date' : '';
