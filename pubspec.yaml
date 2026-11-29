@@ -15,6 +15,7 @@ dependencies:
   intl: ^0.20.2
   shamsi_date: ^1.1.1
   fl_chart: ^0.70.2
+  file_picker: ^8.1.7
 dev_dependencies:
   flutter_test:
     sdk: flutter
