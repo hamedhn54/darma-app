@@ -347,19 +347,18 @@ class _PeoplePageState extends State<PeoplePage> {
                   if (person == null) ...[
                     const SizedBox(height: 13),
                     DropdownButtonFormField<String>(
-                      value: openingDirection,
-                      decoration: const InputDecoration(
+                      value: openingDirection,                      decoration: const InputDecoration(
                         labelText: 'وضعیت مانده افتتاحیه',
                         prefixIcon: Icon(Icons.swap_horiz_rounded),
                       ),
                       items: const [
                         DropdownMenuItem(
                           value: 'receivable',
-                          child: Text('شخص به ما بدهکار است'),
+                          child: Text('مانده طلب از شخص'),
                         ),
                         DropdownMenuItem(
                           value: 'payable',
-                          child: Text('ما به شخص بدهکاریم'),
+                          child: Text('مانده بدهی به شخص'),
                         ),
                       ],
                       onChanged: (value) {
@@ -697,8 +696,7 @@ class _PeoplePageState extends State<PeoplePage> {
                         title: Text(item['title'] as String),
                         subtitle: Text(label + ' • ' + status),
                         trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                          Text(_amount((item['remaining_amount'] as num).toInt()) + ' ریال', style: const TextStyle(fontWeight: FontWeight.w800)),
-                          if (!settled) TextButton(
+                          Text(_amount((item['remaining_amount'] as num).toInt()) + ' ریال', style: const TextStyle(fontWeight: FontWeight.w800)),                          if (!settled) TextButton(
                             onPressed: () { Navigator.pop(sheet); _settleCounterpartyItem(item); },
                             child: Text(item['direction'] == 'receivable' ? 'ثبت دریافت' : 'ثبت پرداخت'),
                           ),
