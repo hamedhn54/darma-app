@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'widgets/darma_formatters.dart';
 import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
@@ -379,6 +380,7 @@ class _PeoplePageState extends State<PeoplePage> {
                     TextFormField(
                       controller: openingAmount,
                       keyboardType: TextInputType.number,
+                      inputFormatters: [PersianAmountInputFormatter()],
                       decoration: const InputDecoration(
                         labelText: 'مبلغ مانده افتتاحیه (ریال)',
                         hintText: 'اختیاری؛ صفر یعنی بدون مانده',
@@ -590,6 +592,7 @@ class _PeoplePageState extends State<PeoplePage> {
                     TextFormField(
                       controller: amount,
                       keyboardType: TextInputType.number,
+                      inputFormatters: [PersianAmountInputFormatter()],
                       decoration: const InputDecoration(
                         labelText: 'مبلغ این تسویه',
                         suffixText: 'ریال',
