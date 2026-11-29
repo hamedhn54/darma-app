@@ -486,7 +486,7 @@ class _PeoplePageState extends State<PeoplePage> {
                         value: a['id'] as int,
                         child: Text(a['name'] as String, overflow: TextOverflow.ellipsis),
                       )).toList(),
-                      onChanged: (v) => setDialogState(() => selected = v),
+                      onChanged: (v) { if (v != null) setDialogState(() => selected = v); },
                     ),
                     const SizedBox(height: 13),
                     _dateField(
