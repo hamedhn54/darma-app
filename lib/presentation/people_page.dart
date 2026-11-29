@@ -189,7 +189,7 @@ class _PeoplePageState extends State<PeoplePage> {
   Future<void> _createCounterpartyItem(Map<String, Object?> person, String direction) async {
     final type = direction == 'receivable' ? 'income' : 'expense';
     final rows = await DarmaDatabase.instance.getTransactionAccounts(type);
-    final accounts = rows.where((a) => (a['child_count'] as num?)?.toInt() == 0).toList();
+    final accounts = rows.where((a) => (a['child_count'] as num?)?.toInt() == 0 && (a['account_kind'] != null || a['name'] == 'کیف پول نقدی')).toList();
     if (accounts.isEmpty) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ابتدا حساب تفصیلی مرتبط را تعریف کنید.')));
       return;
