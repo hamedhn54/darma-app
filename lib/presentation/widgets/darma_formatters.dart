@@ -54,7 +54,7 @@ class PersianAmountInputFormatter extends TextInputFormatter {
     final raw = source.replaceAll(RegExp(r'[^0-9]'), '');
     if (raw.isEmpty) return const TextEditingValue();
     final formatted = raw.replaceAllMapped(
-      RegExp(r'\\B(?=(\\d{3})+(?!\\d))'),
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
       (_) => ',',
     );
     final before = source.substring(
