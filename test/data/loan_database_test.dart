@@ -91,8 +91,8 @@ void main() {
       firstDueDate:DateTime(2026,2,1),paidInstallments:0,
       receivingAccountId:bankId,
     );
-    expect(() => db.deleteLoan(loanId), throwsStateError);
-    expect(() => db.updateLoan(
+    await expectLater(db.deleteLoan(loanId), throwsStateError);
+    await expectLater(db.updateLoan(
       loanId:loanId,title:'وام دارای سند',loanKind:'current',
       principalAmount:120000,totalInterest:10000,installmentAmount:13000,
       installmentCount:10,period:'monthly',receivedAt:DateTime(2026,1,1),
