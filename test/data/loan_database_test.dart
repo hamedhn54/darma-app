@@ -39,6 +39,12 @@ void main() {
     expect(docs,hasLength(3));
     for(final doc in docs){expect(doc['debit_total'],doc['credit_total']);}
     expect(await db.getLoanPayments(loanId),hasLength(2));
+    await expectLater(db.updateLoan(
+      loanId:loanId,title:'وام آزمایشی',loanKind:'current',
+      principalAmount:120000,totalInterest:10000,installmentAmount:13000,
+      installmentCount:10,period:'monthly',receivedAt:DateTime(2026,1,1),
+      firstDueDate:DateTime(2026,2,1),paidInstallments:0,
+    ), throwsStateError);
   });
 
   test('existing loan does not change cash and records previous installments without cash entries', () async {
