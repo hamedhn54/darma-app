@@ -205,7 +205,10 @@ class _DarmaHomeState extends State<DarmaHome> {
     final total = rows.fold<int>(
         0, (s, r) => s + ((r['raw_balance'] as num?)?.toInt() ?? 0));
     final recent = await db.rawQuery(
-      'SELECT id, title, amount, fee, kind, created_at FROM journal_transactions ORDER BY id DESC LIMIT 5',
+      '''SELECT id, title, amount, fee,
+        CASE WHEN transaction_type = 'standard' THEN kind ELSE transaction_type END AS kind,
+        transaction_type, created_at
+      FROM journal_transactions ORDER BY id DESC LIMIT 5''',
     );
     final transactions = await DarmaDatabase.instance.getTransactions();
     if (mounted) {
@@ -1166,22 +1169,29 @@ class _DarmaHomeState extends State<DarmaHome> {
             }
             final transaction = _visibleTransactions[index - 1];
             final kind = transaction['kind'] as String;
+            final special = (transaction['transaction_type'] as String? ?? 'standard') != 'standard';
             final income = kind == 'income';
             final transfer = kind == 'transfer';
+            final specialLabel = kind == 'receivable' ? 'ثبت طلب' :
+                kind == 'payable' ? 'ثبت بدهی' :
+                kind == 'receivable_settlement' ? 'دریافت طلب' :
+                kind == 'payable_settlement' ? 'پرداخت بدهی' : 'عملیات طرف‌حساب';
             final fee = (transaction['fee'] as num?)?.toInt() ?? 0;
             final date = _transactionDateText(transaction['created_at']);
             final dateLabel = date.isNotEmpty ? ' • $date' : '';
-            final subtitle = transfer
-                ? 'انتقال وجه$dateLabel\\n'
-                    '${transaction['from_account_name'] ?? 'مبدأ'} ← ${transaction['to_account_name'] ?? 'مقصد'}\\n'
-                    '${_moneyText((transaction['amount'] as num).toInt())} ریال'
-                    '${fee > 0 ? ' • کارمزد: ${_moneyText(fee)} ریال' : ''}'
-                : '${income ? 'دریافت' : 'پرداخت'}$dateLabel • '
-                    '${transaction['parent_name'] ?? transaction['category_name']}\\n'
-                    'حساب: ${transaction['financial_account_name'] ?? 'کیف پول نقدی'}\\n'
-                    '${_moneyText((transaction['amount'] as num).toInt())} ریال'
-                    '${fee > 0 ? ' • کارمزد: ${_moneyText(fee)} ریال' : ''}';
-            final transactionColor = transfer
+            final subtitle = special
+                ? '$specialLabel$dateLabel\\n${_moneyText((transaction['amount'] as num).toInt())} ریال'
+                : transfer
+                    ? 'انتقال وجه$dateLabel\\n'
+                        '${transaction['from_account_name'] ?? 'مبدأ'} ← ${transaction['to_account_name'] ?? 'مقصد'}\\n'
+                        '${_moneyText((transaction['amount'] as num).toInt())} ریال'
+                        '${fee > 0 ? ' • کارمزد: ${_moneyText(fee)} ریال' : ''}'
+                    : '${income ? 'دریافت' : 'پرداخت'}$dateLabel • '
+                        '${transaction['parent_name'] ?? transaction['category_name']}\\n'
+                        'حساب: ${transaction['financial_account_name'] ?? 'کیف پول نقدی'}\\n'
+                        '${_moneyText((transaction['amount'] as num).toInt())} ریال'
+                        '${fee > 0 ? ' • کارمزد: ${_moneyText(fee)} ریال' : ''}';
+            final transactionColor = special || transfer
                 ? const Color(0xFFD69B45)
                 : income
                     ? const Color(0xFF35B78A)
@@ -1202,13 +1212,13 @@ class _DarmaHomeState extends State<DarmaHome> {
                 child: ListTile(
                   contentPadding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                  onTap: transfer
+                  onTap: special ? null : transfer
                       ? () => _newTransfer(existing: transaction)
                       : () => _newTransaction(existing: transaction),
                   leading: CircleAvatar(
                     backgroundColor: transactionColor.withValues(alpha: 0.14),
                     child: Icon(
-                      transfer
+                      special ? Icons.receipt_long_rounded : transfer
                           ? Icons.sync_alt
                           : income
                               ? Icons.south_west
