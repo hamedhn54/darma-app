@@ -36,7 +36,53 @@ class _LoansPageState extends State<LoansPage>{
   ])),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('انصراف')),FilledButton(onPressed:()async{try{await DarmaDatabase.instance.createLoan(title:title.text,loanKind:kind,principalAmount:int.parse(p.text),totalInterest:int.parse(interest.text),installmentAmount:int.parse(inst.text),installmentCount:int.parse(count.text),period:period,receivedAt:received,firstDueDate:first,paidInstallments:kind=='existing'?int.parse(paid.text):0,lastPaymentDate:last,receivingAccountId:kind=='current'?cash:null);if(d.mounted)Navigator.pop(d,true);}catch(e){ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(e.toString())));}},child:const Text('ثبت'))])));
   if(ok==true){await refresh();message('وام ثبت شد');}
  }
- Future<void> details(Map<String,Object?> l)async{await showModalBottomSheet<void>(context:context,isScrollControlled:true,showDragHandle:true,builder:(d)=>FutureBuilder<List<Map<String,Object?>>>(future:DarmaDatabase.instance.getLoanInstallments(l['id'] as int),builder:(c,s)=>ListView(padding:const EdgeInsets.all(16),children:[Text(l['title'] as String,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:18)),Text('اصل '+money(l['principal_amount'])+' • سود '+money(l['total_interest'])+' ریال'),Text('مانده بدهی '+money(l['remaining_amount'])+' ریال'),Text('آخرین پرداخت '+date(l['last_payment_date'])+' • پایان برنامه '+date(l['final_due_date'])),const Divider(),const Text('برنامه اقساط',style:TextStyle(fontWeight:FontWeight.bold)),if(s.connectionState==ConnectionState.waiting)const CircularProgressIndicator(),...(s.data??[]).map((i)=>Card(child:ListTile(title:Text('قسط '+i['installment_no'].toString()+' • '+date(i['due_date'])),subtitle:Text('اصل '+money(i['remaining_principal'])+' • سود '+money(i['remaining_interest'])),trailing:i['status']=='paid'?const Icon(Icons.check_circle,color:Colors.green):Text(money(i['remaining_amount'])+' ریال'),onTap:i['status']=='paid'?null:(){Navigator.pop(d);pay(i);}))) ]))));}
+ Future<void> details(Map<String,Object?> l) async {
+  final id=l['id'] as int;
+  await showModalBottomSheet<void>(
+    context:context,isScrollControlled:true,showDragHandle:true,
+    builder:(d)=>FutureBuilder<List<List<Map<String,Object?>>>>(
+      future:Future.wait([
+        DarmaDatabase.instance.getLoanInstallments(id),
+        DarmaDatabase.instance.getLoanPayments(id),
+      ]),
+      builder:(c,s){
+        final rows=s.data==null?<Map<String,Object?>>[]:s.data![0];
+        final payments=s.data==null?<Map<String,Object?>>[]:s.data![1];
+        final total=(l['principal_amount'] as num).toInt()+(l['total_interest'] as num).toInt();
+        final remaining=(l['remaining_amount'] as num?)?.toInt()??0;
+        return ListView(padding:const EdgeInsets.all(16),children:[
+          Text(l['title'] as String,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:18)),
+          const SizedBox(height:8),
+          Text('اصل وام: '+money(l['principal_amount'])+' ریال'),
+          Text('سود کل: '+money(l['total_interest'])+' ریال'),
+          Text('مجموع پرداختی: '+money(total-remaining)+' ریال'),
+          Text('مانده بدهی: '+money(remaining)+' ریال',style:const TextStyle(fontWeight:FontWeight.bold)),
+          Text('اقساط پرداخت‌شده: '+fa((l['paid_installment_count']??0).toString())+' • باقی‌مانده: '+fa((l['remaining_installments']??0).toString())),
+          Text('آخرین پرداخت: '+date(l['last_payment_date'])+' • پایان برنامه: '+date(l['final_due_date'])),
+          const Divider(height:24),
+          const Text('برنامه اقساط',style:TextStyle(fontWeight:FontWeight.w900)),
+          if(s.connectionState==ConnectionState.waiting)const Center(child:CircularProgressIndicator()),
+          ...rows.map((i)=>Card(child:ListTile(
+            title:Text('قسط '+i['installment_no'].toString()+' • '+date(i['due_date'])),
+            subtitle:Text('اصل '+money(i['remaining_principal'])+' • سود '+money(i['remaining_interest'])),
+            trailing:i['status']=='paid'?const Icon(Icons.check_circle,color:Colors.green):Text(money(i['remaining_amount'])+' ریال'),
+            onTap:i['status']=='paid'?null:(){Navigator.pop(d);pay(i);},
+          ))),
+          const Divider(height:24),
+          const Text('تاریخچه پرداخت‌ها',style:TextStyle(fontWeight:FontWeight.w900)),
+          if(payments.isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('هنوز پرداختی ثبت نشده است.')),
+          ...payments.map((p)=>ListTile(
+            contentPadding:EdgeInsets.zero,
+            leading:const Icon(Icons.receipt_long_outlined),
+            title:Text('قسط '+p['installment_no'].toString()+' • '+date(p['paid_at'])),
+            subtitle:Text('اصل '+money(p['principal_amount'])+' • سود '+money(p['interest_amount'])+' • کارمزد '+money(p['fee_amount'])),
+            trailing:Text(money((p['principal_amount'] as int)+(p['interest_amount'] as int))+' ریال'),
+          )),
+        ]);
+      },
+    ),
+  );
+ }
  Future<void> pay(Map<String,Object?> i)async{
   final p=TextEditingController(text:i['remaining_principal'].toString()),s=TextEditingController(text:i['remaining_interest'].toString()),fee=TextEditingController(text:'0');final acc=await DarmaDatabase.instance.getTransactionAccounts('asset');final usable=acc.where((x)=>x['child_count']==0).toList();int? cash=usable.isEmpty?null:usable.first['id'] as int;final files=<PlatformFile>[];if(!mounted)return;
   final ok=await showDialog<bool>(context:context,builder:(d)=>StatefulBuilder(builder:(c,set)=>AlertDialog(title:Text('پرداخت قسط '+i['installment_no'].toString()),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
