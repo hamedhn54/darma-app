@@ -7,6 +7,7 @@ import 'data/darma_database.dart';
 import 'presentation/accounts_page.dart';
 import 'presentation/reports_page.dart';
 import 'presentation/people_page.dart';
+import 'presentation/loans_page.dart';
 import 'presentation/widgets/amount_calculator.dart';
 
 void main() async {
@@ -176,6 +177,7 @@ class _DarmaHomeState extends State<DarmaHome> {
   DateTime? _selectedTransactionDate;
   List<Map<String, Object?>> _recent = [];
   List<Map<String, Object?>> _transactions = [];
+  Map<String, Object?> _loanSummary = {};
   final _money = NumberFormat('#,###', 'en_US');
 
   @override
@@ -211,6 +213,7 @@ class _DarmaHomeState extends State<DarmaHome> {
       FROM journal_transactions ORDER BY id DESC LIMIT 5''',
     );
     final transactions = await DarmaDatabase.instance.getTransactions();
+    final loanSummary = await DarmaDatabase.instance.getLoanDashboard();
     if (mounted) {
       setState(() {
         _cashAccounts = rows;
@@ -221,6 +224,7 @@ class _DarmaHomeState extends State<DarmaHome> {
         _balance = total;
         _recent = recent;
         _transactions = transactions;
+        _loanSummary = loanSummary;
       });
     }
   }
@@ -855,6 +859,8 @@ class _DarmaHomeState extends State<DarmaHome> {
               ),
             ],
           ),
+          const SizedBox(height: 14),
+          _loanHomeCard(),
           const SizedBox(height: 18),
           Row(
             children: [
@@ -921,6 +927,64 @@ class _DarmaHomeState extends State<DarmaHome> {
       ),
     );
   }
+
+
+  Future<void> _openLoans() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LoansPage()));
+    await _refresh();
+  }
+
+  Widget _loanHomeCard() {
+    final next = _loanSummary['next_installment'] as Map<String, Object?>?;
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: _openLoans,
+        child: Padding(
+          padding: const EdgeInsets.all(15),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Icon(Icons.account_balance_outlined, color: scheme.primary),
+              const SizedBox(width: 8),
+              const Expanded(child: Text('وام‌ها و تعهدات', style: TextStyle(fontWeight: FontWeight.w900))),
+              Icon(Icons.chevron_left, color: scheme.onSurfaceVariant),
+            ]),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(child: _loanCardMetric('وام فعال', _digits((_loanSummary['active_count'] ?? 0).toString()))),
+              Expanded(child: _loanCardMetric('تعداد اقساط این ماه', _digits((_loanSummary['month_count'] ?? 0).toString()))),
+            ]),
+            const SizedBox(height: 8),
+            _loanCardMetric('مبلغ اقساط باقی‌مانده ماه جاری', _moneyText((_loanSummary['month_amount'] as num?)?.toInt() ?? 0) + ' ریال'),
+            const Divider(height: 20),
+            Text('اولین قسط پیش‌رو', style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
+            const SizedBox(height: 4),
+            if (next == null)
+              const Text('قسط پرداخت‌نشده‌ای وجود ندارد', style: TextStyle(fontWeight: FontWeight.w700))
+            else
+              Row(children: [
+                Expanded(child: Text(next['loan_title'] as String, style: const TextStyle(fontWeight: FontWeight.w800))),
+                Text(_moneyText((next['remaining_amount'] as num?)?.toInt() ?? 0) + ' ریال', style: const TextStyle(fontWeight: FontWeight.w900)),
+                const SizedBox(width: 8),
+                Text(_transactionDateText(next['due_date']), style: TextStyle(color: scheme.primary, fontSize: 10)),
+              ]),
+            const SizedBox(height: 8),
+            Align(alignment: Alignment.centerLeft, child: Text('مشاهده جزئیات و مدیریت وام‌ها', style: TextStyle(color: scheme.primary, fontSize: 11, fontWeight: FontWeight.w800))),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _loanCardMetric(String title, String value) => Padding(
+    padding: const EdgeInsets.only(bottom: 4),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+      const SizedBox(height: 3),
+      Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
+    ]),
+  );
 
   Widget _dashboardMetric({
     required String title,
@@ -1410,20 +1474,20 @@ class _DarmaHomeState extends State<DarmaHome> {
           color: const Color(0xFFB58B55),
           title: 'وام‌ها و تعهدات',
           subtitle: 'وام‌های دریافتی و پرداخت‌های اقساطی',
-          count: 'در حال توسعه',
+          count: 'فعال',
           children: [
             _moreMenuItem(
                 'وام‌های دریافتی',
                 'اصل بدهی، مانده و اقساط',
                 Icons.savings_outlined,
-                false,
-                () => _comingSoon('وام‌های دریافتی')),
+                true,
+                _openLoans),
             _moreMenuItem(
                 'اقساط و سررسیدها',
                 'برنامه پرداخت و یادآوری سررسید',
                 Icons.event_repeat_rounded,
-                false,
-                () => _comingSoon('اقساط و سررسیدها')),
+                true,
+                _openLoans),
           ],
         ),
         _moreMenuGroup(
