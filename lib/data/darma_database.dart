@@ -977,20 +977,75 @@ class DarmaDatabase {
     required String fullName,
     String? phone,
     String? note,
+    int openingBalance = 0,
+    String openingDirection = 'receivable',
   }) async {
     final name = fullName.trim();
     if (name.isEmpty) throw ArgumentError('نام شخص الزامی است');
+    if (openingBalance < 0) throw ArgumentError('مانده افتتاحیه نمی‌تواند منفی باشد');
+    if (openingBalance > 0 &&
+        openingDirection != 'receivable' && openingDirection != 'payable') {
+      throw ArgumentError('جهت مانده افتتاحیه نامعتبر است');
+    }
     final cleanPhone = phone?.trim();
     final cleanNote = note?.trim();
     final now = DateTime.now().toIso8601String();
     final db = await database;
-    return db.insert('people', {
-      'full_name': name,
-      'phone': cleanPhone == null || cleanPhone.isEmpty ? null : cleanPhone,
-      'note': cleanNote == null || cleanNote.isEmpty ? null : cleanNote,
-      'is_active': 1,
-      'created_at': now,
-      'updated_at': now,
+    return db.transaction((txn) async {
+      final personId = await txn.insert('people', {
+        'full_name': name,
+        'phone': cleanPhone == null || cleanPhone.isEmpty ? null : cleanPhone,
+        'note': cleanNote == null || cleanNote.isEmpty ? null : cleanNote,
+        'is_active': 1,
+        'created_at': now,
+        'updated_at': now,
+      });
+      if (openingBalance > 0) {
+        final controlName = openingDirection == 'receivable'
+            ? 'طلب از اشخاص' : 'بدهی به اشخاص';
+        final controlType = openingDirection == 'receivable' ? 'asset' : 'liability';
+        final controlId = Sqflite.firstIntValue(await txn.rawQuery(
+          'SELECT id FROM accounts WHERE name = ? AND type = ? AND parent_id IS NOT NULL LIMIT 1',
+          [controlName, controlType],
+        ));
+        if (controlId == null) throw StateError('حساب کنترلی اشخاص یافت نشد');
+        final liabilityRoot = Sqflite.firstIntValue(await txn.rawQuery(
+          "SELECT id FROM accounts WHERE type = 'liability' AND parent_id IS NULL LIMIT 1",
+        ));
+        if (liabilityRoot == null) throw StateError('سرفصل بدهی‌ها یافت نشد');
+        var clearingId = Sqflite.firstIntValue(await txn.rawQuery(
+          "SELECT id FROM accounts WHERE name = 'تراز افتتاحیه اشخاص' AND type = 'liability' LIMIT 1",
+        ));
+        if (clearingId == null) {
+          clearingId = await txn.insert('accounts', {
+            'name': 'تراز افتتاحیه اشخاص',
+            'type': 'liability',
+            'parent_id': liabilityRoot,
+            'is_system': 1,
+            'created_at': now,
+          });
+        }
+        final txId = await txn.insert('journal_transactions', {
+          'title': 'مانده افتتاحیه ${name}',
+          'amount': openingBalance,
+          'fee': 0,
+          'kind': 'transfer',
+          'transaction_type': 'person_opening',
+          'created_at': now,
+        });
+        final entries = openingDirection == 'receivable'
+            ? [
+                LedgerEntry(accountId: controlId, debit: openingBalance, personId: personId),
+                LedgerEntry(accountId: clearingId, credit: openingBalance),
+              ]
+            : [
+                LedgerEntry(accountId: clearingId, debit: openingBalance),
+                LedgerEntry(accountId: controlId, credit: openingBalance, personId: personId),
+              ];
+        await _insertJournalEntries(txn, txId, entries);
+        await _assertBalanced(txn, txId);
+      }
+      return personId;
     });
   }
 
@@ -1003,10 +1058,10 @@ class DarmaDatabase {
     return db.rawQuery('''
       SELECT p.id, p.full_name, p.phone, p.note, p.is_active,
         p.created_at, p.updated_at,
-        COALESCE((SELECT SUM(i.remaining_amount) FROM counterparty_items i WHERE i.person_id = p.id AND i.direction = 'receivable' AND i.status != 'settled'), 0) AS receivable_balance,
-        COALESCE((SELECT SUM(i.remaining_amount) FROM counterparty_items i WHERE i.person_id = p.id AND i.direction = 'payable' AND i.status != 'settled'), 0) AS payable_balance,
-        COALESCE((SELECT SUM(i.remaining_amount) FROM counterparty_items i WHERE i.person_id = p.id AND i.direction = 'receivable' AND i.status != 'settled'), 0) -
-        COALESCE((SELECT SUM(i.remaining_amount) FROM counterparty_items i WHERE i.person_id = p.id AND i.direction = 'payable' AND i.status != 'settled'), 0) AS net_balance
+        COALESCE((SELECT SUM(e.debit - e.credit) FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.person_id = p.id AND a.name = 'طلب از اشخاص'), 0) AS receivable_balance,
+        COALESCE((SELECT SUM(e.credit - e.debit) FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.person_id = p.id AND a.name = 'بدهی به اشخاص'), 0) AS payable_balance,
+        COALESCE((SELECT SUM(e.debit - e.credit) FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.person_id = p.id AND a.name = 'طلب از اشخاص'), 0) -
+        COALESCE((SELECT SUM(e.credit - e.debit) FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.person_id = p.id AND a.name = 'بدهی به اشخاص'), 0) AS net_balance
       FROM people p
       WHERE (? = 1 OR p.is_active = 1)
       ORDER BY p.is_active DESC, p.full_name COLLATE NOCASE, p.id
@@ -1063,6 +1118,63 @@ class DarmaDatabase {
         'category_account_id': categoryAccountId, 'created_transaction_id': txId,
         'status': 'open', 'created_at': date, 'updated_at': date,
       });
+    });
+  }
+
+  /// Records a cash/bank movement directly against the person's running balance.
+  /// A receipt increases the payable balance; a payment increases the receivable.
+  Future<int> addPersonCashTransaction({
+    required int personId,
+    required String direction,
+    required int amount,
+    required int financialAccountId,
+    DateTime? transactionDate,
+    String? note,
+  }) async {
+    if (direction != 'receipt' && direction != 'payment') {
+      throw ArgumentError('نوع گردش شخص نامعتبر است');
+    }
+    if (amount <= 0) throw ArgumentError('مبلغ باید بیشتر از صفر باشد');
+    final db = await database;
+    return db.transaction((txn) async {
+      final people = await txn.query('people',
+          columns: ['id', 'full_name', 'is_active'],
+          where: 'id = ?', whereArgs: [personId], limit: 1);
+      if (people.isEmpty) throw StateError('شخص موردنظر پیدا نشد');
+      if (people.first['is_active'] != 1) throw StateError('شخص غیرفعال است');
+      await _validateAssetAccounts(txn, [financialAccountId]);
+      final controlName = direction == 'receipt' ? 'بدهی به اشخاص' : 'طلب از اشخاص';
+      final controlType = direction == 'receipt' ? 'liability' : 'asset';
+      final controlId = Sqflite.firstIntValue(await txn.rawQuery(
+        'SELECT id FROM accounts WHERE name = ? AND type = ? AND parent_id IS NOT NULL LIMIT 1',
+        [controlName, controlType],
+      ));
+      if (controlId == null) throw StateError('حساب کنترلی اشخاص یافت نشد');
+      final date = (transactionDate ?? DateTime.now()).toIso8601String();
+      final personName = people.first['full_name'] as String;
+      final title = note?.trim().isNotEmpty == true
+          ? note!.trim()
+          : (direction == 'receipt' ? 'دریافت از $personName' : 'پرداخت به $personName');
+      final txId = await txn.insert('journal_transactions', {
+        'title': title,
+        'amount': amount,
+        'fee': 0,
+        'kind': 'transfer',
+        'transaction_type': direction == 'receipt' ? 'person_receipt' : 'person_payment',
+        'created_at': date,
+      });
+      final entries = direction == 'receipt'
+          ? [
+              LedgerEntry(accountId: financialAccountId, debit: amount),
+              LedgerEntry(accountId: controlId, credit: amount, personId: personId),
+            ]
+          : [
+              LedgerEntry(accountId: controlId, debit: amount, personId: personId),
+              LedgerEntry(accountId: financialAccountId, credit: amount),
+            ];
+      await _insertJournalEntries(txn, txId, entries);
+      await _assertBalanced(txn, txId);
+      return txId;
     });
   }
 
