@@ -127,8 +127,10 @@ void main() {
       });
 
       people = await database.getPeople(includeInactive: true);
-      expect(people.single['net_balance'], 40000);
-      expect(people.single['receivable_balance'], 40000);
+      // Legacy journal links remain visible in the person ledger, but gross
+      // receivable/payable balances are sourced only from open documents.
+      expect(people.single['net_balance'], 0);
+      expect(people.single['receivable_balance'], 0);
       expect(people.single['payable_balance'], 0);
       expect(await database.getPersonLedger(personId), hasLength(1));
 
@@ -147,6 +149,87 @@ void main() {
       final personId = await database.createPerson(fullName: 'شخص بدون سابقه');
       await database.deletePerson(personId);
       expect(await database.getPeople(), isEmpty);
+    });
+
+    test('tracks receivables, payables and partial/full settlements', () async {
+      final personId = await database.createPerson(fullName: 'طرف حساب');
+      final receivableId = await database.createCounterpartyItem(
+        personId: personId,
+        direction: 'receivable',
+        title: 'طلب فروش وسیله',
+        amount: 120000,
+        categoryAccountId: incomeId,
+        dueDate: DateTime(2026, 12, 20),
+      );
+      var person = (await database.getPeople()).single;
+      expect(person['receivable_balance'], 120000);
+      expect(person['payable_balance'], 0);
+      expect(person['net_balance'], 120000);
+      await database.settleCounterpartyItem(
+        itemId: receivableId,
+        amount: 45000,
+        financialAccountId: bankOneId,
+      );
+      person = (await database.getPeople()).single;
+      expect(person['receivable_balance'], 75000);
+      expect(person['net_balance'], 75000);
+      var items = await database.getCounterpartyItems(personId);
+      expect(items.single['status'], 'partial');
+      expect(items.single['settled_amount'], 45000);
+      await expectLater(
+        database.settleCounterpartyItem(
+          itemId: receivableId,
+          amount: 80000,
+          financialAccountId: bankOneId,
+        ),
+        throwsA(isA<StateError>()),
+      );
+      await database.settleCounterpartyItem(
+        itemId: receivableId,
+        amount: 75000,
+        financialAccountId: bankOneId,
+      );
+      person = (await database.getPeople()).single;
+      expect(person['receivable_balance'], 0);
+      expect(person['net_balance'], 0);
+      items = await database.getCounterpartyItems(personId);
+      expect(items.single['status'], 'settled');
+
+      final payableId = await database.createCounterpartyItem(
+        personId: personId,
+        direction: 'payable',
+        title: 'بدهی خرید',
+        amount: 90000,
+        categoryAccountId: expenseId,
+      );
+      person = (await database.getPeople()).single;
+      expect(person['payable_balance'], 90000);
+      expect(person['net_balance'], -90000);
+      await database.settleCounterpartyItem(
+        itemId: payableId,
+        amount: 90000,
+        financialAccountId: bankOneId,
+      );
+      person = (await database.getPeople()).single;
+      expect(person['payable_balance'], 0);
+      expect(person['net_balance'], 0);
+
+      final docs = await rawDatabase.rawQuery('''
+        SELECT t.id, SUM(e.debit) AS debits, SUM(e.credit) AS credits
+        FROM journal_transactions t
+        JOIN journal_entries e ON e.transaction_id = t.id
+        WHERE t.transaction_type != 'standard'
+        GROUP BY t.id
+      ''');
+      expect(docs, hasLength(5));
+      for (final doc in docs) {
+        expect(doc['debits'], doc['credits']);
+      }
+      expect(await balanceOf(bankOneId), 1165000);
+      await expectLater(
+        database.deleteTransaction(docs.first['id'] as int),
+        throwsA(isA<StateError>()),
+      );
     });
 
     test('records income, expense fee and transfer with correct balances',
