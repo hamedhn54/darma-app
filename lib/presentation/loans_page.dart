@@ -19,7 +19,18 @@ class _LoansPageState extends State<LoansPage>{
  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('وام‌ها و تعهدات'),actions:[IconButton(onPressed:refresh,icon:const Icon(Icons.refresh))]),body:busy?const Center(child:CircularProgressIndicator()):RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(14),children:[SegmentedButton<int>(showSelectedIcon:false,segments:const[ButtonSegment(value:0,label:Text('داشبورد')),ButtonSegment(value:1,label:Text('وام‌های من')),ButtonSegment(value:2,label:Text('اقساط'))],selected:{tab},onSelectionChanged:(v)=>setState(()=>tab=v.first)),const SizedBox(height:12),if(tab==0)dashboard(),if(tab==1)loanList(),if(tab==2)installmentList()])),floatingActionButton:tab==1?FloatingActionButton.extended(onPressed:addLoan,icon:const Icon(Icons.add),label:const Text('ثبت وام')):null);
  Widget metric(String t,String v,IconData i)=>Card(child:ListTile(leading:Icon(i,color:Theme.of(context).colorScheme.primary),title:Text(t,style:const TextStyle(fontSize:11,color:Colors.grey)),subtitle:Text(v,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:16))));
  Widget dashboard(){final n=summary['next_installment'] as Map<String,Object?>?;return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[metric('مجموع بدهی باقی‌مانده',money(summary['remaining_total'])+' ریال',Icons.account_balance_wallet),Row(children:[Expanded(child:metric('وام فعال',fa((summary['active_count']??0).toString()),Icons.account_balance)),Expanded(child:metric('اقساط این ماه',money(summary['month_amount'])+' ریال',Icons.calendar_month))]),metric('تعداد اقساط باقی‌مانده ماه',fa((summary['month_count']??0).toString())+' قسط',Icons.event_repeat),Card(child:ListTile(title:const Text('اولین قسط پیش‌رو'),subtitle:Text(n==null?'قسط پرداخت‌نشده‌ای وجود ندارد':(n['loan_title'] as String)+' • '+date(n['due_date'])),trailing:n==null?null:Text(money(n['remaining_amount'])+' ریال'))),const Text('خلاصه وام‌ها',style:TextStyle(fontWeight:FontWeight.w900)),if(loans.isEmpty)const Text('هنوز وامی ثبت نشده است')else ...loans.take(5).map(loanTile),TextButton(onPressed:()=>setState(()=>tab=1),child:const Text('مشاهده همه وام‌ها'))]);}
- Widget loanTile(Map<String,Object?> l)=>Card(child:ListTile(onTap:()=>details(l),title:Text(l['title'] as String,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text(fa(l['remaining_installments'].toString())+' قسط مانده • پایان '+date(l['final_due_date'])),trailing:Text(money(l['remaining_amount'])+' ریال')));
+ Widget loanTile(Map<String,Object?> l)=>Card(child:ListTile(
+  onTap:()=>details(l),
+  title:Text(l['title'] as String,style:const TextStyle(fontWeight:FontWeight.bold)),
+  subtitle:Text(fa(l['remaining_installments'].toString())+' قسط مانده • پایان '+date(l['final_due_date'])),
+  trailing:Row(mainAxisSize:MainAxisSize.min,children:[
+    Text(money(l['remaining_amount'])+' ریال'),
+    PopupMenuButton<String>(onSelected:(v){if(v=='edit')_editLoan(l);if(v=='delete')_deleteLoan(l);},itemBuilder:(_)=>const[
+      PopupMenuItem(value:'edit',child:Text('ویرایش مشخصات')),
+      PopupMenuItem(value:'delete',child:Text('حذف وام')),
+    ]),
+  ]),
+  ));
  Widget loanList()=>Column(children:[const Text('فهرست وام‌ها',style:TextStyle(fontWeight:FontWeight.w900)),if(loans.isEmpty)const Text('برای شروع وام جدید ثبت کنید')else ...loans.map(loanTile)]);
  Widget installmentList()=>Column(children:[Wrap(spacing:4,children:[chip('همه','all'),chip('سررسید','due'),chip('معوق','overdue'),chip('آینده','upcoming'),chip('ناقص','partial')]),if(installments.isEmpty)const Text('قسطی پیدا نشد')else ...installments.map((i)=>Card(child:ListTile(title:Text((i['loan_title'] as String)+' • قسط '+fa(i['installment_no'].toString())),subtitle:Text(date(i['due_date'])+' • اصل '+money(i['remaining_principal'])+' • سود '+money(i['remaining_interest'])),trailing:Text(money(i['remaining_amount'])+' ریال'),onTap:()=>pay(i))))]);
  Widget chip(String t,String v)=>ChoiceChip(label:Text(t),selected:filter==v,onSelected:(_)async{setState(()=>filter=v);await refresh();});
@@ -87,6 +98,73 @@ class _LoansPageState extends State<LoansPage>{
     ),
   );
  }
+ Future<void> _deleteLoan(Map<String,Object?> loan) async {
+  final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(
+    title:const Text('حذف وام'),
+    content:Text('وام «${loan['title']}» حذف شود؟ فقط وامی که هیچ پرداخت یا سند حسابداری ندارد قابل حذف است.'),
+    actions:[
+      TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('انصراف')),
+      FilledButton.tonal(onPressed:()=>Navigator.pop(d,true),child:const Text('حذف')),
+    ],
+  ));
+  if(ok!=true)return;
+  try{await DarmaDatabase.instance.deleteLoan(loan['id'] as int);await refresh();message('وام حذف شد');}
+  catch(e){message(e.toString());}
+ }
+
+ Future<void> _editLoan(Map<String,Object?> loan) async {
+  final title=TextEditingController(text:loan['title'] as String? ?? '');
+  final principal=TextEditingController(text:formatPersianNumber(loan['principal_amount']));
+  final interest=TextEditingController(text:formatPersianNumber(loan['total_interest']));
+  final installment=TextEditingController(text:formatPersianNumber(loan['installment_amount']));
+  final count=TextEditingController(text:formatPersianNumber(loan['installment_count']));
+  final paid=TextEditingController(text:formatPersianNumber(loan['paid_installments']));
+  String kind=loan['loan_kind'] as String,period=loan['period'] as String;
+  DateTime received=DateTime.tryParse(loan['received_at'] as String? ?? '')??DateTime.now();
+  DateTime first=DateTime.tryParse(loan['first_due_date'] as String? ?? '')??DateTime.now();
+  DateTime? last=DateTime.tryParse(loan['last_payment_date'] as String? ?? '');
+  final ok=await showDialog<bool>(context:context,builder:(d)=>StatefulBuilder(builder:(c,set)=>AlertDialog(
+    title:const Text('ویرایش مشخصات وام'),
+    content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+      TextField(controller:title,decoration:const InputDecoration(labelText:'عنوان وام')),
+      TextField(controller:principal,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'اصل وام (ریال)')),
+      TextField(controller:interest,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'سود کل (ریال)')),
+      TextField(controller:installment,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ هر قسط (ریال)')),
+      TextField(controller:count,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'تعداد اقساط')),
+      TextField(controller:paid,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'اقساط قبلاً پرداخت‌شده')),
+      DropdownButtonFormField<String>(value:kind,decoration:const InputDecoration(labelText:'نوع وام'),items:const[
+        DropdownMenuItem(value:'current',child:Text('وام جدید')),
+        DropdownMenuItem(value:'existing',child:Text('وام قبلی')),
+      ],onChanged:(v)=>set(()=>kind=v??kind)),
+      DropdownButtonFormField<String>(value:period,decoration:const InputDecoration(labelText:'دوره اقساط'),items:const[
+        DropdownMenuItem(value:'monthly',child:Text('ماهانه')),
+        DropdownMenuItem(value:'weekly',child:Text('هفتگی')),
+      ],onChanged:(v)=>set(()=>period=v??period)),
+      ListTile(title:const Text('تاریخ دریافت'),subtitle:Text(date(received.toIso8601String())),onTap:()async{final x=await showDarmaJalaliDatePicker(c,initialDate:received);if(x!=null)set(()=>received=x);}),
+      ListTile(title:const Text('اولین سررسید'),subtitle:Text(date(first.toIso8601String())),onTap:()async{final x=await showDarmaJalaliDatePicker(c,initialDate:first);if(x!=null)set(()=>first=x);}),
+      ListTile(title:const Text('تاریخ آخرین پرداخت'),subtitle:Text(last==null?'انتخاب نشده':date(last!.toIso8601String())),trailing:IconButton(icon:const Icon(Icons.clear),onPressed:()=>set(()=>last=null)),onTap:()async{final x=await showDarmaJalaliDatePicker(c,initialDate:last??DateTime.now());if(x!=null)set(()=>last=x);}),
+      const Text('اگر وام سابقه پرداخت یا سند حسابداری داشته باشد، اصلاح مبالغ و برنامه اقساط مجاز نیست.',style:TextStyle(fontSize:10,color:Colors.grey)),
+    ])),
+    actions:[
+      TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('انصراف')),
+      FilledButton(onPressed:()async{try{
+        await DarmaDatabase.instance.updateLoan(
+          loanId:loan['id'] as int,title:title.text,loanKind:kind,
+          principalAmount:parseLocalizedInteger(principal.text),
+          totalInterest:parseLocalizedInteger(interest.text),
+          installmentAmount:parseLocalizedInteger(installment.text),
+          installmentCount:parseLocalizedInteger(count.text),period:period,
+          receivedAt:received,firstDueDate:first,
+          paidInstallments:parseLocalizedInteger(paid.text),lastPaymentDate:last,
+        );
+        if(d.mounted)Navigator.pop(d,true);
+      }catch(e){ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(e.toString())));}},child:const Text('ذخیره تغییرات')),
+    ],
+  )));
+  title.dispose();principal.dispose();interest.dispose();installment.dispose();count.dispose();paid.dispose();
+  if(ok==true){await refresh();message('مشخصات وام به‌روزرسانی شد');}
+ }
+
  Future<String?> _persistAttachment(PlatformFile file) async {
   if(file.path==null)return null;
   final root=await getDatabasesPath();
