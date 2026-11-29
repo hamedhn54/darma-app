@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'widgets/darma_formatters.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
 
@@ -568,20 +569,15 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
                               label: const Text('بازه دلخواه'),
                               avatar: const Icon(Icons.date_range, size: 17),
                               onPressed: () async {
-                                final picked = await showDateRangePicker(
-                                    context: context,
-                                    firstDate: DateTime(2000),
-                                    lastDate: DateTime.now()
-                                        .add(const Duration(days: 365)),
-                                    initialDateRange: DateTimeRange(
-                                        start: start,
-                                        end: end.subtract(
-                                            const Duration(days: 1))));
-                                if (picked != null) {
+                                final pickedStart = await showDarmaJalaliDatePicker(
+                                  context, initialDate: start);
+                                if (pickedStart == null || !context.mounted) return;
+                                final pickedEnd = await showDarmaJalaliDatePicker(
+                                  context, initialDate: end.subtract(const Duration(days: 1)));
+                                if (pickedEnd != null && !pickedEnd.isBefore(pickedStart)) {
                                   setState(() {
-                                    start = picked.start;
-                                    end =
-                                        picked.end.add(const Duration(days: 1));
+                                    start = DateTime(pickedStart.year, pickedStart.month, pickedStart.day);
+                                    end = DateTime(pickedEnd.year, pickedEnd.month, pickedEnd.day).add(const Duration(days: 1));
                                     period = 'custom';
                                   });
                                   load();
