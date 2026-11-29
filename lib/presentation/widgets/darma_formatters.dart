@@ -44,6 +44,26 @@ String formatPersianNumber(Object? value) {
   return faDigits('${negative ? '-' : ''}$grouped$suffix');
 }
 
+class PersianDigitsInputFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digits = normalizeDigits(newValue.text).replaceAll(RegExp(r'[^0-9]'), '');
+    final formatted = faDigits(digits);
+    final cursor = normalizeDigits(newValue.text.substring(
+      0,
+      newValue.selection.extentOffset.clamp(0, newValue.text.length).toInt(),
+    )).replaceAll(RegExp(r'[^0-9]'), '').length;
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: cursor.clamp(0, formatted.length)),
+      composing: TextRange.empty,
+    );
+  }
+}
+
 class PersianAmountInputFormatter extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(
