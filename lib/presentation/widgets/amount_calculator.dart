@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'darma_formatters.dart';
 
 /// فیلد ورود مبلغ با ماشین‌حساب داخلی و دکمه‌های افزودن صفر
 class AmountCalculatorField extends StatefulWidget {
@@ -23,7 +24,7 @@ class AmountCalculatorField extends StatefulWidget {
 class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
   int _parse(String value) {
     final cleaned =
-        value.replaceAll(',', '').replaceAll('٬', '').replaceAll(' ', '');
+        normalizeDigits(value).replaceAll(',', '').replaceAll('٬', '').replaceAll(' ', '');
     return int.tryParse(cleaned) ?? 0;
   }
 
@@ -33,7 +34,7 @@ class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
     final buffer = StringBuffer();
     for (int i = 0; i < s.length; i++) {
       if (i > 0 && (s.length - i) % 3 == 0) buffer.write(',');
-      buffer.write(s[i]);
+      buffer.write(faDigits(s[i]));
     }
     return buffer.toString();
   }
@@ -77,9 +78,7 @@ class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
               onPressed: widget.enabled ? _openCalculator : null,
             ),
           ),
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp(r'[0-9,٬ ]')),
-          ],
+          inputFormatters: [PersianAmountInputFormatter()],
           validator: widget.validator ??
               (v) {
                 if (_parse(v ?? '') <= 0) return 'مبلغ معتبر وارد کنید';
