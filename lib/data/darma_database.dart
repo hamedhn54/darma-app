@@ -1472,6 +1472,10 @@ class DarmaDatabase {
         'SELECT COUNT(*) FROM loan_payments WHERE loan_id = ?', [loanId])) ?? 0;
       final journalCount = Sqflite.firstIntValue(await txn.rawQuery(
         'SELECT COUNT(*) FROM journal_entries WHERE account_id = ?', [loan['account_id']])) ?? 0;
+      final receiptRows = await txn.rawQuery(
+        "SELECT DISTINCT t.id FROM journal_transactions t JOIN journal_entries e ON e.transaction_id=t.id WHERE e.account_id=? AND t.transaction_type='loan_received'",
+        [loan['account_id']]);
+      final hasReceipt = receiptRows.length == 1 && journalCount == 2;
       final structuralChange = loanKind != loan['loan_kind'] ||
           principalAmount != loan['principal_amount'] ||
           totalInterest != loan['total_interest'] ||
@@ -1486,8 +1490,14 @@ class DarmaDatabase {
       if (loanKind != loan['loan_kind']) {
         throw StateError('نوع وام پس از ثبت قابل تغییر نیست');
       }
-      if ((paymentCount > 0 || journalCount > 0) && structuralChange) {
-        throw StateError('این وام سابقه پرداخت یا سند حسابداری دارد؛ فقط عنوان و اطلاعات غیرمالی آن قابل ویرایش است');
+      if (paymentCount > 0 && structuralChange) {
+        throw StateError('این وام سابقه پرداخت دارد؛ تغییر مبالغ و برنامه اقساط مجاز نیست');
+      }
+      if (journalCount > 0 && !hasReceipt && structuralChange) {
+        throw StateError('به‌دلیل وجود سند حسابداری مرتبط، تغییر ساختاری این وام مجاز نیست');
+      }
+      if (journalCount > 0 && !hasReceipt && paymentCount == 0) {
+        throw StateError('سند حسابداری وام قابل شناسایی نیست؛ برای حفظ سوابق فقط عنوان را ویرایش کنید');
       }
       final accountId = loan['account_id'] as int;
       final root = Sqflite.firstIntValue(await txn.rawQuery(
@@ -1511,6 +1521,21 @@ class DarmaDatabase {
         'first_due_date': firstDueDate.toIso8601String(),
         'last_payment_date': lastPaymentDate?.toIso8601String(),
       }, where: 'id = ?', whereArgs: [loanId]);
+      if (hasReceipt && paymentCount == 0) {
+        final receiptId = receiptRows.single['id'] as int;
+        await txn.update('journal_transactions', {
+          'title': 'دریافت وام: '+name,
+          'amount': principalAmount,
+          'created_at': receivedAt.toIso8601String(),
+        }, where: 'id = ?', whereArgs: [receiptId]);
+        await txn.update('journal_entries', {
+          'debit': principalAmount, 'credit': 0,
+        }, where: 'transaction_id = ? AND account_id != ?', whereArgs: [receiptId, accountId]);
+        await txn.update('journal_entries', {
+          'debit': 0, 'credit': principalAmount,
+        }, where: 'transaction_id = ? AND account_id = ?', whereArgs: [receiptId, accountId]);
+        await _assertBalanced(txn, receiptId);
+      }
       if (paymentCount == 0 && journalCount == 0) {
         final pp = principalAmount ~/ installmentCount, pr = principalAmount % installmentCount;
         final ip = totalInterest ~/ installmentCount, ir = totalInterest % installmentCount;
@@ -1534,7 +1559,7 @@ class DarmaDatabase {
         }
       }
       await txn.update('loans', {'status': 'active'}, where: 'id = ?', whereArgs: [loanId]);
-      if (journalCount > 0) {
+      if (journalCount > 0 && !hasReceipt) {
         await txn.rawUpdate(
           "UPDATE journal_transactions SET title = ? WHERE id IN (SELECT e.transaction_id FROM journal_entries e WHERE e.account_id = ?) AND transaction_type = 'loan_received'",
           ['دریافت وام: '+name, accountId],
