@@ -997,26 +997,31 @@ class _DarmaHomeState extends State<DarmaHome> {
 
   Widget _recentTile(Map<String, Object?> r) {
     final kind = r['kind'] as String;
+    final special = (r['transaction_type'] as String? ?? 'standard') != 'standard';
     final transfer = kind == 'transfer';
     final income = kind == 'income';
+    final specialLabel = kind == 'receivable' ? 'ثبت طلب' :
+        kind == 'payable' ? 'ثبت بدهی' :
+        kind == 'receivable_settlement' ? 'دریافت طلب' :
+        kind == 'payable_settlement' ? 'پرداخت بدهی' : 'عملیات طرف‌حساب';
     final fee = (r['fee'] as num?)?.toInt() ?? 0;
     final date = _transactionDateText(r['created_at']);
     return Card(
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: (transfer
+          backgroundColor: (special || transfer
                   ? Colors.orange
                   : income
                       ? Colors.green
                       : Colors.red)
               .withValues(alpha: 0.14),
           child: Icon(
-            transfer
+            special ? Icons.receipt_long_rounded : transfer
                 ? Icons.sync_alt
                 : income
                     ? Icons.south_west
                     : Icons.north_east,
-            color: transfer
+            color: special || transfer
                 ? Colors.orange
                 : income
                     ? Colors.green
@@ -1025,7 +1030,7 @@ class _DarmaHomeState extends State<DarmaHome> {
         ),
         title: Text(r['title'] as String),
         subtitle: Text(
-          '${transfer ? 'انتقال وجه' : income ? 'دریافت' : 'پرداخت'}'
+          '${special ? specialLabel : transfer ? 'انتقال وجه' : income ? 'دریافت' : 'پرداخت'}'
           '${date.isNotEmpty ? ' • $date' : ''}'
           '${fee > 0 ? ' • کارمزد: ${_moneyText(fee)} ریال' : ''}',
         ),
