@@ -174,6 +174,58 @@ void main() {
       );
     });
 
+    test('records person opening balance and direct receipts/payments', () async {
+      final personId = await database.createPerson(
+        fullName: 'طرف حساب مستقیم',
+        openingBalance: 50000,
+        openingDirection: 'receivable',
+      );
+
+      var person = (await database.getPeople()).single;
+      expect(person['receivable_balance'], 50000);
+      expect(person['payable_balance'], 0);
+      expect(person['net_balance'], 50000);
+
+      await database.addPersonCashTransaction(
+        personId: personId,
+        direction: 'receipt',
+        amount: 20000,
+        financialAccountId: bankOneId,
+      );
+      await database.addPersonCashTransaction(
+        personId: personId,
+        direction: 'payment',
+        amount: 15000,
+        financialAccountId: bankOneId,
+      );
+
+      person = (await database.getPeople()).single;
+      expect(person['receivable_balance'], 65000);
+      expect(person['payable_balance'], 20000);
+      expect(person['net_balance'], 45000);
+      expect(await balanceOf(bankOneId), 1005000);
+      expect(await database.getPersonLedger(personId), hasLength(3));
+
+      final documents = await rawDatabase.rawQuery('''
+        SELECT t.id, SUM(e.debit) AS debits, SUM(e.credit) AS credits
+        FROM journal_transactions t
+        JOIN journal_entries e ON e.transaction_id = t.id
+        WHERE t.transaction_type IN ('person_opening', 'person_receipt', 'person_payment')
+        GROUP BY t.id
+      ''');
+      expect(documents, hasLength(3));
+      for (final document in documents) {
+        expect(document['debits'], document['credits']);
+      }
+      final types = await rawDatabase.query(
+        'journal_transactions',
+        columns: ['transaction_type'],
+        where: "transaction_type LIKE 'person_%'",
+      );
+      expect(types.map((row) => row['transaction_type']).toSet(),
+          {'person_opening', 'person_receipt', 'person_payment'});
+    });
+
     test('rejects blank person names and allows deleting unused people',
         () async {
       await expectLater(
