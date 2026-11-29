@@ -2341,9 +2341,7 @@ class _DarmaHomeState extends State<DarmaHome> {
     var isSaving = false;
     var entryMode = 'standard';
     final people = await DarmaDatabase.instance.getPeople();
-    List<Map<String, Object?>> counterpartyItems = [];
-    int? selectedPersonId;
-    int? selectedCounterpartyItemId;
+    int? selectedPersonId = people.isEmpty ? null : people.first['id'] as int;
 
     final result = await showModalBottomSheet<bool>(
       context: context,
@@ -2418,42 +2416,26 @@ class _DarmaHomeState extends State<DarmaHome> {
                       if (existing == null) ...[
                         const SizedBox(height: 14),
                         SegmentedButton<String>(
-                          segments: const [
-                            ButtonSegment(
+                          segments: [
+                            const ButtonSegment(
                               value: 'standard',
                               label: Text('تراکنش عادی'),
                               icon: Icon(Icons.receipt_long_outlined),
                             ),
                             ButtonSegment(
                               value: 'person',
-                              label: Text('تسویه با شخص'),
-                              icon: Icon(Icons.people_alt_outlined),
+                              label: Text(selected == 'income'
+                                  ? 'دریافت از شخص' : 'پرداخت به شخص'),
+                              icon: const Icon(Icons.people_alt_outlined),
                             ),
                           ],
                           selected: {entryMode},
-                          onSelectionChanged: (values) async {
-                            final nextMode = values.first;
-                            if (nextMode == 'person' && people.isEmpty) {
+                          onSelectionChanged: (values) {
+                            if (values.first == 'person' && people.isEmpty) {
                               _notice('ابتدا از بخش اشخاص، یک شخص فعال تعریف کنید.');
                               return;
                             }
-                            setSheet(() {
-                              entryMode = nextMode;
-                              selectedCounterpartyItemId = null;
-                            });
-                            if (nextMode == 'person' &&
-                                selectedPersonId == null &&
-                                people.isNotEmpty) {
-                              final personId = people.first['id'] as int;
-                              final items = await DarmaDatabase.instance
-                                  .getCounterpartyItems(personId);
-                              if (ctx.mounted) {
-                                setSheet(() {
-                                  selectedPersonId = personId;
-                                  counterpartyItems = items;
-                                });
-                              }
-                            }
+                            setSheet(() => entryMode = values.first);
                           },
                         ),
                       ],
@@ -2503,126 +2485,24 @@ class _DarmaHomeState extends State<DarmaHome> {
                           key: ValueKey('person-$selectedPersonId'),
                           value: selectedPersonId,
                           isExpanded: true,
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                             labelText: 'شخص',
-                            border: OutlineInputBorder(),
+                            helperText: selected == 'income'
+                                ? 'دریافت از شخص، بدهی ما به او را افزایش می‌دهد.'
+                                : 'پرداخت به شخص، طلب ما از او را افزایش می‌دهد.',
+                            border: const OutlineInputBorder(),
                           ),
-                          items: people.map((person) {
-                            return DropdownMenuItem<int>(
-                              value: person['id'] as int,
-                              child: Text(person['full_name'] as String,
-                                  overflow: TextOverflow.ellipsis),
-                            );
-                          }).toList(),
-                          onChanged: (value) async {
-                            if (value == null) return;
-                            final items = await DarmaDatabase.instance
-                                .getCounterpartyItems(value);
-                            if (ctx.mounted) {
-                              setSheet(() {
-                                selectedPersonId = value;
-                                counterpartyItems = items;
-                                selectedCounterpartyItemId = null;
-                              });
-                            }
-                          },
+                          items: people.map((person) => DropdownMenuItem<int>(
+                            value: person['id'] as int,
+                            child: Text(person['full_name'] as String,
+                                overflow: TextOverflow.ellipsis),
+                          )).toList(),
+                          onChanged: (value) =>
+                              setSheet(() => selectedPersonId = value),
                           validator: (value) =>
                               entryMode == 'person' && value == null
-                                  ? 'شخص را انتخاب کنید'
-                                  : null,
+                                  ? 'شخص را انتخاب کنید' : null,
                         ),
-                        const SizedBox(height: 12),
-                        Builder(builder: (context) {
-                          final direction = selected == 'income'
-                              ? 'receivable'
-                              : 'payable';
-                          final openItems = counterpartyItems.where((item) =>
-                              item['direction'] == direction &&
-                              (item['remaining_amount'] as num).toInt() > 0);
-                          final itemList = openItems.toList();
-                          final selectedItems = itemList
-                              .where((item) =>
-                                  item['id'] == selectedCounterpartyItemId)
-                              .toList();
-                          final chosen =
-                              selectedItems.isEmpty ? null : selectedItems.first;
-                          final remaining = (chosen?['remaining_amount'] as num?)
-                                  ?.toInt() ??
-                              0;
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              DropdownButtonFormField<int>(
-                                key: ValueKey(
-                                    'person-item-$selected-$selectedPersonId-$selectedCounterpartyItemId'),
-                                value: chosen == null
-                                    ? null
-                                    : selectedCounterpartyItemId,
-                                isExpanded: true,
-                                decoration: InputDecoration(
-                                  labelText: selected == 'income'
-                                      ? 'طلب برای دریافت'
-                                      : 'بدهی برای پرداخت',
-                                  border: const OutlineInputBorder(),
-                                ),
-                                items: itemList.map((item) {
-                                  final left =
-                                      (item['remaining_amount'] as num).toInt();
-                                  return DropdownMenuItem<int>(
-                                    value: item['id'] as int,
-                                    child: Text(
-                                      (item['title'] as String) +
-                                          ' • مانده ' +
-                                          _moneyText(left) +
-                                          ' ریال',
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  );
-                                }).toList(),
-                                onChanged: (value) => setSheet(
-                                    () => selectedCounterpartyItemId = value),
-                                validator: (value) =>
-                                    entryMode == 'person' && value == null
-                                        ? (selected == 'income'
-                                            ? 'طلب را انتخاب کنید'
-                                            : 'بدهی را انتخاب کنید')
-                                        : null,
-                              ),
-                              if (chosen != null) ...[
-                                const SizedBox(height: 10),
-                                Container(
-                                  padding: const EdgeInsets.all(13),
-                                  decoration: BoxDecoration(
-                                    color: (selected == 'income'
-                                            ? const Color(0xFF2EAD83)
-                                            : const Color(0xFFE16B70))
-                                        .withValues(alpha: .10),
-                                    borderRadius: BorderRadius.circular(15),
-                                  ),
-                                  child: Text(
-                                    'مانده قابل تسویه: ' +
-                                        _moneyText(remaining) +
-                                        ' ریال',
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.w800),
-                                  ),
-                                ),
-                              ] else
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 8),
-                                  child: Text(
-                                    selected == 'income'
-                                        ? 'برای این شخص طلبِ تسویه‌نشده‌ای ثبت نشده است.'
-                                        : 'برای این شخص بدهیِ تسویه‌نشده‌ای ثبت نشده است.',
-                                    style: TextStyle(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onSurfaceVariant),
-                                  ),
-                                ),
-                            ],
-                          );
-                        }),
                       ],
                       if (entryMode == 'standard') ...[
                         const SizedBox(height: 14),
@@ -2723,74 +2603,50 @@ class _DarmaHomeState extends State<DarmaHome> {
                                     (entryMode == 'standard' &&
                                         selectedCategoryId == null) ||
                                     (entryMode == 'person' &&
-                                        (selectedPersonId == null ||
-                                            selectedCounterpartyItemId == null))) {
+                                        selectedPersonId == null)) {
                                   return;
                                 }
                                 setSheet(() => isSaving = true);
                                 try {
                                   if (entryMode == 'person') {
-                                    final chosenItems = counterpartyItems
-                                        .where((item) =>
-                                            item['id'] ==
-                                                selectedCounterpartyItemId &&
-                                            item['direction'] ==
-                                                (selected == 'income'
-                                                    ? 'receivable'
-                                                    : 'payable'))
-                                        .toList();
-                                    if (chosenItems.isEmpty) {
-                                      throw StateError('پرونده انتخاب‌شده معتبر نیست');
-                                    }
-                                    final remaining =
-                                        (chosenItems.first['remaining_amount'] as num)
-                                            .toInt();
-                                    final settlementAmount =
-                                        _parseAmount(amount.text);
-                                    if (settlementAmount > remaining) {
-                                      throw StateError(
-                                          'مبلغ از مانده پرونده بیشتر است');
-                                    }
                                     await DarmaDatabase.instance
-                                        .settleCounterpartyItem(
-                                      itemId: selectedCounterpartyItemId!,
-                                      amount: settlementAmount,
-                                      financialAccountId:
-                                          selectedFinancialAccountId,
-                                      settlementDate: transactionDate,
+                                        .addPersonCashTransaction(
+                                      personId: selectedPersonId!,
+                                      direction: selected == 'income'
+                                          ? 'receipt' : 'payment',
+                                      amount: _parseAmount(amount.text),
+                                      financialAccountId: selectedFinancialAccountId,
+                                      transactionDate: transactionDate,
                                       note: title.text.trim().isEmpty
-                                          ? null
-                                          : title.text.trim(),
+                                          ? null : title.text.trim(),
                                     );
                                   } else {
                                     final feeValue = selected == 'expense'
                                         ? _parseAmount(fee.text)
                                         : 0;
                                     if (existing == null) {
-                                    await DarmaDatabase.instance
-                                        .addSimpleTransaction(
-                                      title: title.text.trim(),
-                                      amount: _parseAmount(amount.text),
-                                      kind: selected,
-                                      categoryAccountId: selectedCategoryId!,
-                                      financialAccountId:
-                                          selectedFinancialAccountId,
-                                      fee: feeValue,
-                                      transactionDate: transactionDate,
-                                    );
-                                  } else {
-                                    await DarmaDatabase.instance
-                                        .updateSimpleTransaction(
-                                      transactionId: existing['id'] as int,
-                                      title: title.text.trim(),
-                                      amount: _parseAmount(amount.text),
-                                      kind: selected,
-                                      categoryAccountId: selectedCategoryId!,
-                                      financialAccountId:
-                                          selectedFinancialAccountId,
-                                      fee: feeValue,
-                                      transactionDate: transactionDate,
-                                    );
+                                      await DarmaDatabase.instance
+                                          .addSimpleTransaction(
+                                        title: title.text.trim(),
+                                        amount: _parseAmount(amount.text),
+                                        kind: selected,
+                                        categoryAccountId: selectedCategoryId!,
+                                        financialAccountId: selectedFinancialAccountId,
+                                        fee: feeValue,
+                                        transactionDate: transactionDate,
+                                      );
+                                    } else {
+                                      await DarmaDatabase.instance
+                                          .updateSimpleTransaction(
+                                        transactionId: existing['id'] as int,
+                                        title: title.text.trim(),
+                                        amount: _parseAmount(amount.text),
+                                        kind: selected,
+                                        categoryAccountId: selectedCategoryId!,
+                                        financialAccountId: selectedFinancialAccountId,
+                                        fee: feeValue,
+                                        transactionDate: transactionDate,
+                                      );
                                     }
                                   }
                                   if (ctx.mounted) Navigator.pop(ctx, true);
