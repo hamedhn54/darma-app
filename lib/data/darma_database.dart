@@ -1330,10 +1330,12 @@ class DarmaDatabase {
 
   DateTime _loanDueDate(DateTime first, String period, int index) {
     if (period == 'weekly') return first.add(Duration(days: index * 7));
-    final m = first.month - 1 + index;
-    final y = first.year + m ~/ 12;
+    final jalali = Jalali.fromDateTime(first);
+    final m = jalali.month - 1 + index;
+    final y = jalali.year + m ~/ 12;
     final month = m % 12 + 1;
-    return DateTime(y, month, first.day.clamp(1, DateTime(y, month + 1, 0).day).toInt());
+    final day = jalali.day.clamp(1, Jalali(y, month, 1).monthLength).toInt();
+    return Jalali(y, month, day).toDateTime();
   }
 
   Future<int> createLoan({
@@ -1429,7 +1431,7 @@ class DarmaDatabase {
       i.interest_due-i.paid_interest AS remaining_interest,
       i.principal_due-i.paid_principal+i.interest_due-i.paid_interest AS remaining_amount
       FROM loan_installments i JOIN loans l ON l.id=i.loan_id
-      WHERE l.status='active' AND (?='all' OR (?='partial' AND i.status='partial') OR (?='due' AND i.status!='paid' AND date(i.due_date)<=date('now','localtime')) OR (?='overdue' AND i.status!='paid' AND date(i.due_date)<date('now','localtime')) OR (?='upcoming' AND i.status!='paid' AND date(i.due_date)>=date('now','localtime')))
+      WHERE l.status='active' AND (?='all' OR (?='partial' AND i.status='partial') OR (?='due' AND i.status!='paid' AND date(i.due_date)=date('now','localtime')) OR (?='overdue' AND i.status!='paid' AND date(i.due_date)<date('now','localtime')) OR (?='upcoming' AND i.status!='paid' AND date(i.due_date)>date('now','localtime')))
       AND (? IS NULL OR l.id=?) ORDER BY i.due_date,l.title,i.installment_no
     ''',[status,status,status,status,status,loanId,loanId]);
     return rows;
