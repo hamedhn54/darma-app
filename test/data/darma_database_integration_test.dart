@@ -224,6 +224,18 @@ void main() {
       );
       expect(types.map((row) => row['transaction_type']).toSet(),
           {'person_opening', 'person_receipt', 'person_payment'});
+
+      final creditorId = await database.createPerson(
+        fullName: 'شخصی که به او بدهکاریم',
+        openingBalance: 30000,
+        openingDirection: 'payable',
+      );
+      final creditor = (await database.getPeople())
+          .singleWhere((row) => row['id'] == creditorId);
+      expect(creditor['receivable_balance'], 0);
+      expect(creditor['payable_balance'], 30000);
+      expect(creditor['net_balance'], -30000);
+      expect(await database.getPersonLedger(creditorId), hasLength(1));
     });
 
     test('rejects blank person names and allows deleting unused people',
