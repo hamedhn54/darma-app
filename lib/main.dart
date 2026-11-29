@@ -2077,11 +2077,6 @@ class _DarmaHomeState extends State<DarmaHome> {
     transactionDate = DateTime(
         transactionDate.year, transactionDate.month, transactionDate.day, 12);
     var isSaving = false;
-    var entryMode = 'standard';
-    final people = await DarmaDatabase.instance.getPeople();
-    List<Map<String, Object?>> counterpartyItems = [];
-    int? selectedPersonId;
-    int? selectedCounterpartyItemId;
 
     final result = await showModalBottomSheet<bool>(
       context: context,
@@ -2344,6 +2339,11 @@ class _DarmaHomeState extends State<DarmaHome> {
     transactionDate = DateTime(
         transactionDate.year, transactionDate.month, transactionDate.day, 12);
     var isSaving = false;
+    var entryMode = 'standard';
+    final people = await DarmaDatabase.instance.getPeople();
+    List<Map<String, Object?>> counterpartyItems = [];
+    int? selectedPersonId;
+    int? selectedCounterpartyItemId;
 
     final result = await showModalBottomSheet<bool>(
       context: context,
