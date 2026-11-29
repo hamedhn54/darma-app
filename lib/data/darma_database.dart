@@ -797,17 +797,6 @@ class DarmaDatabase {
           rows.first['is_system'] == 1) {
         throw StateError('این حساب مالی قابل ویرایش نیست');
       }
-      final entryCount = Sqflite.firstIntValue(await txn.rawQuery(
-            'SELECT COUNT(*) FROM journal_entries WHERE account_id = ?',
-            [id],
-          )) ??
-          0;
-      final oldOpeningBalance =
-          (rows.first['opening_balance'] as num?)?.toInt() ?? 0;
-      if (entryCount > 0 && openingBalance != oldOpeningBalance) {
-        throw StateError(
-            'این حساب گردش مالی دارد؛ اصلاح موجودی اولیه باید با سند اصلاحی انجام شود');
-      }
       final duplicate = Sqflite.firstIntValue(await txn.rawQuery(
         'SELECT COUNT(*) FROM accounts WHERE name = ? AND type = ? AND parent_id = ? AND id != ?',
         [cleanName, 'asset', rows.first['parent_id'], id],
