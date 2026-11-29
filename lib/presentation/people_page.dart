@@ -292,6 +292,8 @@ class _PeoplePageState extends State<PeoplePage> {
     final name = TextEditingController(text: person?['full_name'] as String? ?? '');
     final phone = TextEditingController(text: person?['phone'] as String? ?? '');
     final note = TextEditingController(text: person?['note'] as String? ?? '');
+    final openingAmount = TextEditingController();
+    var openingDirection = 'receivable';
     final key = GlobalKey<FormState>();
     final result = await showDialog<bool>(
       context: context,
@@ -342,6 +344,57 @@ class _PeoplePageState extends State<PeoplePage> {
                     ),
                   ),
                   const SizedBox(height: 13),
+                  if (person == null) ...[
+                    const SizedBox(height: 13),
+                    DropdownButtonFormField<String>(
+                      value: openingDirection,
+                      decoration: const InputDecoration(
+                        labelText: 'وضعیت مانده افتتاحیه',
+                        prefixIcon: Icon(Icons.swap_horiz_rounded),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'receivable',
+                          child: Text('شخص به ما بدهکار است'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'payable',
+                          child: Text('ما به شخص بدهکاریم'),
+                        ),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) openingDirection = value;
+                      },
+                    ),
+                    const SizedBox(height: 13),
+                    TextFormField(
+                      controller: openingAmount,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'مبلغ مانده افتتاحیه (ریال)',
+                        hintText: 'اختیاری؛ صفر یعنی بدون مانده',
+                        prefixIcon: Icon(Icons.account_balance_wallet_outlined),
+                      ),
+                      validator: (value) {
+                        final digits = (value ?? '').replaceAll(RegExp(r'[^0-9۰-۹٠-٩]'), '');
+                        if (digits.isEmpty) return null;
+                        final normalized = digits
+                            .replaceAll('۰','0').replaceAll('۱','1')
+                            .replaceAll('۲','2').replaceAll('۳','3')
+                            .replaceAll('۴','4').replaceAll('۵','5')
+                            .replaceAll('۶','6').replaceAll('۷','7')
+                            .replaceAll('۸','8').replaceAll('۹','9')
+                            .replaceAll('٠','0').replaceAll('١','1')
+                            .replaceAll('٢','2').replaceAll('٣','3')
+                            .replaceAll('٤','4').replaceAll('٥','5')
+                            .replaceAll('٦','6').replaceAll('٧','7')
+                            .replaceAll('٨','8').replaceAll('٩','9');
+                        if (int.tryParse(normalized) == null) return 'مبلغ معتبر وارد کنید';
+                        return null;
+                      },
+                    ),
+                  ],
+                  const SizedBox(height: 13),
                   TextFormField(
                     controller: note,
                     minLines: 2,
@@ -367,8 +420,25 @@ class _PeoplePageState extends State<PeoplePage> {
                 if (!key.currentState!.validate()) return;
                 try {
                   if (person == null) {
+                    final normalizedOpening = openingAmount.text
+                        .replaceAll(',', '')
+                        .replaceAll('٬', '')
+                        .replaceAll('۰','0').replaceAll('۱','1')
+                        .replaceAll('۲','2').replaceAll('۳','3')
+                        .replaceAll('۴','4').replaceAll('۵','5')
+                        .replaceAll('۶','6').replaceAll('۷','7')
+                        .replaceAll('۸','8').replaceAll('۹','9')
+                        .replaceAll('٠','0').replaceAll('١','1')
+                        .replaceAll('٢','2').replaceAll('٣','3')
+                        .replaceAll('٤','4').replaceAll('٥','5')
+                        .replaceAll('٦','6').replaceAll('٧','7')
+                        .replaceAll('٨','8').replaceAll('٩','9');
                     await DarmaDatabase.instance.createPerson(
-                      fullName: name.text, phone: phone.text, note: note.text,
+                      fullName: name.text,
+                      phone: phone.text,
+                      note: note.text,
+                      openingBalance: int.tryParse(normalizedOpening) ?? 0,
+                      openingDirection: openingDirection,
                     );
                   } else {
                     await DarmaDatabase.instance.updatePerson(
@@ -395,6 +465,7 @@ class _PeoplePageState extends State<PeoplePage> {
     name.dispose();
     phone.dispose();
     note.dispose();
+    openingAmount.dispose();
     if (result == true) await _load();
   }
 
@@ -1096,20 +1167,10 @@ class _PeoplePageState extends State<PeoplePage> {
                 spacing: 8,
                 runSpacing: 4,
                 children: [
-                  OutlinedButton.icon(
-                    onPressed: active ? () => _createCounterpartyItem(person, 'receivable') : null,
-                    icon: const Icon(Icons.call_received_rounded, size: 16),
-                    label: const Text('ثبت طلب'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: active ? () => _createCounterpartyItem(person, 'payable') : null,
-                    icon: const Icon(Icons.call_made_rounded, size: 16),
-                    label: const Text('ثبت بدهی'),
-                  ),
                   TextButton.icon(
                     onPressed: () => _showCounterpartyItems(person),
                     icon: const Icon(Icons.receipt_long_rounded, size: 16),
-                    label: const Text('پرونده‌ها'),
+                    label: const Text('سوابق پرونده‌های قدیمی'),
                   ),
                 ],
               ),
