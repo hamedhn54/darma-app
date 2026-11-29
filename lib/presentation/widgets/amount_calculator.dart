@@ -28,16 +28,7 @@ class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
     return int.tryParse(cleaned) ?? 0;
   }
 
-  String _format(int value) {
-    if (value < 0) return value.toString();
-    final s = value.toString();
-    final buffer = StringBuffer();
-    for (int i = 0; i < s.length; i++) {
-      if (i > 0 && (s.length - i) % 3 == 0) buffer.write(',');
-      buffer.write(faDigits(s[i]));
-    }
-    return buffer.toString();
-  }
+  String _format(int value) => formatPersianNumber(value);
 
   void _appendZeros(int count) {
     final current = _parse(widget.controller.text);
@@ -201,17 +192,7 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
     });
   }
 
-  String _formatDisplay() {
-    final value = int.tryParse(_display) ?? 0;
-    if (value < 0) return value.toString();
-    final s = value.toString();
-    final buffer = StringBuffer();
-    for (int i = 0; i < s.length; i++) {
-      if (i > 0 && (s.length - i) % 3 == 0) buffer.write(',');
-      buffer.write(s[i]);
-    }
-    return buffer.toString();
-  }
+  String _formatDisplay() => formatPersianNumber(int.tryParse(_display) ?? 0);
 
   @override
   Widget build(BuildContext context) {
@@ -319,7 +300,7 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
                   _setOperator(label);
                 }
               },
-              child: Text(label,
+              child: Text(isOp ? label : faDigits(label),
                   style: const TextStyle(
                       fontSize: 20, fontWeight: FontWeight.bold)),
             )
