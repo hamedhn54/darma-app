@@ -1080,6 +1080,18 @@ class DarmaDatabase {
       if (remaining <= 0 || item['status'] == 'settled') throw StateError('این پرونده تسویه شده است');
       if (amount > remaining) throw StateError('مبلغ تسویه از مانده پرونده بیشتر است');
       await _validateAssetAccounts(txn, [financialAccountId]);
+      final financial = await txn.query(
+        'accounts',
+        columns: ['id', 'name', 'account_kind'],
+        where: 'id = ?',
+        whereArgs: [financialAccountId],
+        limit: 1,
+      );
+      if (financial.isEmpty ||
+          (financial.first['account_kind'] == null &&
+              financial.first['name'] != 'کیف پول نقدی')) {
+        throw StateError('برای تسویه، حساب بانکی، نقدی یا کیف پول را انتخاب کنید');
+      }
       final direction = item['direction'] as String;
       final personId = item['person_id'] as int;
       final controlId = item['control_account_id'] as int;
