@@ -992,8 +992,8 @@ class _PeoplePageState extends State<PeoplePage> {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  Expanded(child: Text('طلب‌های باز: ' + _amount(receivable) + ' ریال', style: const TextStyle(fontSize: 11))),
-                  Expanded(child: Text('بدهی‌های باز: ' + _amount(payable) + ' ریال', textAlign: TextAlign.end, style: const TextStyle(fontSize: 11))),
+                  Expanded(child: Text('شخص به ما بدهکار: ' + _amount(receivable) + ' ریال', style: const TextStyle(fontSize: 11))),
+                  Expanded(child: Text('ما به شخص بدهکاریم: ' + _amount(payable) + ' ریال', textAlign: TextAlign.end, style: const TextStyle(fontSize: 11))),
                 ],
               ),
               const SizedBox(height: 10),
