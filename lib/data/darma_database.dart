@@ -1392,6 +1392,165 @@ class DarmaDatabase {
     });
   }
 
+  /// Updates a loan without rewriting any journal history.
+  /// Structural changes are allowed only while no accounting transaction or payment exists.
+  Future<void> updateLoan({
+    required int loanId,
+    required String title,
+    required String loanKind,
+    required int principalAmount,
+    required int totalInterest,
+    required int installmentAmount,
+    required int installmentCount,
+    required String period,
+    required DateTime receivedAt,
+    required DateTime firstDueDate,
+    required int paidInstallments,
+    DateTime? lastPaymentDate,
+  }) async {
+    final name = title.trim();
+    if (name.isEmpty) throw ArgumentError('عنوان وام الزامی است');
+    if (!const ['existing', 'current'].contains(loanKind) ||
+        !const ['monthly', 'weekly'].contains(period)) {
+      throw ArgumentError('نوع وام یا دوره اقساط نامعتبر است');
+    }
+    if (principalAmount <= 0 || installmentAmount <= 0 ||
+        installmentCount <= 0 || totalInterest < 0 ||
+        installmentAmount * installmentCount != principalAmount + totalInterest) {
+      throw ArgumentError('مبالغ و تعداد اقساط نامعتبر است');
+    }
+    if (paidInstallments < 0 || paidInstallments >= installmentCount ||
+        (loanKind == 'current' && paidInstallments != 0)) {
+      throw ArgumentError('تعداد اقساط پرداخت‌شده نامعتبر است');
+    }
+    final db = await database;
+    await db.transaction((txn) async {
+      final rows = await txn.query('loans', where: 'id = ?', whereArgs: [loanId], limit: 1);
+      if (rows.isEmpty) throw StateError('وام موردنظر پیدا نشد');
+      final loan = rows.first;
+      final paymentCount = Sqflite.firstIntValue(await txn.rawQuery(
+        'SELECT COUNT(*) FROM loan_payments WHERE loan_id = ?', [loanId])) ?? 0;
+      final journalCount = Sqflite.firstIntValue(await txn.rawQuery(
+        'SELECT COUNT(*) FROM journal_entries WHERE account_id = ?', [loan['account_id']])) ?? 0;
+      final structuralChange = loanKind != loan['loan_kind'] ||
+          principalAmount != loan['principal_amount'] ||
+          totalInterest != loan['total_interest'] ||
+          installmentAmount != loan['installment_amount'] ||
+          installmentCount != loan['installment_count'] ||
+          period != loan['period'] ||
+          firstDueDate.toIso8601String().substring(0, 10) !=
+              (loan['first_due_date'] as String).substring(0, 10);
+      if ((paymentCount > 0 || journalCount > 0) && structuralChange) {
+        throw StateError('این وام سابقه پرداخت یا سند حسابداری دارد؛ فقط عنوان و اطلاعات غیرمالی آن قابل ویرایش است');
+      }
+      final accountId = loan['account_id'] as int;
+      final root = Sqflite.firstIntValue(await txn.rawQuery(
+        "SELECT id FROM accounts WHERE name='وام دریافتی' AND type='liability' AND parent_id IS NOT NULL LIMIT 1"));
+      if (root == null) throw StateError('حساب وام دریافتی یافت نشد');
+      final duplicate = Sqflite.firstIntValue(await txn.rawQuery(
+        "SELECT COUNT(*) FROM accounts WHERE name=? AND type='liability' AND parent_id=? AND id!=?",
+        [name, root, accountId])) ?? 0;
+      if (duplicate > 0) throw StateError('وام دیگری با این عنوان وجود دارد');
+      await txn.update('accounts', {'name': name}, where: 'id = ?', whereArgs: [accountId]);
+      final now = DateTime.now().toIso8601String();
+      await txn.update('loans', {
+        'title': name,
+        'loan_kind': loanKind,
+        'principal_amount': principalAmount,
+        'total_interest': totalInterest,
+        'installment_amount': installmentAmount,
+        'installment_count': installmentCount,
+        'paid_installments': paidInstallments,
+        'period': period,
+        'received_at': receivedAt.toIso8601String(),
+        'first_due_date': firstDueDate.toIso8601String(),
+        'last_payment_date': lastPaymentDate?.toIso8601String(),
+      }, where: 'id = ?', whereArgs: [loanId]);
+      if (paymentCount == 0 && journalCount == 0) {
+        final pp = principalAmount ~/ installmentCount, pr = principalAmount % installmentCount;
+        final ip = totalInterest ~/ installmentCount, ir = totalInterest % installmentCount;
+        final principals = List<int>.generate(installmentCount, (i) => pp + (i >= installmentCount - pr ? 1 : 0));
+        final interests = List<int>.generate(installmentCount, (i) => ip + (i >= installmentCount - ir ? 1 : 0));
+        final opening = loanKind == 'existing'
+            ? principals.skip(paidInstallments).fold<int>(0, (a, b) => a + b)
+            : 0;
+        await txn.update('accounts', {'opening_balance': opening}, where: 'id = ?', whereArgs: [accountId]);
+        await txn.delete('loan_installments', where: 'loan_id = ?', whereArgs: [loanId]);
+        for (var i = 0; i < installmentCount; i++) {
+          final paid = loanKind == 'existing' && i < paidInstallments;
+          await txn.insert('loan_installments', {
+            'loan_id': loanId, 'installment_no': i + 1,
+            'due_date': _loanDueDate(firstDueDate, period, i).toIso8601String(),
+            'principal_due': principals[i], 'interest_due': interests[i],
+            'paid_principal': paid ? principals[i] : 0,
+            'paid_interest': paid ? interests[i] : 0,
+            'status': paid ? 'paid' : 'pending',
+          });
+        }
+      }
+      await txn.update('loans', {'status': 'active'}, where: 'id = ?', whereArgs: [loanId]);
+      if (now.isEmpty) throw StateError('زمان ویرایش نامعتبر است');
+    });
+  }
+
+  /// A loan can be deleted only when it has no payment or journal history.
+  Future<void> deleteLoan(int loanId) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final rows = await txn.query('loans', where: 'id = ?', whereArgs: [loanId], limit: 1);
+      if (rows.isEmpty) throw StateError('وام موردنظر پیدا نشد');
+      final accountId = rows.first['account_id'] as int;
+      final payments = Sqflite.firstIntValue(await txn.rawQuery(
+        'SELECT COUNT(*) FROM loan_payments WHERE loan_id = ?', [loanId])) ?? 0;
+      final entries = Sqflite.firstIntValue(await txn.rawQuery(
+        'SELECT COUNT(*) FROM journal_entries WHERE account_id = ?', [accountId])) ?? 0;
+      if (payments > 0 || entries > 0) {
+        throw StateError('این وام سابقه پرداخت یا سند حسابداری دارد و قابل حذف نیست');
+      }
+      await txn.delete('loan_installments', where: 'loan_id = ?', whereArgs: [loanId]);
+      await txn.delete('loans', where: 'id = ?', whereArgs: [loanId]);
+      await txn.delete('accounts', where: 'id = ?', whereArgs: [accountId]);
+    });
+  }
+
+  Future<Map<String, Object?>> getLoanAnalytics({
+    required DateTime startDate,
+    required DateTime endDate,
+  }) async {
+    final db = await database;
+    final from = DateTime(startDate.year, startDate.month, startDate.day).toIso8601String();
+    final to = DateTime(endDate.year, endDate.month, endDate.day).add(const Duration(days: 1)).toIso8601String();
+    final totals = (await db.rawQuery('''
+      SELECT COALESCE(SUM(p.principal_amount),0) AS principal,
+        COALESCE(SUM(p.interest_amount),0) AS interest,
+        COALESCE(SUM(p.fee_amount),0) AS fees,
+        COUNT(p.id) AS payment_count
+      FROM loan_payments p WHERE p.paid_at >= ? AND p.paid_at < ?
+    ''', [from, to])).first;
+    final trend = await db.rawQuery('''
+      SELECT strftime('%Y-%m', p.paid_at) AS month_key,
+        SUM(p.principal_amount) AS principal,
+        SUM(p.interest_amount) AS interest,
+        SUM(p.fee_amount) AS fees
+      FROM loan_payments p WHERE p.paid_at >= ? AND p.paid_at < ?
+      GROUP BY month_key ORDER BY month_key
+    ''', [from, to]);
+    final remaining = await db.rawQuery('''
+      SELECT l.id, l.title,
+        COALESCE(SUM(i.principal_due-i.paid_principal),0) AS principal_remaining,
+        COALESCE(SUM(i.interest_due-i.paid_interest),0) AS interest_remaining,
+        COALESCE(SUM(i.principal_due-i.paid_principal+i.interest_due-i.paid_interest),0) AS total_remaining,
+        COUNT(CASE WHEN i.status!='paid' THEN 1 END) AS installments_remaining
+      FROM loans l JOIN loan_installments i ON i.loan_id=l.id
+      GROUP BY l.id ORDER BY total_remaining DESC
+    ''');
+    return {'principal_paid': (totals['principal'] as num).toInt(),
+      'interest_paid': (totals['interest'] as num).toInt(),
+      'fees_paid': (totals['fees'] as num).toInt(),
+      'payment_count': (totals['payment_count'] as num).toInt(),
+      'trend': trend, 'loans': remaining};
+  }
+
   Future<List<Map<String,Object?>>> getLoans({bool includeClosed=true}) async {
     final db=await database;
     return db.rawQuery('''
