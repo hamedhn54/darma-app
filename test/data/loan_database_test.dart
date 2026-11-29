@@ -53,4 +53,70 @@ void main() {
     final tx=await (await db.database).query('journal_transactions',where:"transaction_type='loan_received'");
     expect(tx,isEmpty);
   });
+
+  test('an existing loan without journal history can be edited and deleted safely', () async {
+    final loanId = await db.createLoan(
+      title:'وام آزمایشی قابل ویرایش', loanKind:'existing',
+      principalAmount:60000,totalInterest:6000,installmentAmount:11000,
+      installmentCount:6,period:'monthly',receivedAt:DateTime(2025,1,1),
+      firstDueDate:DateTime(2025,2,1),paidInstallments:2,
+      lastPaymentDate:DateTime(2025,3,1),
+    );
+    var loan=(await db.getLoans()).single;
+    await db.updateLoan(
+      loanId:loanId,title:'وام اصلاح‌شده',loanKind:'existing',
+      principalAmount:72000,totalInterest:6000,installmentAmount:13000,
+      installmentCount:6,period:'monthly',receivedAt:DateTime(2025,1,1),
+      firstDueDate:DateTime(2025,4,1),paidInstallments:2,
+      lastPaymentDate:DateTime(2025,3,1),
+    );
+    loan=(await db.getLoans()).single;
+    expect(loan['title'],'وام اصلاح‌شده');
+    expect(loan['remaining_amount'],52000);
+    final rows=await db.getLoanInstallments(loanId);
+    expect(rows,hasLength(6));
+    expect(rows.where((x)=>x['status']=='paid'),hasLength(2));
+    expect(rows.first['due_date'],DateTime(2025,4,1).toIso8601String());
+    await db.deleteLoan(loanId);
+    expect(await db.getLoans(),isEmpty);
+    final accountRows=await (await db.database).query('accounts',where:'name=?',whereArgs:['وام اصلاح‌شده']);
+    expect(accountRows,isEmpty);
+  });
+
+  test('a loan with an accounting transaction cannot be deleted or structurally changed', () async {
+    final loanId=await db.createLoan(
+      title:'وام دارای سند',loanKind:'current',principalAmount:100000,
+      totalInterest:10000,installmentAmount:11000,installmentCount:10,
+      period:'monthly',receivedAt:DateTime(2026,1,1),
+      firstDueDate:DateTime(2026,2,1),paidInstallments:0,
+      receivingAccountId:bankId,
+    );
+    expect(() => db.deleteLoan(loanId), throwsStateError);
+    expect(() => db.updateLoan(
+      loanId:loanId,title:'وام دارای سند',loanKind:'current',
+      principalAmount:120000,totalInterest:10000,installmentAmount:13000,
+      installmentCount:10,period:'monthly',receivedAt:DateTime(2026,1,1),
+      firstDueDate:DateTime(2026,2,1),paidInstallments:0,
+    ), throwsStateError);
+  });
+
+  test('loan analytics aggregates principal, interest, fees and payment count by date range', () async {
+    final loanId=await db.createLoan(
+      title:'وام تحلیلی',loanKind:'current',principalAmount:100000,
+      totalInterest:10000,installmentAmount:11000,installmentCount:10,
+      period:'monthly',receivedAt:DateTime(2026,1,1),
+      firstDueDate:DateTime(2026,2,1),paidInstallments:0,
+      receivingAccountId:bankId,
+    );
+    final installment=(await db.getLoanInstallments(loanId)).first;
+    await db.payLoanInstallment(installmentId:installment['id'] as int,
+      financialAccountId:bankId,principalAmount:5000,interestAmount:500,
+      feeAmount:100,paidAt:DateTime(2026,2,2));
+    final report=await db.getLoanAnalytics(startDate:DateTime(2026,2,1),endDate:DateTime(2026,2,28));
+    expect(report['principal_paid'],5000);
+    expect(report['interest_paid'],500);
+    expect(report['fees_paid'],100);
+    expect(report['payment_count'],1);
+  });
+
 }
