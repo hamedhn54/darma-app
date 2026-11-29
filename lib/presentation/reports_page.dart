@@ -4,13 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
 
-class ReportsPage extends StatefulWidget {
-  const ReportsPage({super.key});
+class FinancialReportsPage extends StatefulWidget {
+  const FinancialReportsPage({super.key});
   @override
-  State<ReportsPage> createState() => _ReportsPageState();
+  State<FinancialReportsPage> createState() => _FinancialReportsPageState();
 }
 
-class _ReportsPageState extends State<ReportsPage> {
+class _FinancialReportsPageState extends State<FinancialReportsPage> {
   DateTime start = DateTime(DateTime.now().year, DateTime.now().month, 1);
   DateTime end = DateTime(DateTime.now().year, DateTime.now().month + 1, 1);
   String period = 'month', level = 'total', kind = 'all', chart = 'bar';
@@ -1123,4 +1123,95 @@ class _ReportsPageState extends State<ReportsPage> {
                           style: const TextStyle(fontSize: 9));
                     })))));
   }
+}
+
+
+class ReportsPage extends StatelessWidget {
+  const ReportsPage({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final entries = <(String,String,IconData,Widget)>[
+      ('گزارش مالی','درآمد، هزینه و جریان نقدی',Icons.account_balance_wallet_outlined,const FinancialReportsPage()),
+      ('گزارش وام‌ها','بدهی، اقساط، سود و تعهدات آینده',Icons.account_balance_outlined,const LoanReportsPage()),
+      ('گزارش اشخاص','مطالبات، بدهی‌ها و مانده افراد',Icons.people_outline,const PeopleReportsPage()),
+      ('گزارش حساب‌ها','موجودی و وضعیت دارایی و بدهی',Icons.account_tree_outlined,const AccountsReportsPage()),
+    ];
+    return ListView(padding:const EdgeInsets.fromLTRB(16,16,16,110),children:[
+      Text('مرکز گزارش‌ها',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w900)),
+      const SizedBox(height:5),
+      const Text('گزارش‌های دارما را بر اساس موضوع انتخاب کنید.',style:TextStyle(color:Colors.grey,fontSize:11)),
+      const SizedBox(height:14),
+      ...entries.map((e)=>Card(child:ListTile(
+        leading:CircleAvatar(child:Icon(e.$3)),
+        title:Text(e.$1,style:const TextStyle(fontWeight:FontWeight.w900)),
+        subtitle:Text(e.$2),trailing:const Icon(Icons.chevron_left),
+        onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>e.$4)),
+      ))),
+    ]);
+  }
+}
+
+Widget _reportSummaryCard(BuildContext context,String title,String value,String unit)=>Card(
+  child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    Text(title,style:const TextStyle(fontSize:10,color:Colors.grey)),
+    const SizedBox(height:6),FittedBox(child:Text(value,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:18))),
+    Text(unit,style:const TextStyle(fontSize:9,color:Colors.grey)),
+  ])),
+);
+
+class LoanReportsPage extends StatelessWidget {
+  const LoanReportsPage({super.key});
+  String fa(String s){const a='0123456789',b='۰۱۲۳۴۵۶۷۸۹';for(var i=0;i<10;i++){s=s.replaceAll(a[i],b[i]);}return s;}
+  @override Widget build(BuildContext context)=>Scaffold(
+    appBar:AppBar(title:const Text('گزارش وام‌ها')),
+    body:FutureBuilder<List<Map<String,Object?>>>(future:DarmaDatabase.instance.getLoans(),builder:(context,s){
+      if(!s.hasData)return const Center(child:CircularProgressIndicator());
+      final loans=s.data!;
+      final remaining=loans.fold<int>(0,(a,l)=>a+((l['remaining_amount'] as num?)?.toInt()??0));
+      final active=loans.where((l)=>l['status']=='active').length;
+      return ListView(padding:const EdgeInsets.all(14),children:[
+        _reportSummaryCard(context,'بدهی باقی‌مانده',remaining.toString(),'ریال'),
+        _reportSummaryCard(context,'وام فعال',fa(active.toString()),'وام'),
+        _reportSummaryCard(context,'تعداد اقساط باقی‌مانده',fa(loans.fold<int>(0,(a,l)=>a+((l['remaining_installments'] as num?)?.toInt()??0)).toString()),'قسط'),
+        const Padding(padding:EdgeInsets.symmetric(vertical:10),child:Text('مقایسه وام‌ها',style:TextStyle(fontWeight:FontWeight.w900,fontSize:15))),
+        if(loans.isEmpty)const Text('اطلاعاتی برای گزارش وجود ندارد.')
+        else ...loans.map((l)=>Card(child:ListTile(
+          title:Text(l['title'] as String,style:const TextStyle(fontWeight:FontWeight.bold)),
+          subtitle:Text('مانده اصل: '+(l['remaining_principal']??0).toString()+' • سود باقی‌مانده: '+(l['remaining_interest']??0).toString()+' • پایان: '+(l['final_due_date']??'—').toString()),
+          trailing:Text((l['remaining_amount']??0).toString()+' ریال'),
+        ))),
+      ]);
+    }),
+  );
+}
+
+class PeopleReportsPage extends StatelessWidget {
+  const PeopleReportsPage({super.key});
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('گزارش اشخاص')),body:FutureBuilder<List<Map<String,Object?>>>(future:DarmaDatabase.instance.getPeople(includeInactive:true),builder:(context,s){
+    if(!s.hasData)return const Center(child:CircularProgressIndicator());
+    final rows=s.data!;
+    final receivable=rows.fold<int>(0,(a,p)=>a+((p['receivable_balance'] as num?)?.toInt()??0));
+    final payable=rows.fold<int>(0,(a,p)=>a+((p['payable_balance'] as num?)?.toInt()??0));
+    return ListView(padding:const EdgeInsets.all(14),children:[
+      _reportSummaryCard(context,'طلب از اشخاص',receivable.toString(),'ریال'),
+      _reportSummaryCard(context,'بدهی به اشخاص',payable.toString(),'ریال'),
+      _reportSummaryCard(context,'تعداد اشخاص',rows.length.toString(),'نفر'),
+      ...rows.map((p)=>Card(child:ListTile(title:Text(p['full_name'] as String),subtitle:Text('طلب: '+(p['receivable_balance']??0).toString()+' • بدهی: '+(p['payable_balance']??0).toString()),trailing:Text((p['net_balance']??0).toString())))),
+    ]);
+  }));
+}
+
+class AccountsReportsPage extends StatelessWidget {
+  const AccountsReportsPage({super.key});
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('گزارش حساب‌ها')),body:FutureBuilder<List<Map<String,Object?>>>(future:DarmaDatabase.instance.getAccountSummaries(),builder:(context,s){
+    if(!s.hasData)return const Center(child:CircularProgressIndicator());
+    final rows=s.data!;
+    int total(String type)=>rows.where((r)=>r['type']==type).fold<int>(0,(a,r)=>a+((r['balance'] as num?)?.toInt()??0));
+    return ListView(padding:const EdgeInsets.all(14),children:[
+      _reportSummaryCard(context,'دارایی‌ها',total('asset').toString(),'ریال'),
+      _reportSummaryCard(context,'بدهی‌ها',total('liability').toString(),'ریال'),
+      _reportSummaryCard(context,'خالص دارایی',(total('asset')-total('liability')).toString(),'ریال'),
+      ...rows.where((r)=>r['parent_id']!=null).map((r)=>Card(child:ListTile(title:Text(r['name'] as String),subtitle:Text(r['type'] as String),trailing:Text((r['balance']??0).toString()+' ریال')))),
+    ]);
+  }));
 }
