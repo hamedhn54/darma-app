@@ -1028,13 +1028,25 @@ class ReportsPage extends StatelessWidget {
   }
 }
 
-Widget _reportSummaryCard(BuildContext context,String title,String value,String unit)=>Card(
-  child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Text(title,style:const TextStyle(fontSize:10,color:Colors.grey)),
-    const SizedBox(height:6),FittedBox(child:Text(value,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:18))),
-    Text(unit,style:const TextStyle(fontSize:9,color:Colors.grey)),
-  ])),
-);
+Widget _reportSummaryCard(BuildContext context,String title,String value,String unit){
+  final scheme=Theme.of(context).colorScheme;
+  return Container(
+    padding:const EdgeInsets.symmetric(horizontal:11,vertical:10),
+    decoration:BoxDecoration(
+      gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,
+        colors:[scheme.primary.withValues(alpha:.16),scheme.surface,scheme.secondary.withValues(alpha:.07)]),
+      borderRadius:BorderRadius.circular(16),
+      border:Border.all(color:scheme.primary.withValues(alpha:.20)),
+    ),
+    child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
+      Text(title,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:10,color:scheme.onSurfaceVariant,fontWeight:FontWeight.w600,decoration:TextDecoration.none)),
+      const SizedBox(height:5),
+      SizedBox(width:double.infinity,child:FittedBox(fit:BoxFit.scaleDown,alignment:Alignment.centerRight,
+        child:Text(value,style:TextStyle(fontWeight:FontWeight.w900,fontSize:17,color:scheme.onSurface,decoration:TextDecoration.none)))),
+      Text(unit,style:TextStyle(fontSize:9,color:scheme.onSurfaceVariant,decoration:TextDecoration.none)),
+    ]),
+  );
+}
 
 typedef PeriodMetricsLoader = Future<Map<String, int>> Function(DateTime start, DateTime end);
 
@@ -1148,7 +1160,7 @@ class _LoanReportsPageState extends State<LoanReportsPage>{
     final maxValue=trend.fold<double>(0,(m,r)=>math.max(m,((r['principal'] as num?)?.toDouble()??0)+((r['interest'] as num?)?.toDouble()??0)));
     return Scaffold(appBar:AppBar(title:const Text('گزارش وام‌ها'),actions:[IconButton(onPressed:load,icon:const Icon(Icons.refresh))]),
       body:loading?const Center(child:CircularProgressIndicator()):RefreshIndicator(onRefresh:load,child:ListView(padding:const EdgeInsets.all(14),children:[
-        GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:2,childAspectRatio:1.7,mainAxisSpacing:8,crossAxisSpacing:8,children:[
+        GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:2,childAspectRatio:2.05,mainAxisSpacing:7,crossAxisSpacing:7,children:[
           _reportSummaryCard(context,'بدهی باقی‌مانده',money(remaining),'ریال'),
           _reportSummaryCard(context,'اصل پرداخت‌شده',money(paidPrincipal),'ریال'),
           _reportSummaryCard(context,'سود پرداخت‌شده',money(paidInterest),'ریال'),
@@ -1182,11 +1194,37 @@ class _LoanReportsPageState extends State<LoanReportsPage>{
             Text('اصل پرداخت‌شده '+money(principal-left)+' • اقساط مانده '+fa(l['remaining_installments'].toString())+' • پایان '+date(l['final_due_date']),style:const TextStyle(fontSize:10,color:Colors.grey)),
           ]));}),
         ]))),
-        Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          const Text('تعهدات اقساط باقی‌مانده',style:TextStyle(fontWeight:FontWeight.w900)),
-          const SizedBox(height:5),Text('مجموع مانده اقساط برنامه‌ریزی‌شده: '+money(scheduled)+' ریال',style:const TextStyle(fontSize:11,color:Colors.grey)),
-          if(upcoming.isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('تعهد پرداخت‌نشده‌ای وجود ندارد.'))
-          else ...upcoming.take(12).map((i)=>ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text((i['loan_title'] as String)+' • قسط '+fa(i['installment_no'].toString())),subtitle:Text(date(i['due_date'])),trailing:Text(money((i['remaining_amount'] as num).toInt())+' ریال'))),
+        Card(child:Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Text('تعهدات اقساط باقی‌مانده',style:TextStyle(fontWeight:FontWeight.w900,fontSize:13)),
+          const SizedBox(height:4),
+          Text('مجموع تعهدات: '+money(scheduled)+' ریال • '+fa(upcoming.length.toString())+' قسط در '+fa(loans.length.toString())+' وام',
+            style:TextStyle(fontSize:10,color:Theme.of(context).colorScheme.onSurfaceVariant)),
+          if(upcoming.isEmpty)const Padding(padding:EdgeInsets.all(10),child:Text('تعهد پرداخت‌نشده‌ای وجود ندارد.'))
+          else ...loans.map((loan){
+            final rows=upcoming.where((i)=>i['loan_id']==loan['id']).toList()
+              ..sort((a,b)=>(a['due_date'] as String).compareTo(b['due_date'] as String));
+            if(rows.isEmpty)return const SizedBox.shrink();
+            final total=rows.fold<int>(0,(sum,i)=>sum+((i['remaining_amount'] as num?)?.toInt()??0));
+            return Theme(
+              data:Theme.of(context).copyWith(dividerColor:Colors.transparent),
+              child:ExpansionTile(
+                tilePadding:EdgeInsets.zero,childrenPadding:const EdgeInsets.only(bottom:6),
+                dense:true,visualDensity:const VisualDensity(vertical:-2),
+                title:Text(loan['title'] as String,style:const TextStyle(fontSize:11,fontWeight:FontWeight.w700)),
+                subtitle:Text(fa(rows.length.toString())+' قسط • سررسید بعدی '+date(rows.first['due_date']),style:const TextStyle(fontSize:9)),
+                trailing:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.end,children:[
+                  Text(money(total)+' ریال',style:const TextStyle(fontSize:10,fontWeight:FontWeight.w800)),
+                  const Icon(Icons.expand_more,size:17),
+                ]),
+                children:rows.map((i)=>ListTile(
+                  dense:true,visualDensity:const VisualDensity(vertical:-3),contentPadding:const EdgeInsets.only(right:12,left:4),
+                  title:Text('قسط '+fa(i['installment_no'].toString()),style:const TextStyle(fontSize:10)),
+                  subtitle:Text(date(i['due_date']),style:const TextStyle(fontSize:9)),
+                  trailing:Text(money((i['remaining_amount'] as num).toInt())+' ریال',style:const TextStyle(fontSize:10)),
+                )).toList(),
+              ),
+            );
+          }),
         ]))),
       ])));
   }
