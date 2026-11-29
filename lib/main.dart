@@ -1984,7 +1984,7 @@ class _DarmaHomeState extends State<DarmaHome> {
     final fee = TextEditingController(
       text: existing == null
           ? ''
-          : ((existing['fee'] as num?)?.toInt() ?? 0).toString(),
+          : formatPersianNumber((existing['fee'] as num?)?.toInt() ?? 0),
     );
     final formKey = GlobalKey<FormState>();
     var transactionDate =
@@ -2241,12 +2241,12 @@ class _DarmaHomeState extends State<DarmaHome> {
     final title =
         TextEditingController(text: existing?['title'] as String? ?? '');
     final amount = TextEditingController(
-      text: existing == null ? '' : (existing['amount'] as num).toString(),
+      text: existing == null ? '' : formatPersianNumber(existing['amount']),
     );
     final fee = TextEditingController(
       text: existing == null
           ? ''
-          : ((existing['fee'] as num?)?.toInt() ?? 0).toString(),
+          : formatPersianNumber((existing['fee'] as num?)?.toInt() ?? 0),
     );
     final formKey = GlobalKey<FormState>();
     var transactionDate =
