@@ -46,12 +46,12 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
 
   String money(int n) => formatPersianNumber(n);
   String compact(double n) => n.abs() >= 1000000000
-      ? ' ${(n / 1000000000).toStringAsFixed(1)}B'
+      ? '${fa((n / 1000000000).toStringAsFixed(1))} میلیارد'
       : n.abs() >= 1000000
-          ? '${(n / 1000000).toStringAsFixed(1)}M'
+          ? '${fa((n / 1000000).toStringAsFixed(1))} میلیون'
           : n.abs() >= 1000
-              ? '${(n / 1000).toStringAsFixed(0)}K'
-              : n.toStringAsFixed(0);
+              ? '${fa((n / 1000).toStringAsFixed(0))} هزار'
+              : fa(n.toStringAsFixed(0));
   String jalali(DateTime d) {
     final j = Jalali.fromDateTime(d);
     return '${fa(j.year.toString())}/${fa(j.month.toString().padLeft(2, '0'))}/${fa(j.day.toString().padLeft(2, '0'))}';
@@ -1098,7 +1098,7 @@ class _LoanReportsPageState extends State<LoanReportsPage> {
           const SizedBox(height:5),
           Text('مجموع مانده اقساط برنامه‌ریزی‌شده: '+money(scheduled)+' ریال',style:const TextStyle(fontSize:11,color:Colors.grey)),
           if(upcoming.isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('تعهد پرداخت‌نشده‌ای وجود ندارد.'))
-          else ...upcoming.take(12).map((i)=>ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text((i['loan_title'] as String)+' • قسط '+i['installment_no'].toString()),subtitle:Text(date(i['due_date'])),trailing:Text(money((i['remaining_amount'] as num).toInt())+' ریال'))),
+          else ...upcoming.take(12).map((i)=>ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text((i['loan_title'] as String)+' • قسط '+fa(i['installment_no'].toString())),subtitle:Text(date(i['due_date'])),trailing:Text(money((i['remaining_amount'] as num).toInt())+' ریال'))),
         ]))),
       ])));
   }
