@@ -36,7 +36,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
   Future<void> load() async {
     setState(() => loading = true);
     final a = await DarmaDatabase.instance.getBudgetAccounts(type);
-    final b = await DarmaDatabase.instance.getMonthlyBudgets(key);
+    final b = (await DarmaDatabase.instance.getMonthlyBudgets(key)).where((x) => x['account_type'] == type).toList();
     if (!mounted) return;
     setState(() {
       accounts = a; budgets = b;
