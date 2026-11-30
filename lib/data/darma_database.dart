@@ -1687,6 +1687,67 @@ class DarmaDatabase {
     return db.rawQuery('SELECT i.*,i.principal_due-i.paid_principal AS remaining_principal,i.interest_due-i.paid_interest AS remaining_interest,i.principal_due-i.paid_principal+i.interest_due-i.paid_interest AS remaining_amount FROM loan_installments i WHERE i.loan_id=? ORDER BY i.installment_no',[loanId]);
   }
 
+  /// Updates one unpaid installment while preserving the loan's total
+  /// contractual principal and interest by rebalancing the final unpaid installment.
+  Future<void> updateLoanInstallmentPlan({
+    required int installmentId,
+    required int principalAmount,
+    required int interestAmount,
+    required DateTime dueDate,
+  }) async {
+    if (principalAmount < 0 || interestAmount < 0 ||
+        principalAmount + interestAmount <= 0) {
+      throw ArgumentError('مبلغ قسط باید معتبر و بزرگ‌تر از صفر باشد');
+    }
+    final db = await database;
+    await db.transaction((txn) async {
+      final rows = await txn.rawQuery("""
+        SELECT i.*, l.status AS loan_status
+        FROM loan_installments i JOIN loans l ON l.id=i.loan_id
+        WHERE i.id=? LIMIT 1
+      """, [installmentId]);
+      if (rows.isEmpty || rows.first['loan_status'] != 'active') {
+        throw StateError('وام یا قسط فعال پیدا نشد');
+      }
+      final current = rows.first;
+      if (current['status'] == 'paid') throw StateError('قسط پرداخت‌شده قابل تغییر نیست');
+      final history = Sqflite.firstIntValue(await txn.rawQuery(
+        'SELECT COUNT(*) FROM loan_payments WHERE installment_id=?',
+        [installmentId])) ?? 0;
+      if (history > 0) throw StateError('برای تغییر مبلغ این قسط ابتدا باید پرداخت‌های آن اصلاح شوند');
+      final oldPrincipal = current['principal_due'] as int;
+      final oldInterest = current['interest_due'] as int;
+      final principalDelta = principalAmount - oldPrincipal;
+      final interestDelta = interestAmount - oldInterest;
+      final others = await txn.query('loan_installments',
+        where: "loan_id=? AND id!=? AND status!='paid'",
+        whereArgs: [current['loan_id'], installmentId],
+        orderBy: 'installment_no DESC', limit: 1);
+      if ((principalDelta != 0 || interestDelta != 0) && others.isEmpty) {
+        throw StateError('برای حفظ جمع کل قرارداد، قسط دیگری برای تعدیل وجود ندارد');
+      }
+      if (others.isNotEmpty) {
+        final last = others.first;
+        final nextPrincipal = (last['principal_due'] as int) - principalDelta;
+        final nextInterest = (last['interest_due'] as int) - interestDelta;
+        if (nextPrincipal < (last['paid_principal'] as int) ||
+            nextInterest < (last['paid_interest'] as int) ||
+            nextPrincipal + nextInterest <= 0) {
+          throw StateError('مبلغ تعدیل‌شده قسط پایانی نمی‌تواند منفی یا کمتر از پرداخت قبلی باشد');
+        }
+        await txn.update('loan_installments', {
+          'principal_due': nextPrincipal,
+          'interest_due': nextInterest,
+        }, where: 'id=?', whereArgs: [last['id']]);
+      }
+      await txn.update('loan_installments', {
+        'principal_due': principalAmount,
+        'interest_due': interestAmount,
+        'due_date': DateTime(dueDate.year, dueDate.month, dueDate.day, 12).toIso8601String(),
+      }, where: 'id=?', whereArgs: [installmentId]);
+    });
+  }
+
   Future<List<Map<String,Object?>>> getLoanPayments(int loanId) async {
     final db=await database;
     return db.rawQuery('SELECT p.*,t.title,t.fee,t.created_at,i.installment_no FROM loan_payments p JOIN journal_transactions t ON t.id=p.transaction_id JOIN loan_installments i ON i.id=p.installment_id WHERE p.loan_id=? ORDER BY p.paid_at DESC',[loanId]);
