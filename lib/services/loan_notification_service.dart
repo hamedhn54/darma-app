@@ -246,6 +246,15 @@ class LoanNotificationService {
           .map((loan) => (loan['id'] as num).toInt())
           .toSet();
       for (final key in prefs.getKeys().where(
+          (key) => key.startsWith(_loanIdsPrefix)).toList()) {
+        final id = int.tryParse(key.substring(_loanIdsPrefix.length));
+        if (id != null &&
+            !loans.any((loan) => (loan['id'] as num).toInt() == id)) {
+          await _cancelTracked(key);
+        }
+      }
+
+      for (final key in prefs.getKeys().where(
           (key) => key.startsWith(_loanConfigPrefix)).toList()) {
         final id = int.tryParse(key.substring(_loanConfigPrefix.length));
         if (id != null && !loans.any((loan) => (loan['id'] as num).toInt() == id)) {
