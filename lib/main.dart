@@ -1423,8 +1423,8 @@ class _DarmaHomeState extends State<DarmaHome> {
             final transfer = kind == 'transfer';
             final specialLabel = kind == 'bank_reconciliation'
                 ? ((transaction['bank_difference'] as num?)?.toInt() ?? 0) > 0
-                    ? 'افزایش موجودی'
-                    : 'کاهش موجودی'
+                    ? 'اضافه موجودی'
+                    : 'کسر موجودی'
                 : kind == 'receivable' ? 'ثبت طلب' :
                 kind == 'payable' ? 'ثبت بدهی' :
                 kind == 'receivable_settlement' ? 'دریافت طلب' :
@@ -1494,8 +1494,12 @@ class _DarmaHomeState extends State<DarmaHome> {
                       color: transactionColor,
                     ),
                   ),
-                  title: Text(transaction['title'] as String,
-                      style: const TextStyle(fontWeight: FontWeight.w700,fontSize:12)),
+                  title: Text(
+                    kind == 'bank_reconciliation'
+                        ? '$specialLabel • ${transaction['bank_account_name'] ?? 'حساب بانکی'}'
+                        : transaction['title'] as String,
+                    style: const TextStyle(fontWeight: FontWeight.w700,fontSize:12),
+                  ),
                   subtitle: Text(subtitle,style:const TextStyle(fontSize:10,height:1.25)),
                   trailing: special ? null : PopupMenuButton<String>(
                     onSelected: (value) async {
