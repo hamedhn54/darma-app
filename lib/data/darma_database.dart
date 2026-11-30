@@ -17,7 +17,10 @@ class DarmaDatabase {
 
   Future<String> prepareForBackup() async {
     final db = await database;
-    await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+    final checkpoint = await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+    if (checkpoint.isNotEmpty && (checkpoint.first['busy'] as num? ?? 0) != 0) {
+      throw StateError('پایگاه داده در حال استفاده است؛ کمی بعد دوباره تلاش کنید');
+    }
     return _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
   }
 
