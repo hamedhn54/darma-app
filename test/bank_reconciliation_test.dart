@@ -79,6 +79,34 @@ void main() {
     expect(count, 0);
   });
 
+  test('opening balance and account kind cannot be rewritten after ledger activity', () async {
+    await database.reconcileBankBalance(
+      accountId: bankAccountId,
+      actualBalance: 110000,
+    );
+
+    expect(
+      () => database.updateFinancialAccount(
+        id: bankAccountId,
+        name: 'حساب بانکی آزمایشی',
+        accountKind: 'bank',
+        bankName: 'بانک آزمایشی',
+        openingBalance: 100001,
+      ),
+      throwsStateError,
+    );
+
+    expect(
+      () => database.updateFinancialAccount(
+        id: bankAccountId,
+        name: 'حساب بانکی آزمایشی',
+        accountKind: 'cash',
+        openingBalance: 100000,
+      ),
+      throwsStateError,
+    );
+  });
+
   test('only bank accounts can be reconciled', () async {
     final db = await database.database;
     final rootId = Sqflite.firstIntValue(await db.rawQuery(
