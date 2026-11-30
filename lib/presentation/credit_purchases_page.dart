@@ -458,7 +458,26 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
         Text('سوابق پرداخت • '+purchase['title'].toString(),style:const TextStyle(fontWeight:FontWeight.w900,fontSize:16)),
         if(list.isEmpty)const Text('هنوز پرداختی ثبت نشده است.'),
         for(final p in list)...[
-          ListTile(leading:const Icon(Icons.payments_outlined),title:Text(_money(p['amount'])),subtitle:Text(_date(p['paid_at'])+' • کارمزد '+_money(p['fee_amount'])),trailing:Text(p['allocated_installment_count'].toString()+' قسط')),
+          ListTile(
+            leading: const Icon(Icons.payments_outlined),
+            title: Text(_money(p['amount'])),
+            subtitle: Text(_date(p['paid_at'])+' • کارمزد '+_money(p['fee_amount'])),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(p['allocated_installment_count'].toString()+' قسط'),
+                IconButton(
+                  tooltip: 'حذف پرداخت',
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  onPressed: () => _deleteCreditPayment(
+                    p,
+                    attachmentMap[p['id'] as int] ?? [],
+                    s,
+                  ),
+                ),
+              ],
+            ),
+          ),
           if((attachmentMap[p['id'] as int]??[]).isNotEmpty)
             Padding(padding:const EdgeInsets.only(bottom:8),child:Wrap(spacing:6,children:(attachmentMap[p['id'] as int]??[]).map((a)=>ActionChip(
               avatar:const Icon(Icons.attach_file,size:16),
@@ -468,6 +487,52 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
         ],
       ])),
     )));
+  }
+
+  Future<void> _deleteCreditPayment(
+    Map<String, Object?> payment,
+    List<Map<String, Object?>> attachments,
+    BuildContext sheetContext,
+  ) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('حذف پرداخت'),
+        content: Text(
+          'پرداخت به مبلغ ${_money(payment['amount'])} حذف شود؟ مبلغ آن به مانده اقساط برمی‌گردد و سند حسابداری نیز برگشت داده می‌شود.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('انصراف'),
+          ),
+          FilledButton.tonal(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('حذف پرداخت'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true) return;
+    try {
+      await _db.deleteCreditPurchasePayment(payment['id'] as int);
+      for (final attachment in attachments) {
+        final file = File(attachment['file_path'] as String);
+        if (await file.exists()) {
+          try {
+            await file.delete();
+          } catch (_) {
+            // The accounting deletion is already committed; an inaccessible
+            // attachment file must not make the payment appear undeleted.
+          }
+        }
+      }
+      if (sheetContext.mounted) Navigator.pop(sheetContext);
+      await _load();
+      _notice('پرداخت حذف شد و مانده اقساط به‌روزرسانی شد.');
+    } catch (error) {
+      _notice(error.toString().replaceFirst('Exception: ', ''));
+    }
   }
 
   Future<void> _deletePurchase(Map<String,Object?> p) async {
