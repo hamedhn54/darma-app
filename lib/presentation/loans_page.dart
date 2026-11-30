@@ -169,7 +169,17 @@ class _LoansPageState extends State<LoansPage>{
               leading:const Icon(Icons.receipt_long_outlined),
               title:Text('قسط '+fa(p['installment_no'].toString())+' • '+date(p['paid_at'])),
               subtitle:Text('اصل '+money(p['principal_amount'])+' • سود '+money(p['interest_amount'])+' • تخفیف سود '+money(p['interest_discount_amount']??0)+' • کارمزد '+money(p['fee_amount'])),
-              trailing:Text(money((p['principal_amount'] as int)+(p['interest_amount'] as int)+(p['fee_amount'] as int))+' ریال'),
+              trailing:Row(
+                mainAxisSize:MainAxisSize.min,
+                children:[
+                  Text(money((p['principal_amount'] as int)+(p['interest_amount'] as int)+(p['fee_amount'] as int))+' ریال'),
+                  IconButton(
+                    tooltip:'حذف پرداخت',
+                    icon:const Icon(Icons.delete_outline_rounded),
+                    onPressed:()=>_deleteLoanPayment(p,d),
+                  ),
+                ],
+              ),
             ),
             FutureBuilder<List<Map<String,Object?>>>(
               future:DarmaDatabase.instance.getLoanPaymentAttachments(p['id'] as int),
@@ -183,6 +193,32 @@ class _LoansPageState extends State<LoansPage>{
       },
     ),
   );
+ }
+ Future<void> _deleteLoanPayment(Map<String,Object?> payment,BuildContext sheetContext) async {
+  final yes=await showDialog<bool>(context:context,builder:(dialog)=>AlertDialog(
+   title:const Text('حذف پرداخت قسط'),
+   content:Text('پرداخت ثبت‌شده به مبلغ '+money((payment['principal_amount'] as int)+(payment['interest_amount'] as int)+(payment['fee_amount'] as int))+' ریال حذف شود؟ مبلغ به مانده قسط برمی‌گردد و سند حسابداری نیز حذف می‌شود.'),
+   actions:[
+    TextButton(onPressed:()=>Navigator.pop(dialog,false),child:const Text('انصراف')),
+    FilledButton.tonal(onPressed:()=>Navigator.pop(dialog,true),child:const Text('حذف پرداخت')),
+   ],
+  ));
+  if(yes!=true)return;
+  try{
+   final attachments=await DarmaDatabase.instance.getLoanPaymentAttachments(payment['id'] as int);
+   await DarmaDatabase.instance.deleteLoanPayment(payment['id'] as int);
+   for(final attachment in attachments){
+    final file=File(attachment['file_path'] as String);
+    if(await file.exists()){
+     try{await file.delete();}catch(_){/* Ledger deletion is already committed. */}
+    }
+   }
+   if(sheetContext.mounted)Navigator.pop(sheetContext);
+   await refresh();
+   message('پرداخت حذف شد و مانده و وضعیت وام به‌روزرسانی شد.');
+  }catch(error){
+   message(error.toString().replaceFirst('Exception: ',''));
+  }
  }
  Future<void> _editLoanReminders(Map<String,Object?> loan) async {
   final loanId = loan['id'] as int;
