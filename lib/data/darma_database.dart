@@ -20,7 +20,7 @@ class DarmaDatabase {
     final path = _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
     _db = await openDatabase(
       path,
-      version: 13,
+      version: 14,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -80,6 +80,7 @@ class DarmaDatabase {
           await _createBankReconciliationSchema(db);
           await _ensureBankAdjustmentAccount(db);
         }
+        if (oldVersion < 14) await _createBudgetSchema(db);
         if (oldVersion < 11) {
           await db.execute("ALTER TABLE journal_transactions ADD COLUMN recorded_at TEXT NOT NULL DEFAULT ''");
           await db.execute("UPDATE journal_transactions SET recorded_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE recorded_at = ''");
@@ -236,6 +237,33 @@ class DarmaDatabase {
     await _createLoanSchema(db);
     await _createCreditPurchaseSchema(db);
     await _createBankReconciliationSchema(db);
+    await _createBudgetSchema(db);
+  }
+
+  Future<void> _createBudgetSchema(DatabaseExecutor db) async {
+    await db.execute('''CREATE TABLE budgets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      month_key TEXT NOT NULL,
+      account_id INTEGER NOT NULL,
+      amount INTEGER NOT NULL CHECK(amount > 0),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(month_key, account_id),
+      FOREIGN KEY(account_id) REFERENCES accounts(id) ON DELETE RESTRICT
+    )''');
+    await db.execute('''CREATE TABLE budget_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      month_key TEXT NOT NULL,
+      account_id INTEGER NOT NULL,
+      action TEXT NOT NULL CHECK(action IN ('create','update','delete','transfer_in','transfer_out')),
+      amount INTEGER NOT NULL DEFAULT 0,
+      old_amount INTEGER,
+      new_amount INTEGER,
+      note TEXT,
+      created_at TEXT NOT NULL
+    )''');
+    await db.execute('CREATE INDEX idx_budgets_month ON budgets(month_key)');
+    await db.execute('CREATE INDEX idx_budget_history_month ON budget_history(month_key, created_at)');
   }
 
   Future<void> _createBankReconciliationSchema(DatabaseExecutor db) async {
@@ -2754,5 +2782,124 @@ class DarmaDatabase {
       FROM credit_purchase_installments i JOIN credit_purchases c ON c.id=i.purchase_id WHERE c.status!='cancelled' ''');
     return rows.isEmpty ? <String,Object?>{} : rows.first;
   }
+
+
+  Future<List<Map<String, Object?>>> getBudgetAccounts(String type) async {
+    if (type != 'expense' && type != 'income') throw ArgumentError('نوع بودجه نامعتبر است');
+    final db = await database;
+    return db.rawQuery('''
+      SELECT a.id, a.name, a.parent_id,
+        CASE WHEN a.parent_id IS NULL THEN 0 WHEN p.parent_id IS NULL THEN 1 ELSE 2 END AS level
+      FROM accounts a LEFT JOIN accounts p ON p.id = a.parent_id
+      WHERE a.type = ? ORDER BY level, COALESCE(a.parent_id, a.id), a.id
+    ''', [type]);
+  }
+
+  DateTime _budgetMonthStart(String key) {
+    final parts = key.split('-');
+    return Jalali(int.parse(parts[0]), int.parse(parts[1]), 1).toDateTime();
+  }
+
+  DateTime _budgetNextMonthStart(String key) {
+    final parts = key.split('-');
+    var year = int.parse(parts[0]), month = int.parse(parts[1]) + 1;
+    if (month > 12) { month = 1; year++; }
+    return Jalali(year, month, 1).toDateTime();
+  }
+
+  Future<List<Map<String, Object?>>> getMonthlyBudgets(String monthKey) async {
+    final db = await database;
+    final rows = await db.rawQuery('''
+      SELECT b.id, b.month_key, b.account_id, b.amount, b.created_at, b.updated_at,
+        a.name AS account_name, a.type AS account_type, a.parent_id
+      FROM budgets b JOIN accounts a ON a.id = b.account_id
+      WHERE b.month_key = ? ORDER BY a.type, a.parent_id, a.id
+    ''', [monthKey]);
+    final start = _budgetMonthStart(monthKey).toIso8601String();
+    final end = _budgetNextMonthStart(monthKey).toIso8601String();
+    final result = <Map<String, Object?>>[];
+    for (final row in rows) {
+      final actual = await db.rawQuery('''
+        WITH RECURSIVE descendants(id) AS (
+          SELECT id FROM accounts WHERE id = ?
+          UNION ALL SELECT a.id FROM accounts a JOIN descendants d ON a.parent_id = d.id
+        )
+        SELECT COALESCE(SUM(CASE WHEN ? = 'expense' THEN e.debit-e.credit ELSE e.credit-e.debit END),0) AS actual
+        FROM descendants d JOIN journal_entries e ON e.account_id=d.id
+        JOIN journal_transactions t ON t.id=e.transaction_id
+        WHERE t.created_at >= ? AND t.created_at < ?
+      ''', [row['account_id'], row['account_type'], start, end]);
+      result.add({...row, 'actual': (actual.first['actual'] as num?)?.toInt() ?? 0});
+    }
+    return result;
+  }
+
+  Future<void> saveMonthlyBudget({required String monthKey, required int accountId, required int amount, String? note}) async {
+    if (amount <= 0) throw ArgumentError('مبلغ بودجه باید بیشتر از صفر باشد');
+    final db = await database;
+    await db.transaction((txn) async {
+      final account = await txn.query('accounts', where: "id=? AND type IN ('expense','income')", whereArgs: [accountId], limit: 1);
+      if (account.isEmpty) throw StateError('سرفصل انتخاب‌شده معتبر نیست');
+      final rows = await txn.query('budgets', where: 'month_key=? AND account_id=?', whereArgs: [monthKey, accountId], limit: 1);
+      final now = DateTime.now().toIso8601String();
+      if (rows.isEmpty) {
+        await txn.insert('budgets', {'month_key':monthKey,'account_id':accountId,'amount':amount,'created_at':now,'updated_at':now});
+      } else {
+        await txn.update('budgets', {'amount':amount,'updated_at':now}, where:'id=?', whereArgs:[rows.first['id']]);
+      }
+      await txn.insert('budget_history', {
+        'month_key':monthKey,'account_id':accountId,'action':rows.isEmpty?'create':'update',
+        'amount':amount,'old_amount':rows.isEmpty?null:rows.first['amount'],'new_amount':amount,
+        'note':note,'created_at':now,
+      });
+    });
+  }
+
+  Future<void> deleteMonthlyBudget(int budgetId) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final rows = await txn.query('budgets', where:'id=?', whereArgs:[budgetId], limit:1);
+      if (rows.isEmpty) return;
+      final row = rows.first, now = DateTime.now().toIso8601String();
+      await txn.insert('budget_history', {'month_key':row['month_key'],'account_id':row['account_id'],
+        'action':'delete','amount':row['amount'],'old_amount':row['amount'],'new_amount':0,'created_at':now});
+      await txn.delete('budgets', where:'id=?', whereArgs:[budgetId]);
+    });
+  }
+
+  Future<void> transferMonthlyBudget({required String monthKey, required int fromAccountId, required int toAccountId, required int amount}) async {
+    if (fromAccountId == toAccountId || amount <= 0) throw ArgumentError('مبدأ، مقصد و مبلغ انتقال را بررسی کنید');
+    final db = await database;
+    await db.transaction((txn) async {
+      final sourceRows = await txn.query('budgets', where:'month_key=? AND account_id=?', whereArgs:[monthKey,fromAccountId], limit:1);
+      if (sourceRows.isEmpty) throw StateError('برای سرفصل مبدأ بودجه‌ای ثبت نشده است');
+      final source = sourceRows.first, sourceAmount = source['amount'] as int;
+      if (amount > sourceAmount) throw StateError('مبلغ انتقال از بودجه مبدأ بیشتر است');
+      final accounts = await txn.query('accounts', where:'id IN (?,?)', whereArgs:[fromAccountId,toAccountId]);
+      if (accounts.length != 2 || accounts[0]['type'] != accounts[1]['type']) throw StateError('انتقال فقط بین سرفصل‌های هم‌نوع مجاز است');
+      final targets = await txn.query('budgets', where:'month_key=? AND account_id=?', whereArgs:[monthKey,toAccountId], limit:1);
+      final targetOld = targets.isEmpty ? 0 : targets.first['amount'] as int;
+      final sourceNew = sourceAmount - amount, now = DateTime.now().toIso8601String();
+      if (sourceNew == 0) {
+        await txn.delete('budgets', where:'id=?', whereArgs:[source['id']]);
+      } else {
+        await txn.update('budgets', {'amount':sourceNew,'updated_at':now}, where:'id=?', whereArgs:[source['id']]);
+      }
+      if (targets.isEmpty) {
+        await txn.insert('budgets', {'month_key':monthKey,'account_id':toAccountId,'amount':targetOld+amount,'created_at':now,'updated_at':now});
+      } else {
+        await txn.update('budgets', {'amount':targetOld+amount,'updated_at':now}, where:'id=?', whereArgs:[targets.first['id']]);
+      }
+      await txn.insert('budget_history', {'month_key':monthKey,'account_id':fromAccountId,'action':'transfer_out','amount':amount,'old_amount':sourceAmount,'new_amount':sourceNew,'created_at':now});
+      await txn.insert('budget_history', {'month_key':monthKey,'account_id':toAccountId,'action':'transfer_in','amount':amount,'old_amount':targetOld,'new_amount':targetOld+amount,'created_at':now});
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getBudgetHistory(String monthKey) async {
+    final db = await database;
+    return db.rawQuery('''SELECT h.*, a.name AS account_name FROM budget_history h
+      LEFT JOIN accounts a ON a.id=h.account_id WHERE h.month_key=? ORDER BY h.id DESC''', [monthKey]);
+  }
+
 
 }
