@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
+import '../services/loan_notification_service.dart';
 import 'widgets/darma_formatters.dart';
 
 class CreditPurchasesPage extends StatefulWidget {
@@ -36,6 +37,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
         _platforms = (v[3] as List).cast<Map<String,Object?>>();
         _busy = false;
       });
+      await LoanNotificationService.instance.syncAllReminders();
     } catch (e) {
       if (mounted) { setState(() => _busy = false); _notice('خطا در بارگذاری: $e'); }
     }
