@@ -1368,7 +1368,7 @@ class _DarmaHomeState extends State<DarmaHome> {
                   title: Text(transaction['title'] as String,
                       style: const TextStyle(fontWeight: FontWeight.w700,fontSize:12)),
                   subtitle: Text(subtitle,style:const TextStyle(fontSize:10,height:1.25)),
-                  trailing: PopupMenuButton<String>(
+                  trailing: special ? null : PopupMenuButton<String>(
                     onSelected: (value) async {
                       if (value == 'edit') {
                         if (transfer) {
