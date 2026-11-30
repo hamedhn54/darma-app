@@ -595,7 +595,7 @@ class _DarmaHomeState extends State<DarmaHome> {
             (sum, transaction) =>
                 sum + ((transaction['amount'] as num?)?.toInt() ?? 0));
     final monthlyExpense = monthTransactions
-        .where((transaction) => transaction['kind'] == 'expense')
+        .where((transaction) => transaction['kind'] == 'expense' || transaction['transaction_type'] == 'credit_purchase')
         .fold<int>(
             0,
             (sum, transaction) =>
