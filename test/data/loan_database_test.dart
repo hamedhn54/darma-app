@@ -252,4 +252,47 @@ void main() {
     expect(updated.last['interest_due'], 1500);
   });
 
+  test('deleting a loan payment restores the installment, loan status and cash balance', () async {
+    final loanId = await db.createLoan(
+      title: 'وام برای آزمون حذف پرداخت',
+      loanKind: 'current',
+      principalAmount: 100000,
+      totalInterest: 10000,
+      installmentAmount: 11000,
+      installmentCount: 10,
+      period: 'monthly',
+      receivedAt: DateTime(2026, 1, 1),
+      firstDueDate: DateTime(2026, 2, 1),
+      paidInstallments: 0,
+      receivingAccountId: bankId,
+    );
+    final installment = (await db.getLoanInstallments(loanId)).first;
+    final paymentId = await db.payLoanInstallment(
+      installmentId: installment['id'] as int,
+      financialAccountId: bankId,
+      principalAmount: 5000,
+      interestAmount: 500,
+      feeAmount: 100,
+      paidAt: DateTime(2026, 2, 2),
+    );
+    expect((await db.getLoans()).single['remaining_amount'], 104500);
+
+    await db.deleteLoanPayment(paymentId);
+    final loan = (await db.getLoans()).single;
+    expect(loan['remaining_amount'], 110000);
+    expect(loan['status'], 'active');
+    expect(loan['paid_installment_count'], 0);
+    expect(loan['last_payment_date'], isNull);
+    final restored = (await db.getLoanInstallments(loanId)).first;
+    expect(restored['status'], 'pending');
+    expect(restored['paid_principal'], 0);
+    expect(restored['paid_interest'], 0);
+    expect(await db.getLoanPayments(loanId), isEmpty);
+    expect((await db.getAccountSummaries()).singleWhere((a) => a['id'] == bankId)['balance'], 1100000);
+
+    await db.deleteLoan(loanId);
+    expect(await db.getLoans(), isEmpty);
+    expect((await db.getAccountSummaries()).singleWhere((a) => a['id'] == bankId)['balance'], 1000000);
+  });
+
 }
