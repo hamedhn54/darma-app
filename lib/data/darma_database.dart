@@ -21,7 +21,9 @@ class DarmaDatabase {
     if (checkpoint.isNotEmpty && (checkpoint.first['busy'] as num? ?? 0) != 0) {
       throw StateError('پایگاه داده در حال استفاده است؛ کمی بعد دوباره تلاش کنید');
     }
-    return _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
+    final path = _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
+    await closeForMaintenance();
+    return path;
   }
 
   Future<void> closeForMaintenance() async {
