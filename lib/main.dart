@@ -1892,8 +1892,11 @@ class _DarmaHomeState extends State<DarmaHome> {
                 'ذخیره امن اطلاعات و بازیابی نسخه پشتیبان',
                 Icons.backup_outlined,
                 true,
-                () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => const BackupRestorePage()))),
+                () async {
+                  await Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const BackupRestorePage()));
+                  await _refresh();
+                }),
           ],
         ),
         const SizedBox(height: 18),
