@@ -1883,12 +1883,14 @@ class DarmaDatabase {
         });
       }
       var firstPaymentId = 0;
+      var discountRemaining = interestDiscountAmount;
       for (var index = 0; index < installments.length; index++) {
         final row = installments[index];
         final principal = (row['principal_due'] as int) - (row['paid_principal'] as int);
         final contractualInterest = (row['interest_due'] as int) - (row['paid_interest'] as int);
-        final interest = index == 0 ? contractualInterest - interestDiscountAmount : contractualInterest;
-        final discount = index == 0 ? interestDiscountAmount : 0;
+        final discount = discountRemaining < contractualInterest ? discountRemaining : contractualInterest;
+        discountRemaining -= discount;
+        final interest = contractualInterest - discount;
         final fee = index == 0 ? feeAmount : 0;
         final no = row['installment_no'] as int;
         final amount = principal + interest;
