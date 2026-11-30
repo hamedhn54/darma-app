@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'widgets/darma_formatters.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
+import 'credit_purchase_reports_section.dart';
 
 class FinancialReportsPage extends StatefulWidget {
   const FinancialReportsPage({super.key});
@@ -475,6 +476,9 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
                       ])),
               const SizedBox(height: 10),
               _comparisonCard(),
+              const SizedBox(height: 10),
+              const CreditPurchaseReportsSection(),
+
               const SizedBox(height: 10),
               card(
                   'تنظیمات تحلیل',
