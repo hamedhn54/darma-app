@@ -16,6 +16,10 @@ dependencies:
   shamsi_date: ^1.1.1
   fl_chart: ^0.70.2
   file_picker: ^10.3.10
+  flutter_local_notifications: ^19.5.0
+  flutter_timezone: ^5.1.1
+  shared_preferences: ^2.5.4
+  timezone: ^0.10.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
