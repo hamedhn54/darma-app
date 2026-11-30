@@ -257,7 +257,7 @@ class LoanNotificationService {
       final transactions = await DarmaDatabase.instance.getTransactions();
       final activeDates = <String>{};
       for (final transaction in transactions) {
-        final raw = transaction['created_at'] as String?;
+        final raw = transaction['recorded_at'] as String?;
         if (raw == null) continue;
         final date = DateTime.tryParse(raw)?.toLocal();
         if (date == null) continue;
