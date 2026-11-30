@@ -120,6 +120,14 @@ class _LoansPageState extends State<LoansPage>{
           Text('مانده بدهی: '+money(remaining)+' ریال',style:const TextStyle(fontWeight:FontWeight.bold)),
           Text('اقساط پرداخت‌شده: '+fa((l['paid_installment_count']??0).toString())+' • باقی‌مانده: '+fa((l['remaining_installments']??0).toString())),
           Text('آخرین پرداخت: '+date(l['last_payment_date'])+' • پایان برنامه: '+date(l['final_due_date'])),
+          OutlinedButton.icon(
+            onPressed: () {
+              Navigator.pop(d);
+              _editLoanReminders(l);
+            },
+            icon: const Icon(Icons.notifications_active_outlined),
+            label: const Text('تنظیم اعلان‌های این وام'),
+          ),
           if ((l['status'] as String?) == 'active' && remaining > 0)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
@@ -176,6 +184,118 @@ class _LoansPageState extends State<LoansPage>{
     ),
   );
  }
+ Future<void> _editLoanReminders(Map<String,Object?> loan) async {
+  final loanId = loan['id'] as int;
+  final current = await LoanNotificationService.instance.loadLoanConfig(loanId);
+  bool enabled = current.enabled;
+  List<int> days = List<int>.from(current.daysBefore);
+  String time = current.time;
+  bool dueDay = current.remindOnDueDay;
+  bool overdue = current.remindDailyWhenOverdue;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => StatefulBuilder(
+      builder: (c, set) => AlertDialog(
+        title: const Text('تنظیم یادآوری وام'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('اعلان‌های این وام فعال باشد'),
+                value: enabled,
+                onChanged: (v) => set(() => enabled = v),
+              ),
+              if (enabled) ...[
+                const Align(
+                  alignment: Alignment.centerRight,
+                  child: Text('روزهای یادآوری قبل از سررسید',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
+                Wrap(
+                  spacing: 5,
+                  runSpacing: 4,
+                  children: [1, 3, 5, 7, 14, 30].map((day) => FilterChip(
+                    label: Text(fa(day.toString()) + ' روز قبل'),
+                    selected: days.contains(day),
+                    onSelected: (selected) => set(() {
+                      if (selected) {
+                        days.add(day);
+                      } else {
+                        days.remove(day);
+                      }
+                      days = days.toSet().toList()
+                        ..sort((a, b) => b.compareTo(a));
+                    }),
+                  )).toList(),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('ساعت اعلان'),
+                  subtitle: Text(fa(time)),
+                  trailing: const Icon(Icons.schedule),
+                  onTap: () async {
+                    final parts = time.split(':');
+                    final picked = await showTimePicker(
+                      context: c,
+                      initialTime: TimeOfDay(
+                        hour: int.parse(parts[0]),
+                        minute: int.parse(parts[1]),
+                      ),
+                    );
+                    if (picked != null) {
+                      set(() => time =
+                          picked.hour.toString().padLeft(2, '0') + ':' +
+                          picked.minute.toString().padLeft(2, '0'));
+                    }
+                  },
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('اعلان در روز سررسید'),
+                  value: dueDay,
+                  onChanged: (v) => set(() => dueDay = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('یادآوری روزانه پس از معوق‌شدن'),
+                  value: overdue,
+                  onChanged: (v) => set(() => overdue = v),
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('ذخیره تنظیمات'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (ok == true) {
+    await LoanNotificationService.instance.saveLoanConfig(
+      loanId,
+      LoanReminderConfig(
+        enabled: enabled,
+        daysBefore: days,
+        time: time,
+        remindOnDueDay: dueDay,
+        remindDailyWhenOverdue: overdue,
+      ),
+    );
+    await LoanNotificationService.instance.syncAllReminders();
+    message('تنظیم اعلان‌های وام ذخیره شد');
+  }
+ }
+
  Future<void> _settleLoan(Map<String,Object?> loan) async {
   final loanId = loan['id'] as int;
   final remaining = (loan['remaining_amount'] as num?)?.toInt() ?? 0;
