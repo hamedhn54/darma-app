@@ -20,7 +20,7 @@ class DarmaDatabase {
     final path = _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
     _db = await openDatabase(
       path,
-      version: 9,
+      version: 10,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -71,6 +71,9 @@ class DarmaDatabase {
           await _createCounterpartySchema(db);
         }
         if (oldVersion < 9) await _createLoanSchema(db);
+        if (oldVersion < 10) {
+          await db.execute('ALTER TABLE loan_payments ADD COLUMN interest_discount_amount INTEGER NOT NULL DEFAULT 0');
+        }
         if (oldVersion < 4) {
           await db.execute(
             'ALTER TABLE journal_transactions ADD COLUMN fee INTEGER NOT NULL DEFAULT 0',
@@ -185,7 +188,7 @@ class DarmaDatabase {
   Future<void> _createLoanSchema(DatabaseExecutor db) async {
     await db.execute('''CREATE TABLE loans (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, loan_kind TEXT NOT NULL CHECK(loan_kind IN ('existing','current')), principal_amount INTEGER NOT NULL CHECK(principal_amount > 0), total_interest INTEGER NOT NULL DEFAULT 0, installment_amount INTEGER NOT NULL, installment_count INTEGER NOT NULL, paid_installments INTEGER NOT NULL DEFAULT 0, period TEXT NOT NULL CHECK(period IN ('monthly','weekly')), received_at TEXT NOT NULL, first_due_date TEXT NOT NULL, last_payment_date TEXT, account_id INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL, FOREIGN KEY(account_id) REFERENCES accounts(id))''');
     await db.execute('''CREATE TABLE loan_installments (id INTEGER PRIMARY KEY AUTOINCREMENT, loan_id INTEGER NOT NULL, installment_no INTEGER NOT NULL, due_date TEXT NOT NULL, principal_due INTEGER NOT NULL, interest_due INTEGER NOT NULL, paid_principal INTEGER NOT NULL DEFAULT 0, paid_interest INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending', FOREIGN KEY(loan_id) REFERENCES loans(id) ON DELETE RESTRICT, UNIQUE(loan_id, installment_no))''');
-    await db.execute('''CREATE TABLE loan_payments (id INTEGER PRIMARY KEY AUTOINCREMENT, loan_id INTEGER NOT NULL, installment_id INTEGER NOT NULL, transaction_id INTEGER NOT NULL UNIQUE, principal_amount INTEGER NOT NULL, interest_amount INTEGER NOT NULL, fee_amount INTEGER NOT NULL DEFAULT 0, paid_at TEXT NOT NULL, FOREIGN KEY(loan_id) REFERENCES loans(id) ON DELETE RESTRICT, FOREIGN KEY(installment_id) REFERENCES loan_installments(id) ON DELETE RESTRICT, FOREIGN KEY(transaction_id) REFERENCES journal_transactions(id) ON DELETE RESTRICT)''');
+    await db.execute('''CREATE TABLE loan_payments (id INTEGER PRIMARY KEY AUTOINCREMENT, loan_id INTEGER NOT NULL, installment_id INTEGER NOT NULL, transaction_id INTEGER NOT NULL UNIQUE, principal_amount INTEGER NOT NULL, interest_amount INTEGER NOT NULL, fee_amount INTEGER NOT NULL DEFAULT 0, interest_discount_amount INTEGER NOT NULL DEFAULT 0, paid_at TEXT NOT NULL, FOREIGN KEY(loan_id) REFERENCES loans(id) ON DELETE RESTRICT, FOREIGN KEY(installment_id) REFERENCES loan_installments(id) ON DELETE RESTRICT, FOREIGN KEY(transaction_id) REFERENCES journal_transactions(id) ON DELETE RESTRICT)''');
     await db.execute('''CREATE TABLE loan_payment_attachments (id INTEGER PRIMARY KEY AUTOINCREMENT, payment_id INTEGER NOT NULL, file_name TEXT NOT NULL, file_path TEXT NOT NULL, mime_type TEXT, created_at TEXT NOT NULL, FOREIGN KEY(payment_id) REFERENCES loan_payments(id) ON DELETE CASCADE)''');
     await db.execute('CREATE INDEX idx_loan_installments_due ON loan_installments(due_date, status)');
     await db.execute('CREATE INDEX idx_loan_installments_loan ON loan_installments(loan_id, installment_no)');
@@ -1761,9 +1764,10 @@ class DarmaDatabase {
     required int loanId,
     required int financialAccountId,
     int feeAmount = 0,
+    int interestDiscountAmount = 0,
     DateTime? paidAt,
   }) async {
-    if (feeAmount < 0) throw ArgumentError('کارمزد نمی‌تواند منفی باشد');
+    if (feeAmount < 0 || interestDiscountAmount < 0) throw ArgumentError('مبالغ کارمزد و تخفیف نمی‌توانند منفی باشند');
     final db = await database;
     return db.transaction((txn) async {
       await _validateAssetAccounts(txn, [financialAccountId]);
@@ -1792,10 +1796,26 @@ class DarmaDatabase {
       if (totalPrincipal + totalInterest <= 0) {
         throw StateError('مانده قابل پرداختی برای این وام وجود ندارد');
       }
+      if (interestDiscountAmount > totalInterest) {
+        throw StateError('تخفیف سود نمی‌تواند از سود باقیمانده بیشتر باشد');
+      }
+      final netInterest = totalInterest - interestDiscountAmount;
+      int? discountIncomeId;
+      if (interestDiscountAmount > 0) {
+        final root = Sqflite.firstIntValue(await txn.rawQuery(
+          "SELECT id FROM accounts WHERE type='income' AND parent_id IS NULL LIMIT 1"));
+        if (root == null) throw StateError('سرفصل درآمدها یافت نشد');
+        discountIncomeId = Sqflite.firstIntValue(await txn.rawQuery(
+          "SELECT id FROM accounts WHERE name='تخفیف سود تسویه وام' AND type='income' AND parent_id=? LIMIT 1", [root]));
+        discountIncomeId ??= await txn.insert('accounts', {
+          'name': 'تخفیف سود تسویه وام', 'type': 'income', 'parent_id': root,
+          'is_system': 1, 'created_at': date,
+        });
+      }
       int? feeId;
       if (feeAmount > 0) feeId = await _bankFeeAccountId(txn);
       int? interestId;
-      if (totalInterest > 0) {
+      if (netInterest > 0) {
         final root = Sqflite.firstIntValue(await txn.rawQuery(
           "SELECT id FROM accounts WHERE type='expense' AND parent_id IS NULL LIMIT 1"));
         if (root == null) throw StateError('سرفصل هزینه‌ها یافت نشد');
@@ -1811,7 +1831,9 @@ class DarmaDatabase {
       for (var index = 0; index < installments.length; index++) {
         final row = installments[index];
         final principal = (row['principal_due'] as int) - (row['paid_principal'] as int);
-        final interest = (row['interest_due'] as int) - (row['paid_interest'] as int);
+        final contractualInterest = (row['interest_due'] as int) - (row['paid_interest'] as int);
+        final interest = index == 0 ? contractualInterest - interestDiscountAmount : contractualInterest;
+        final discount = index == 0 ? interestDiscountAmount : 0;
         final fee = index == 0 ? feeAmount : 0;
         final no = row['installment_no'] as int;
         final amount = principal + interest;
@@ -1824,6 +1846,7 @@ class DarmaDatabase {
           if (principal > 0) LedgerEntry(accountId: loan['account_id'] as int, debit: principal),
           if (interest > 0) LedgerEntry(accountId: interestId!, debit: interest),
           if (fee > 0) LedgerEntry(accountId: feeId!, debit: fee),
+          if (discount > 0) LedgerEntry(accountId: discountIncomeId!, credit: discount),
           LedgerEntry(accountId: financialAccountId, credit: amount + fee),
         ]);
         await _assertBalanced(txn, tx);
@@ -1834,7 +1857,7 @@ class DarmaDatabase {
         final paymentId = await txn.insert('loan_payments', {
           'loan_id': loanId, 'installment_id': row['id'], 'transaction_id': tx,
           'principal_amount': principal, 'interest_amount': interest,
-          'fee_amount': fee, 'paid_at': date,
+          'fee_amount': fee, 'interest_discount_amount': discount, 'paid_at': date,
         });
         if (firstPaymentId == 0) firstPaymentId = paymentId;
       }
