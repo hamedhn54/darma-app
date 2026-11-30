@@ -99,7 +99,9 @@ class GlobalReminderSettings {
           json['remindDailyWhenOverdue'] as bool? ?? false,
       counterpartyReminders: json['counterpartyReminders'] as bool? ?? true,
       dailyActivityReminder: json['dailyActivityReminder'] as bool? ?? true,
-      dailyActivityTime: _validTime(json['dailyActivityTime'] as String?),
+      dailyActivityTime: json['dailyActivityTime'] == null
+          ? '20:00'
+          : _validTime(json['dailyActivityTime'] as String?),
     );
   }
 
