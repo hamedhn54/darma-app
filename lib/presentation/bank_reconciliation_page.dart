@@ -22,6 +22,7 @@ class _BankReconciliationPageState extends State<BankReconciliationPage> {
   final _actualBalance = TextEditingController();
   final _note = TextEditingController();
   int _bookBalance = 0;
+  DateTime _reconciliationDate = DateTime.now();
   List<Map<String, Object?>> _history = [];
   bool _loading = true;
   bool _saving = false;
@@ -92,9 +93,11 @@ class _BankReconciliationPageState extends State<BankReconciliationPage> {
         accountId: widget.accountId,
         actualBalance: actual,
         note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+        reconciledAt: _reconciliationDate,
       );
       _actualBalance.clear();
       _note.clear();
+      _reconciliationDate = DateTime.now();
       await _load();
       if (!mounted) return;
       final message = result == 0
@@ -153,6 +156,35 @@ class _BankReconciliationPageState extends State<BankReconciliationPage> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
+                                Card(
+                                  margin: EdgeInsets.zero,
+                                  child: ListTile(
+                                    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                                    leading: const Icon(Icons.calendar_month_rounded),
+                                    title: const Text('تاریخ مغایرت'),
+                                    subtitle: Text(_jalaliDate(_reconciliationDate.toIso8601String())),
+                                    trailing: const Icon(Icons.edit_calendar_outlined),
+                                    onTap: _saving
+                                        ? null
+                                        : () async {
+                                            final picked = await showDarmaJalaliDatePicker(
+                                              context,
+                                              initialDate: _reconciliationDate,
+                                            );
+                                            if (picked != null && mounted) {
+                                              setState(() {
+                                                _reconciliationDate = DateTime(
+                                                  picked.year,
+                                                  picked.month,
+                                                  picked.day,
+                                                  12,
+                                                );
+                                              });
+                                            }
+                                          },
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
                                 TextFormField(
                                   controller: _actualBalance,
                                   keyboardType: TextInputType.number,
