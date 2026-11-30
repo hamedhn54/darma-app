@@ -1,0 +1,102 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:darma/data/darma_database.dart';
+
+void main() {
+  late DarmaDatabase database;
+  late int bankAccountId;
+
+  setUp(() async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    database = DarmaDatabase.forTesting(databasePath: inMemoryDatabasePath);
+    final db = await database.database;
+    final rootId = Sqflite.firstIntValue(await db.rawQuery(
+      "SELECT id FROM accounts WHERE type = 'asset' AND parent_id IS NULL LIMIT 1",
+    ))!;
+    bankAccountId = await database.createAccount(
+      name: 'حساب بانکی آزمایشی',
+      type: 'asset',
+      parentId: rootId,
+      accountKind: 'bank',
+      bankName: 'بانک آزمایشی',
+      openingBalance: 100000,
+    );
+  });
+
+  tearDown(() async {
+    await database.close();
+  });
+
+  test('positive and negative differences post balanced adjustments', () async {
+    final positive = await database.reconcileBankBalance(
+      accountId: bankAccountId,
+      actualBalance: 125000,
+      note: 'واریزی ثبت‌نشده',
+    );
+    expect(positive, 25000);
+    expect(await database.getBankAccountBalance(bankAccountId), 125000);
+
+    final negative = await database.reconcileBankBalance(
+      accountId: bankAccountId,
+      actualBalance: 118000,
+      note: 'پرداخت ثبت‌نشده',
+    );
+    expect(negative, -7000);
+    expect(await database.getBankAccountBalance(bankAccountId), 118000);
+
+    final db = await database.database;
+    final documents = await db.rawQuery(
+      "SELECT id FROM journal_transactions WHERE transaction_type = 'bank_reconciliation' ORDER BY id",
+    );
+    expect(documents.length, 2);
+    for (final document in documents) {
+      final totals = (await db.rawQuery(
+        'SELECT COALESCE(SUM(debit),0) AS debit, COALESCE(SUM(credit),0) AS credit FROM journal_entries WHERE transaction_id = ?',
+        [document['id']],
+      )).single;
+      expect(totals['debit'], totals['credit']);
+      expect((totals['debit'] as num).toInt(), greaterThan(0));
+    }
+  });
+
+  test('zero difference records a check without creating a journal document', () async {
+    final difference = await database.reconcileBankBalance(
+      accountId: bankAccountId,
+      actualBalance: 100000,
+    );
+    expect(difference, 0);
+    expect(await database.getBankAccountBalance(bankAccountId), 100000);
+
+    final db = await database.database;
+    final history = await database.getBankReconciliations(bankAccountId);
+    expect(history, hasLength(1));
+    expect(history.single['transaction_id'], isNull);
+    final count = Sqflite.firstIntValue(await db.rawQuery(
+      "SELECT COUNT(*) FROM journal_transactions WHERE transaction_type = 'bank_reconciliation'",
+    ));
+    expect(count, 0);
+  });
+
+  test('only bank accounts can be reconciled', () async {
+    final db = await database.database;
+    final rootId = Sqflite.firstIntValue(await db.rawQuery(
+      "SELECT id FROM accounts WHERE type = 'asset' AND parent_id IS NULL LIMIT 1",
+    ))!;
+    final cashId = await database.createAccount(
+      name: 'صندوق آزمایشی',
+      type: 'asset',
+      parentId: rootId,
+      accountKind: 'cash',
+      openingBalance: 50000,
+    );
+
+    expect(
+      () => database.reconcileBankBalance(
+        accountId: cashId,
+        actualBalance: 50000,
+      ),
+      throwsStateError,
+    );
+  });
+}
