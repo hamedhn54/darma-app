@@ -35,6 +35,23 @@ void main() {
   });
 
   group('GlobalReminderSettings', () {
+    test('enables daily activity reminder with a default evening time', () {
+      final settings = GlobalReminderSettings.fromJson({});
+
+      expect(settings.dailyActivityReminder, isTrue);
+      expect(settings.dailyActivityTime, '20:00');
+    });
+
+    test('round-trips daily activity reminder preferences', () {
+      const original = GlobalReminderSettings(
+        dailyActivityReminder: false,
+        dailyActivityTime: '21:35',
+      );
+      final restored = GlobalReminderSettings.fromJson(original.toJson());
+      expect(restored.dailyActivityReminder, isFalse);
+      expect(restored.dailyActivityTime, '21:35');
+    });
+
     test('provides safe defaults for a fresh installation', () {
       final settings = GlobalReminderSettings.fromJson({});
 
