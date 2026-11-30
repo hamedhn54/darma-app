@@ -38,6 +38,11 @@ void main() {
     );
     expect(positive, 25000);
     expect(await database.getBankAccountBalance(bankAccountId), 125000);
+    final feed = await database.getTransactions();
+    expect(feed.first['kind'], 'bank_reconciliation');
+    expect(feed.first['bank_difference'], 25000);
+    expect(feed.first['bank_actual_balance'], 125000);
+    expect(feed.first['bank_account_name'], 'حساب بانکی آزمایشی');
 
     final negative = await database.reconcileBankBalance(
       accountId: bankAccountId,
