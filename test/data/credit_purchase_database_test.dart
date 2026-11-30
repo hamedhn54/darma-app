@@ -63,6 +63,38 @@ void main() {
     expect(bank['balance'], 1000000);
   });
 
+  test('custom installment amounts and dates are saved exactly and must sum to purchase amount', () async {
+    final platformId = await db.createCreditPlatform(name: 'اعتبار آزمایشی');
+    final plan = [
+      {'amount': 20000, 'due_date': DateTime(2026, 3, 5)},
+      {'amount': 30000, 'due_date': DateTime(2026, 4, 20)},
+      {'amount': 50000, 'due_date': DateTime(2026, 6, 1)},
+    ];
+    final purchaseId = await db.createCreditPurchase(
+      platformId: platformId, title: 'اقساط سفارشی', purchaseAmount: 100000,
+      categoryAccountId: expenseId, installmentCount: 3, period: 'monthly',
+      purchasedAt: DateTime(2026, 2, 1), firstDueDate: DateTime(2026, 3, 5),
+      installmentPlan: plan,
+    );
+    final rows = await db.getCreditPurchaseInstallments(purchaseId: purchaseId);
+    expect(rows.map((e) => e['amount']).toList(), [20000, 30000, 50000]);
+    expect(rows.map((e) => e['due_date'].toString().substring(0,10)).toList(),
+      ['2026-03-05','2026-04-20','2026-06-01']);
+    await expectLater(
+      db.createCreditPurchase(
+        platformId: platformId, title: 'مجموع اشتباه', purchaseAmount: 100000,
+        categoryAccountId: expenseId, installmentCount: 3, period: 'monthly',
+        purchasedAt: DateTime(2026, 2, 1), firstDueDate: DateTime(2026, 3, 5),
+        installmentPlan: [
+          {'amount': 20000, 'due_date': DateTime(2026, 3, 5)},
+          {'amount': 30000, 'due_date': DateTime(2026, 4, 5)},
+          {'amount': 40000, 'due_date': DateTime(2026, 5, 5)},
+        ],
+      ),
+      throwsArgumentError,
+    );
+  });
+
   test('one payment can settle multiple installments and partial payments preserve balances', () async {
     final platformId = await db.createCreditPlatform(name: 'دیجی‌پی');
     final purchaseId = await db.createCreditPurchase(
