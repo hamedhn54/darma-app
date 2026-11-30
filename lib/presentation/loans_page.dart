@@ -129,7 +129,13 @@ class _LoansPageState extends State<LoansPage>{
           ...rows.map((i)=>Card(child:ListTile(
             title:Text('قسط '+i['installment_no'].toString()+' • '+date(i['due_date'])),
             subtitle:Text('اصل '+money(i['remaining_principal'])+' • سود '+money(i['remaining_interest'])),
-            trailing:i['status']=='paid'?const Icon(Icons.check_circle,color:Colors.green):Text(money(i['remaining_amount'])+' ریال'),
+            trailing:Row(mainAxisSize:MainAxisSize.min,children:[
+              Text(money(i['remaining_amount'])+' ریال'),
+              if(i['status']!='paid') PopupMenuButton<String>(
+                onSelected:(v){if(v=='edit')_editInstallmentPlan(i);},
+                itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('تغییر مبلغ و سررسید'))],
+              ) else const Icon(Icons.check_circle,color:Colors.green),
+            ]),
             onTap:i['status']=='paid'?null:(){Navigator.pop(d);pay(i);},
           ))),
           const Divider(height:24),
@@ -277,6 +283,47 @@ class _LoansPageState extends State<LoansPage>{
   )));
   title.dispose();principal.dispose();interest.dispose();installment.dispose();count.dispose();paid.dispose();
   if(ok==true){await refresh();message('مشخصات وام به‌روزرسانی شد');}
+ }
+
+ Future<void> _editInstallmentPlan(Map<String,Object?> installment) async {
+  final principal = TextEditingController(text: formatPersianNumber(installment['principal_due']));
+  final interest = TextEditingController(text: formatPersianNumber(installment['interest_due']));
+  DateTime due = DateTime.tryParse(installment['due_date'] as String? ?? '') ?? DateTime.now();
+  final ok = await showDialog<bool>(context: context, builder: (d) =>
+    StatefulBuilder(builder: (c, set) => AlertDialog(
+      title: Text('ویرایش قسط '+fa(installment['installment_no'].toString())),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: principal, keyboardType: TextInputType.number,
+          inputFormatters: [PersianAmountInputFormatter()],
+          decoration: const InputDecoration(labelText: 'مبلغ اصل قسط (ریال)')),
+        TextField(controller: interest, keyboardType: TextInputType.number,
+          inputFormatters: [PersianAmountInputFormatter()],
+          decoration: const InputDecoration(labelText: 'مبلغ سود قسط (ریال)')),
+        ListTile(contentPadding: EdgeInsets.zero, title: const Text('سررسید قسط'),
+          subtitle: Text(date(due.toIso8601String())),
+          onTap: () async { final picked = await showDarmaJalaliDatePicker(c, initialDate: due); if (picked != null) set(() => due = picked); }),
+        const Text('برای حفظ جمع اصل و سود قرارداد، اختلاف مبلغ این قسط به آخرین قسط پرداخت‌نشده منتقل می‌شود. قسطی که سابقه پرداخت دارد قابل ویرایش نیست.',
+          style: TextStyle(fontSize: 11, color: Colors.grey)),
+      ])),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('انصراف')),
+        FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('ذخیره')),
+      ],
+    )));
+  if (ok == true) {
+    try {
+      await DarmaDatabase.instance.updateLoanInstallmentPlan(
+        installmentId: installment['id'] as int,
+        principalAmount: parseLocalizedInteger(principal.text),
+        interestAmount: parseLocalizedInteger(interest.text),
+        dueDate: due,
+      );
+      await refresh();
+      message('برنامه قسط به‌روزرسانی شد');
+    } catch (e) { message(e.toString()); }
+  }
+  principal.dispose();
+  interest.dispose();
  }
 
  Future<String?> _persistAttachment(PlatformFile file) async {
