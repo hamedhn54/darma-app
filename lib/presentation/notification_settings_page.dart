@@ -183,12 +183,12 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text('پیش‌فرض وام‌های جدید',
+                    const Text('پیش‌فرض اعلان اقساط',
                         style: TextStyle(
                             fontSize: 14, fontWeight: FontWeight.w900)),
                     const SizedBox(height: 5),
                     Text(
-                      'این مقادیر هنگام ثبت وام جدید پیشنهاد می‌شوند؛ برای هر وام قابل تغییر هستند.',
+                      'این تنظیمات برای اقساط وام‌ها، خریدهای اعتباری و سررسیدهای مالی استفاده می‌شود.',
                       style: TextStyle(
                           fontSize: 10,
                           height: 1.6,
