@@ -20,7 +20,7 @@ class DarmaDatabase {
     final path = _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
     _db = await openDatabase(
       path,
-      version: 12,
+      version: 13,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -42,6 +42,7 @@ class DarmaDatabase {
           });
         }
         await _seedDefaultAccounts(db);
+        await _ensureBankAdjustmentAccount(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 7) {
@@ -75,6 +76,10 @@ class DarmaDatabase {
           await db.execute('ALTER TABLE loan_payments ADD COLUMN interest_discount_amount INTEGER NOT NULL DEFAULT 0');
         }
         if (oldVersion < 12) await _createCreditPurchaseSchema(db);
+        if (oldVersion < 13) {
+          await _createBankReconciliationSchema(db);
+          await _ensureBankAdjustmentAccount(db);
+        }
         if (oldVersion < 11) {
           await db.execute("ALTER TABLE journal_transactions ADD COLUMN recorded_at TEXT NOT NULL DEFAULT ''");
           await db.execute("UPDATE journal_transactions SET recorded_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE recorded_at = ''");
@@ -230,6 +235,44 @@ class DarmaDatabase {
     await _createCounterpartySchema(db);
     await _createLoanSchema(db);
     await _createCreditPurchaseSchema(db);
+    await _createBankReconciliationSchema(db);
+  }
+
+  Future<void> _createBankReconciliationSchema(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE bank_reconciliations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id INTEGER NOT NULL,
+        transaction_id INTEGER UNIQUE,
+        book_balance_before INTEGER NOT NULL,
+        actual_balance INTEGER NOT NULL,
+        difference INTEGER NOT NULL,
+        note TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(account_id) REFERENCES accounts(id) ON DELETE RESTRICT,
+        FOREIGN KEY(transaction_id) REFERENCES journal_transactions(id) ON DELETE SET NULL
+      )
+    ''');
+    await db.execute('CREATE INDEX idx_bank_reconciliations_account ON bank_reconciliations(account_id, created_at)');
+  }
+
+  Future<int> _ensureBankAdjustmentAccount(DatabaseExecutor db) async {
+    final rootId = Sqflite.firstIntValue(await db.rawQuery(
+      "SELECT id FROM accounts WHERE type = 'liability' AND parent_id IS NULL LIMIT 1",
+    ));
+    if (rootId == null) throw StateError('سرفصل بدهی‌ها یافت نشد');
+    final existing = Sqflite.firstIntValue(await db.rawQuery(
+      "SELECT id FROM accounts WHERE type = 'liability' AND parent_id = ? AND name = 'تعدیلات بانکی' LIMIT 1",
+      [rootId],
+    ));
+    if (existing != null) return existing;
+    return db.insert('accounts', {
+      'name': 'تعدیلات بانکی',
+      'type': 'liability',
+      'parent_id': rootId,
+      'is_system': 1,
+      'created_at': DateTime.now().toIso8601String(),
+    });
   }
 
   Future<void> _createCreditPurchaseSchema(DatabaseExecutor db) async {
@@ -372,6 +415,101 @@ class DarmaDatabase {
       WHERE a.type = ? AND a.parent_id IS NOT NULL
       ORDER BY a.parent_id, a.id
     ''', [type]);
+  }
+
+  Future<int> getBankAccountBalance(int accountId) async {
+    final db = await database;
+    final rows = await db.rawQuery('''
+      SELECT COALESCE(a.opening_balance, 0) +
+        COALESCE(SUM(e.debit - e.credit), 0) AS balance
+      FROM accounts a
+      LEFT JOIN journal_entries e ON e.account_id = a.id
+      WHERE a.id = ? AND a.type = 'asset'
+        AND a.parent_id IS NOT NULL AND a.account_kind = 'bank'
+      GROUP BY a.id
+    ''', [accountId]);
+    if (rows.isEmpty) throw StateError('حساب بانکی معتبر پیدا نشد');
+    return (rows.first['balance'] as num).toInt();
+  }
+
+  Future<List<Map<String, Object?>>> getBankReconciliations(int accountId) async {
+    final db = await database;
+    return db.query(
+      'bank_reconciliations',
+      where: 'account_id = ?',
+      whereArgs: [accountId],
+      orderBy: 'created_at DESC, id DESC',
+    );
+  }
+
+  Future<int> reconcileBankBalance({
+    required int accountId,
+    required int actualBalance,
+    String? note,
+    DateTime? reconciledAt,
+  }) async {
+    if (actualBalance < 0) throw ArgumentError('موجودی واقعی نمی‌تواند منفی باشد');
+    final db = await database;
+    return db.transaction((txn) async {
+      final accountRows = await txn.query(
+        'accounts',
+        where: "id = ? AND type = 'asset' AND parent_id IS NOT NULL AND account_kind = 'bank'",
+        whereArgs: [accountId],
+        limit: 1,
+      );
+      if (accountRows.isEmpty) throw StateError('فقط حساب بانکی قابل مغایرت‌گیری است');
+      final account = accountRows.first;
+      final childCount = Sqflite.firstIntValue(await txn.rawQuery(
+        'SELECT COUNT(*) FROM accounts WHERE parent_id = ?', [accountId],
+      )) ?? 0;
+      if (childCount > 0) throw StateError('برای مغایرت‌گیری باید حساب بانکی تفصیلی انتخاب شود');
+
+      final balanceRows = await txn.rawQuery('''
+        SELECT COALESCE(a.opening_balance, 0) +
+          COALESCE(SUM(e.debit - e.credit), 0) AS balance
+        FROM accounts a LEFT JOIN journal_entries e ON e.account_id = a.id
+        WHERE a.id = ? GROUP BY a.id
+      ''', [accountId]);
+      final before = (balanceRows.first['balance'] as num).toInt();
+      final difference = actualBalance - before;
+      final date = (reconciledAt ?? DateTime.now()).toIso8601String();
+      int? transactionId;
+
+      if (difference != 0) {
+        final adjustmentAccountId = await _ensureBankAdjustmentAccount(txn);
+        final amount = difference.abs();
+        transactionId = await txn.insert('journal_transactions', {
+          'title': 'مغایرت بانکی: ${account['name']}',
+          'amount': amount,
+          'fee': 0,
+          'kind': 'transfer',
+          'transaction_type': 'bank_reconciliation',
+          'note': note?.trim().isEmpty == true ? null : note?.trim(),
+          'created_at': date,
+        });
+        await _insertJournalEntries(txn, transactionId, [
+          if (difference > 0) ...[
+            LedgerEntry(accountId: accountId, debit: amount),
+            LedgerEntry(accountId: adjustmentAccountId, credit: amount),
+          ] else ...[
+            LedgerEntry(accountId: adjustmentAccountId, debit: amount),
+            LedgerEntry(accountId: accountId, credit: amount),
+          ],
+        ]);
+        await _assertBalanced(txn, transactionId);
+      }
+
+      await txn.insert('bank_reconciliations', {
+        'account_id': accountId,
+        'transaction_id': transactionId,
+        'book_balance_before': before,
+        'actual_balance': actualBalance,
+        'difference': difference,
+        'note': note?.trim().isEmpty == true ? null : note?.trim(),
+        'created_at': date,
+      });
+      return difference;
+    });
   }
 
   Future<int> _bankFeeAccountId(DatabaseExecutor txn) async {
@@ -875,6 +1013,13 @@ class DarmaDatabase {
           rows.first['parent_id'] == null ||
           rows.first['is_system'] == 1) {
         throw StateError('این حساب مالی قابل ویرایش نیست');
+      }
+      final hasEntries = Sqflite.firstIntValue(await txn.rawQuery(
+        'SELECT COUNT(*) FROM journal_entries WHERE account_id = ?', [id],
+      )) ?? 0;
+      final oldOpeningBalance = (rows.first['opening_balance'] as num?)?.toInt() ?? 0;
+      if (hasEntries > 0 && oldOpeningBalance != openingBalance) {
+        throw StateError('این حساب گردش مالی دارد؛ تغییر موجودی اولیه مجاز نیست. برای اصلاح مانده از «مغایرت بانکی» استفاده کنید.');
       }
       final duplicate = Sqflite.firstIntValue(await txn.rawQuery(
         'SELECT COUNT(*) FROM accounts WHERE name = ? AND type = ? AND parent_id = ? AND id != ?',
