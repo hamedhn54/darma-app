@@ -112,7 +112,7 @@ void main() {
       purchasedAt: DateTime(2026, 1, 1), firstDueDate: DateTime(2026, 2, 1),
     );
     await db.updateCreditPurchase(
-      purchaseId: purchaseId, title: 'خرید ویرایش‌شده', purchaseAmount: 60000,
+      purchaseId: purchaseId, platformId: platformId, title: 'خرید ویرایش‌شده', purchaseAmount: 60000,
       categoryAccountId: expenseId, installmentCount: 3, period: 'weekly',
       purchasedAt: DateTime(2026, 1, 2), firstDueDate: DateTime(2026, 2, 2),
     );
@@ -131,7 +131,7 @@ void main() {
     await expectLater(db.deleteCreditPurchase(secondId), throwsStateError);
     await expectLater(
       db.updateCreditPurchase(
-        purchaseId: secondId, title: 'ویرایش غیرمجاز', purchaseAmount: 50000,
+        purchaseId: secondId, platformId: platformId, title: 'ویرایش غیرمجاز', purchaseAmount: 50000,
         categoryAccountId: expenseId, installmentCount: 2, period: 'monthly',
         purchasedAt: DateTime(2026, 1, 1), firstDueDate: DateTime(2026, 2, 1),
       ),
