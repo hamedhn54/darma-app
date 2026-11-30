@@ -192,6 +192,7 @@ class _DarmaHomeState extends State<DarmaHome> {
   List<Map<String, Object?>> _transactions = [];
   Map<String, Object?> _loanSummary = {};
   Map<String, Object?> _creditPurchaseSummary = {};
+  Map<String, int> _budgetSummary = {'budget': 0, 'actual': 0};
   final _money = NumberFormat('#,###', 'en_US');
 
   @override
@@ -230,6 +231,15 @@ class _DarmaHomeState extends State<DarmaHome> {
     await LoanNotificationService.instance.syncDailyActivityReminder();
     final loanSummary = await DarmaDatabase.instance.getLoanDashboard();
     final creditPurchaseSummary = await DarmaDatabase.instance.getCreditPurchaseSummary();
+    final currentJalali = Jalali.now();
+    final currentMonthKey = currentJalali.year.toString().padLeft(4, '0') + '-' +
+        currentJalali.month.toString().padLeft(2, '0');
+    final monthlyBudgets = (await DarmaDatabase.instance.getMonthlyBudgets(currentMonthKey))
+        .where((row) => row['account_type'] == 'expense');
+    final budgetSummary = <String, int>{
+      'budget': monthlyBudgets.fold<int>(0, (sum, row) => sum + (row['amount'] as int)),
+      'actual': monthlyBudgets.fold<int>(0, (sum, row) => sum + ((row['actual'] as num?)?.toInt() ?? 0)),
+    };
     if (mounted) {
       setState(() {
         _cashAccounts = rows;
@@ -242,6 +252,7 @@ class _DarmaHomeState extends State<DarmaHome> {
         _transactions = transactions;
         _loanSummary = loanSummary;
         _creditPurchaseSummary = creditPurchaseSummary;
+        _budgetSummary = budgetSummary;
       });
     }
   }
@@ -880,6 +891,8 @@ class _DarmaHomeState extends State<DarmaHome> {
           _loanHomeCard(),
           const SizedBox(height: 12),
           _creditPurchaseHomeCard(),
+          const SizedBox(height: 12),
+          _budgetHomeCard(),
           const SizedBox(height: 18),
           Row(
             children: [
@@ -947,6 +960,57 @@ class _DarmaHomeState extends State<DarmaHome> {
     );
   }
 
+
+  Widget _budgetHomeCard() {
+    final scheme = Theme.of(context).colorScheme;
+    final budget = _budgetSummary['budget'] ?? 0;
+    final actual = _budgetSummary['actual'] ?? 0;
+    final remaining = budget - actual;
+    final ratio = budget <= 0 ? 0.0 : actual / budget;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: _openBudgets,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Icon(Icons.pie_chart_outline_rounded, color: scheme.primary),
+              const SizedBox(width: 8),
+              const Expanded(child: Text('بودجه ماهانه', style: TextStyle(fontWeight: FontWeight.w900))),
+              Icon(Icons.chevron_left, color: scheme.onSurfaceVariant),
+            ]),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(child: _dashboardMetric(
+                title: 'بودجه مصوب', amount: budget,
+                icon: Icons.account_balance_wallet_outlined,
+                color: scheme.primary, dark: Theme.of(context).brightness == Brightness.dark)),
+              const SizedBox(width: 9),
+              Expanded(child: _dashboardMetric(
+                title: 'هزینه واقعی', amount: actual,
+                icon: Icons.receipt_long_outlined,
+                color: const Color(0xFF35B78A), dark: Theme.of(context).brightness == Brightness.dark)),
+            ]),
+            const SizedBox(height: 10),
+            LinearProgressIndicator(
+              value: ratio.clamp(0.0, 1.0),
+              minHeight: 6,
+              color: ratio > 1 ? scheme.error : scheme.primary,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              budget == 0 ? 'برای این ماه هنوز بودجه‌ای تعریف نشده است'
+                  : (remaining >= 0 ? 'مانده بودجه: ' : 'بیش‌مصرفی: ') +
+                      _money.format(remaining.abs()) + ' ریال',
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800,
+                color: remaining < 0 ? scheme.error : scheme.onSurfaceVariant),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
 
   Future<void> _openLoans() async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LoansPage()));
