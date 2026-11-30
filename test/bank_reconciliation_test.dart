@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common/sqlite_api.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:darma/data/darma_database.dart';
 
@@ -128,4 +129,54 @@ void main() {
       throwsStateError,
     );
   });
+  test('version 12 database migrates by adding reconciliation history and suspense account', () async {
+    final path = 'bank_reconciliation_migration_${DateTime.now().microsecondsSinceEpoch}.db';
+    final legacy = await databaseFactory.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 12,
+        onCreate: (db, version) async {
+          await db.execute('''
+            CREATE TABLE accounts (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              name TEXT NOT NULL,
+              type TEXT NOT NULL,
+              parent_id INTEGER,
+              is_system INTEGER NOT NULL DEFAULT 0,
+              created_at TEXT NOT NULL
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE journal_transactions (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              title TEXT NOT NULL,
+              amount INTEGER NOT NULL,
+              kind TEXT NOT NULL,
+              created_at TEXT NOT NULL
+            )
+          ''');
+          await db.insert('accounts', {
+            'name': 'بدهی‌ها',
+            'type': 'liability',
+            'parent_id': null,
+            'is_system': 1,
+            'created_at': DateTime(2026, 1, 1).toIso8601String(),
+          });
+        },
+      ),
+    );
+    await legacy.close();
+
+    final upgraded = DarmaDatabase.forTesting(databasePath: path);
+    final migrated = await upgraded.database;
+    expect(await migrated.query('bank_reconciliations'), isEmpty);
+    final adjustment = await migrated.query(
+      'accounts',
+      where: "name = 'تعدیلات بانکی' AND type = 'liability'",
+    );
+    expect(adjustment, hasLength(1));
+    expect(adjustment.single['is_system'], 1);
+    await upgraded.close();
+  });
+
 }
