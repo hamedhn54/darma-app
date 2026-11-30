@@ -278,8 +278,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
       if(item==null){
         await _db.createCreditPurchase(platformId:platformId,title:title.text,purchaseAmount:value,categoryAccountId:categoryId,installmentCount:n,period:period,purchasedAt:purchased,firstDueDate:firstDue);
       }else{
-        if(platformId!=item['platform_id']){_notice('تغییر پلتفرم خرید پس از ثبت امکان‌پذیر نیست.');return;}
-        await _db.updateCreditPurchase(purchaseId:item['id'] as int,title:title.text,purchaseAmount:value,categoryAccountId:categoryId,installmentCount:n,period:period,purchasedAt:purchased,firstDueDate:firstDue);
+        await _db.updateCreditPurchase(purchaseId:item['id'] as int,platformId:platformId,title:title.text,purchaseAmount:value,categoryAccountId:categoryId,installmentCount:n,period:period,purchasedAt:purchased,firstDueDate:firstDue);
       }
       await _load();
     }catch(e){_notice(e.toString());}
