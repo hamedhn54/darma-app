@@ -161,7 +161,6 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
     final list=_installments.where((p){
       final paid=p['paid_amount'] as int? ?? 0;
       final amount=p['amount'] as int? ?? 0;
-      final date=DateTime.tryParse(p['due_date']?.toString()??'');
       final overdue=_isPastDue(p['due_date'])&&paid<amount;
       if(_filter=='pending')return paid==0&&!overdue;
       if(_filter=='partial')return paid>0&&paid<amount;
@@ -178,7 +177,6 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
         padding:const EdgeInsets.fromLTRB(12,2,12,100),itemCount:list.length,
         itemBuilder:(ctx,i){
           final p=list[i];final left=(p['amount'] as int)-(p['paid_amount'] as int);
-          final due=DateTime.tryParse(p['due_date']?.toString()??'');
           final overdue=_isPastDue(p['due_date'])&&left>0;
           return Card(elevation:0,child:ListTile(
             leading:CircleAvatar(child:Text(faDigits(p['installment_no'].toString()))),
