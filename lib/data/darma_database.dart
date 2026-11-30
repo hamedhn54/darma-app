@@ -829,6 +829,10 @@ class DarmaDatabase {
       SELECT t.id, t.title, t.amount, t.fee,
         CASE WHEN t.transaction_type = 'standard' THEN t.kind ELSE t.transaction_type END AS kind,
         t.transaction_type, t.note, t.created_at, t.recorded_at,
+        br.difference AS bank_difference,
+        br.actual_balance AS bank_actual_balance,
+        br.book_balance_before AS bank_book_balance_before,
+        ba.name AS bank_account_name,
         (SELECT e.account_id FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.transaction_id = t.id AND a.type = t.kind LIMIT 1) AS category_account_id,
         (SELECT a.name FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.transaction_id = t.id AND a.type = t.kind LIMIT 1) AS category_name,
         (SELECT CASE WHEN p.parent_id IS NULL THEN a.name ELSE p.name END FROM journal_entries e JOIN accounts a ON a.id = e.account_id LEFT JOIN accounts p ON p.id = a.parent_id WHERE e.transaction_id = t.id AND a.type = t.kind LIMIT 1) AS parent_name,
@@ -839,6 +843,8 @@ class DarmaDatabase {
         (SELECT e.account_id FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.transaction_id = t.id AND a.type = 'asset' AND ((t.kind = 'income' AND e.debit > 0) OR (t.kind = 'expense' AND e.credit > 0)) LIMIT 1) AS financial_account_id,
         (SELECT a.name FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.transaction_id = t.id AND a.type = 'asset' AND ((t.kind = 'income' AND e.debit > 0) OR (t.kind = 'expense' AND e.credit > 0)) LIMIT 1) AS financial_account_name
       FROM journal_transactions t
+      LEFT JOIN bank_reconciliations br ON br.transaction_id = t.id
+      LEFT JOIN accounts ba ON ba.id = br.account_id
       ORDER BY t.id DESC
     ''');
   }
