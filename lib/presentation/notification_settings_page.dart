@@ -67,17 +67,23 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
     );
     if (picked == null) return;
     setState(() => _settings = _settings.copyWith(
-      dailyActivityTime: '\${picked.hour.toString().padLeft(2, '0')}:\${picked.minute.toString().padLeft(2, '0')}',
+      dailyActivityTime: '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}',
     ));
   }
 
   Future<void> _save() async {
     setState(() => _saving = true);
     await LoanNotificationService.instance.saveSettings(_settings);
+    bool permissionGranted = true;
+    if (_settings.enabled && _settings.dailyActivityReminder) {
+      permissionGranted = await LoanNotificationService.instance.requestPermission();
+    }
     if (!mounted) return;
     setState(() => _saving = false);
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('تنظیمات اعلان‌ها ذخیره شد')),
+      SnackBar(content: Text(permissionGranted
+          ? 'تنظیمات اعلان‌ها ذخیره و زمان‌بندی شد'
+          : 'تنظیمات ذخیره شد؛ برای نمایش اعلان‌ها مجوز دارما را در تنظیمات گوشی فعال کنید')),
     );
   }
 
