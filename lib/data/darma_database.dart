@@ -1840,6 +1840,7 @@ class DarmaDatabase {
       }
       await txn.update('loans', {
         'last_payment_date': date, 'status': 'closed',
+        'paid_installments': loan['installment_count'],
       }, where: 'id = ?', whereArgs: [loanId]);
       return firstPaymentId;
     });
