@@ -86,13 +86,22 @@ class _LoansPageState extends State<LoansPage>{
           const Divider(height:24),
           const Text('تاریخچه پرداخت‌ها',style:TextStyle(fontWeight:FontWeight.w900)),
           if(payments.isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('هنوز پرداختی ثبت نشده است.')),
-          ...payments.map((p)=>ListTile(
-            contentPadding:EdgeInsets.zero,
-            leading:const Icon(Icons.receipt_long_outlined),
-            title:Text('قسط '+fa(p['installment_no'].toString())+' • '+date(p['paid_at'])),
-            subtitle:Text('اصل '+money(p['principal_amount'])+' • سود '+money(p['interest_amount'])+' • کارمزد '+money(p['fee_amount'])),
-            trailing:Text(money((p['principal_amount'] as int)+(p['interest_amount'] as int))+' ریال'),
-          )),
+          ...payments.map((p)=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            ListTile(
+              contentPadding:EdgeInsets.zero,
+              leading:const Icon(Icons.receipt_long_outlined),
+              title:Text('قسط '+fa(p['installment_no'].toString())+' • '+date(p['paid_at'])),
+              subtitle:Text('اصل '+money(p['principal_amount'])+' • سود '+money(p['interest_amount'])+' • کارمزد '+money(p['fee_amount'])),
+              trailing:Text(money((p['principal_amount'] as int)+(p['interest_amount'] as int)+(p['fee_amount'] as int))+' ریال'),
+            ),
+            FutureBuilder<List<Map<String,Object?>>>(
+              future:DarmaDatabase.instance.getLoanPaymentAttachments(p['id'] as int),
+              builder:(context,attachments){
+                if(!attachments.hasData||attachments.data!.isEmpty)return const SizedBox.shrink();
+                return Padding(padding:const EdgeInsets.only(right:42,bottom:8),child:Wrap(spacing:6,runSpacing:4,children:attachments.data!.map((a)=>Chip(avatar:const Icon(Icons.attach_file,size:14),label:Text(a['file_name'] as String,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:10)),visualDensity:VisualDensity.compact)).toList()));
+              },
+            ),
+          ])),
         ]);
       },
     ),
@@ -179,7 +188,7 @@ class _LoansPageState extends State<LoansPage>{
  Future<void> pay(Map<String,Object?> i)async{
   final p=TextEditingController(text:formatPersianNumber(i['remaining_principal'])),s=TextEditingController(text:formatPersianNumber(i['remaining_interest'])),fee=TextEditingController(text:'0');DateTime paidAt=DateTime.now();final acc=await DarmaDatabase.instance.getTransactionAccounts('asset');final usable=acc.where((x)=>x['child_count']==0).toList();int? cash=usable.isEmpty?null:usable.first['id'] as int;final files=<PlatformFile>[];if(!mounted)return;
   final ok=await showDialog<bool>(context:context,builder:(d)=>StatefulBuilder(builder:(c,set)=>AlertDialog(title:Text('پرداخت قسط '+i['installment_no'].toString()),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-   TextField(controller:p,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'اصل پرداختی')),TextField(controller:s,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'سود پرداختی')),TextField(controller:fee,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'کارمزد')),
+   TextField(controller:p,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'اصل پرداختی'),onChanged:(_)=>set((){})),TextField(controller:s,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'سود پرداختی'),onChanged:(_)=>set((){})),TextField(controller:fee,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'کارمزد'),onChanged:(_)=>set((){})),
    DropdownButtonFormField<int>(value:cash,decoration:const InputDecoration(labelText:'حساب پرداخت‌کننده'),items:usable.map((x)=>DropdownMenuItem(value:x['id'] as int,child:Text(x['name'] as String))).toList(),onChanged:(v)=>set(()=>cash=v)),
    ListTile(contentPadding:EdgeInsets.zero,title:const Text('تاریخ پرداخت'),subtitle:Text(date(paidAt.toIso8601String())),trailing:const Icon(Icons.calendar_month),onTap:()async{final x=await showDarmaJalaliDatePicker(c,initialDate:paidAt);if(x!=null)set(()=>paidAt=x);}),
    Container(width:double.infinity,padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:Theme.of(c).colorScheme.surfaceContainerHighest,borderRadius:BorderRadius.circular(12)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('جمع پرداخت با کارمزد',style:TextStyle(fontSize:11)),Text(money(parseLocalizedInteger(p.text)+parseLocalizedInteger(s.text)+parseLocalizedInteger(fee.text))+' ریال',style:const TextStyle(fontWeight:FontWeight.w900,fontSize:16))]),),
