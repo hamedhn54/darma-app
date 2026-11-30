@@ -2154,6 +2154,84 @@ class DarmaDatabase {
     return db.query('loan_payment_attachments',where:'payment_id=?',whereArgs:[paymentId],orderBy:'id');
   }
 
+  Future<void> deleteLoanPayment(int paymentId) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'loan_payments',
+        where: 'id = ?',
+        whereArgs: [paymentId],
+        limit: 1,
+      );
+      if (rows.isEmpty) throw StateError('پرداخت قسط پیدا نشد');
+      final payment = rows.first;
+      final transactionId = payment['transaction_id'] as int;
+      final documents = await txn.query(
+        'journal_transactions',
+        where: "id = ? AND transaction_type = 'loan_installment_payment'",
+        whereArgs: [transactionId],
+        limit: 1,
+      );
+      if (documents.isEmpty) throw StateError('سند حسابداری این پرداخت قابل شناسایی نیست');
+      await _assertBalanced(txn, transactionId);
+
+      final installmentId = payment['installment_id'] as int;
+      final installments = await txn.query(
+        'loan_installments',
+        where: 'id = ? AND loan_id = ?',
+        whereArgs: [installmentId, payment['loan_id']],
+        limit: 1,
+      );
+      if (installments.isEmpty) throw StateError('قسط مرتبط با پرداخت پیدا نشد');
+      final installment = installments.first;
+      final principal = (installment['paid_principal'] as num).toInt() -
+          (payment['principal_amount'] as num).toInt();
+      final interest = (installment['paid_interest'] as num).toInt() -
+          (payment['interest_amount'] as num).toInt();
+      if (principal < 0 || interest < 0) {
+        throw StateError('سوابق پرداخت با مانده قسط سازگار نیست؛ حذف متوقف شد');
+      }
+      final principalDue = (installment['principal_due'] as num).toInt();
+      final interestDue = (installment['interest_due'] as num).toInt();
+      final status = principal == principalDue && interest == interestDue
+          ? 'paid'
+          : principal == 0 && interest == 0
+              ? 'pending'
+              : 'partial';
+
+      // Delete the payment first so its attachment rows are cascaded safely.
+      await txn.delete('loan_payments', where: 'id = ?', whereArgs: [paymentId]);
+      await txn.update('loan_installments', {
+        'paid_principal': principal,
+        'paid_interest': interest,
+        'status': status,
+      }, where: 'id = ?', whereArgs: [installmentId]);
+      await txn.delete('journal_entries',
+          where: 'transaction_id = ?', whereArgs: [transactionId]);
+      await txn.delete('journal_transactions',
+          where: 'id = ?', whereArgs: [transactionId]);
+
+      final loanId = payment['loan_id'] as int;
+      final unpaidCount = Sqflite.firstIntValue(await txn.rawQuery(
+        "SELECT COUNT(*) FROM loan_installments WHERE loan_id = ? AND status != 'paid'",
+        [loanId],
+      )) ?? 0;
+      final paidCount = Sqflite.firstIntValue(await txn.rawQuery(
+        "SELECT COUNT(*) FROM loan_installments WHERE loan_id = ? AND status = 'paid'",
+        [loanId],
+      )) ?? 0;
+      final lastPayment = (await txn.rawQuery(
+        'SELECT MAX(paid_at) AS last_payment_date FROM loan_payments WHERE loan_id = ?',
+        [loanId],
+      )).first['last_payment_date'];
+      await txn.update('loans', {
+        'paid_installments': paidCount,
+        'last_payment_date': lastPayment,
+        'status': unpaidCount == 0 ? 'closed' : 'active',
+      }, where: 'id = ?', whereArgs: [loanId]);
+    });
+  }
+
   Future<void> close() async {
     final current = _db;
     _db = null;
