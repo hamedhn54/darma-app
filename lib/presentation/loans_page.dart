@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'widgets/darma_formatters.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
@@ -153,7 +154,7 @@ class _LoansPageState extends State<LoansPage>{
               future:DarmaDatabase.instance.getLoanPaymentAttachments(p['id'] as int),
               builder:(context,attachments){
                 if(!attachments.hasData||attachments.data!.isEmpty)return const SizedBox.shrink();
-                return Padding(padding:const EdgeInsets.only(right:42,bottom:8),child:Wrap(spacing:6,runSpacing:4,children:attachments.data!.map((a)=>Chip(avatar:const Icon(Icons.attach_file,size:14),label:Text(a['file_name'] as String,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:10)),visualDensity:VisualDensity.compact)).toList()));
+                return Padding(padding:const EdgeInsets.only(right:42,bottom:8),child:Wrap(spacing:6,runSpacing:4,children:attachments.data!.map((a)=>ActionChip(avatar:const Icon(Icons.open_in_new,size:14),label:Text(a['file_name'] as String,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:10)),visualDensity:VisualDensity.compact,onPressed:()=>_openAttachment(a))).toList()));
               },
             ),
           ])),
@@ -324,6 +325,20 @@ class _LoansPageState extends State<LoansPage>{
   }
   principal.dispose();
   interest.dispose();
+ }
+
+ Future<void> _openAttachment(Map<String,Object?> attachment) async {
+  final path = attachment['file_path'] as String?;
+  if (path == null || path.isEmpty) { message('مسیر فایل پیوست موجود نیست'); return; }
+  try {
+    await const MethodChannel('darma/attachments').invokeMethod<bool>('open', {
+      'path': path,
+    });
+  } on PlatformException catch (e) {
+    message(e.message ?? 'بازکردن فایل پیوست ممکن نشد');
+  } catch (e) {
+    message('بازکردن فایل پیوست ممکن نشد: $e');
+  }
  }
 
  Future<String?> _persistAttachment(PlatformFile file) async {
