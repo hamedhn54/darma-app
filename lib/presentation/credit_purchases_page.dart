@@ -43,6 +43,13 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
 
   void _notice(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
   String _money(Object? v) => formatPersianNumber(v ?? 0) + ' ریال';
+  bool _isPastDue(Object? value) {
+    final due=DateTime.tryParse(value?.toString()??'');
+    if(due==null)return false;
+    final now=DateTime.now();
+    return DateTime(due.year,due.month,due.day).isBefore(DateTime(now.year,now.month,now.day));
+  }
+
   String _date(Object? v) {
     final d = DateTime.tryParse(v?.toString() ?? '');
     if (d == null) return '—';
@@ -155,7 +162,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
       final paid=p['paid_amount'] as int? ?? 0;
       final amount=p['amount'] as int? ?? 0;
       final date=DateTime.tryParse(p['due_date']?.toString()??'');
-      final overdue=date!=null&&date.isBefore(DateTime.now())&&paid<amount;
+      final overdue=_isPastDue(p['due_date'])&&paid<amount;
       if(_filter=='pending')return paid==0&&!overdue;
       if(_filter=='partial')return paid>0&&paid<amount;
       if(_filter=='paid')return paid>=amount;
@@ -172,7 +179,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
         itemBuilder:(ctx,i){
           final p=list[i];final left=(p['amount'] as int)-(p['paid_amount'] as int);
           final due=DateTime.tryParse(p['due_date']?.toString()??'');
-          final overdue=due!=null&&due.isBefore(DateTime.now())&&left>0;
+          final overdue=_isPastDue(p['due_date'])&&left>0;
           return Card(elevation:0,child:ListTile(
             leading:CircleAvatar(child:Text(faDigits(p['installment_no'].toString()))),
             title:Text(p['purchase_title'].toString(),style:const TextStyle(fontWeight:FontWeight.w800)),
