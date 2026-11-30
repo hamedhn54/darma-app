@@ -369,6 +369,36 @@ class LoanNotificationService {
         await _saveTracked(idsKey, ids);
       }
 
+      const creditPurchaseIdsKey = 'credit_purchase_reminder_ids';
+      await _cancelTracked(creditPurchaseIdsKey);
+      final creditInstallments =
+          await DarmaDatabase.instance.getCreditPurchaseInstallments();
+      final creditIds = <int>[];
+      for (final row in creditInstallments) {
+        final remaining = (row['remaining_amount'] as num?)?.toInt() ?? 0;
+        if (remaining <= 0) continue;
+        final due = DateTime.tryParse(row['due_date'] as String? ?? '');
+        if (due == null) continue;
+        final installmentId = (row['id'] as num).toInt();
+        final purchaseId = (row['purchase_id'] as num).toInt();
+        final no = (row['installment_no'] as num?)?.toInt() ?? 0;
+        final purchaseTitle = row['purchase_title'] as String? ?? 'خرید اعتباری';
+        final platformName = row['platform_name'] as String? ?? 'پلتفرم';
+        await _scheduleDateReminders(
+          keyPrefix: 'credit_purchase:$purchaseId:installment:$installmentId',
+          title: 'یادآوری قسط خرید اعتباری',
+          bodyPrefix: 'قسط $no خرید «$purchaseTitle» از $platformName',
+          dueDate: due,
+          daysBefore: settings.defaultDaysBefore,
+          time: settings.defaultTime,
+          dueDay: settings.remindOnDueDay,
+          overdueDaily: settings.remindDailyWhenOverdue,
+          payload: 'credit_purchase:$purchaseId:$installmentId',
+          trackedIds: creditIds,
+        );
+      }
+      await _saveTracked(creditPurchaseIdsKey, creditIds);
+
       await _cancelTracked(_counterpartyIdsKey);
       if (settings.counterpartyReminders) {
         final people = await DarmaDatabase.instance.getPeople();
