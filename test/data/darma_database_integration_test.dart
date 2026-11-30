@@ -113,6 +113,24 @@ void main() {
       await upgraded.close();
     });
 
+    test('tracks actual registration time separately from transaction date', () async {
+      final historicalDate = DateTime(2024, 3, 12, 10);
+      await database.addSimpleTransaction(
+        title: 'تراکنش با تاریخ گذشته',
+        amount: 125000,
+        kind: 'income',
+        categoryAccountId: incomeId,
+        financialAccountId: bankOneId,
+        transactionDate: historicalDate,
+      );
+
+      final transaction = (await database.getTransactions()).first;
+      expect(DateTime.parse(transaction['created_at'] as String), historicalDate);
+      final recordedAt =
+          DateTime.parse(transaction['recorded_at'] as String).toLocal();
+      expect(recordedAt.difference(DateTime.now()).inMinutes.abs(), lessThan(2));
+    });
+
     test('manages people and calculates their signed ledger balance', () async {
       final personId = await database.createPerson(
         fullName: '  شخص آزمایشی  ',
