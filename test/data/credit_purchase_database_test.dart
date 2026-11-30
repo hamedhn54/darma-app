@@ -206,7 +206,8 @@ void main() {
     expect(purchase['status'], 'partial');
     expect(await db.getCreditPurchasePayments(purchaseId), hasLength(1));
     final installments = await db.getCreditPurchaseInstallments(purchaseId: purchaseId);
-    expect(installments.where((row) => row['status'] == 'paid'), hasLength(1));
+    expect(installments.where((row) => row['status'] == 'paid'), isEmpty);
+    expect(installments.where((row) => row['status'] == 'partial'), hasLength(1));
     final bank = (await db.getAccountSummaries()).singleWhere((a) => a['id'] == bankId);
     expect(bank['balance'], 970000);
   });
