@@ -2478,6 +2478,78 @@ class DarmaDatabase {
       WHERE p.purchase_id=? ORDER BY p.paid_at DESC,p.id DESC''',[purchaseId]);
   }
 
+  Future<void> deleteCreditPurchasePayment(int paymentId) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'credit_purchase_payments',
+        where: 'id = ?',
+        whereArgs: [paymentId],
+        limit: 1,
+      );
+      if (rows.isEmpty) throw StateError('پرداخت خرید اعتباری پیدا نشد');
+      final payment = rows.first;
+      final transactionId = payment['transaction_id'] as int;
+      final documents = await txn.query(
+        'journal_transactions',
+        where: "id = ? AND transaction_type = 'credit_purchase_payment'",
+        whereArgs: [transactionId],
+        limit: 1,
+      );
+      if (documents.isEmpty) throw StateError('سند حسابداری پرداخت قابل شناسایی نیست');
+      await _assertBalanced(txn, transactionId);
+
+      final allocations = await txn.query(
+        'credit_purchase_payment_allocations',
+        where: 'payment_id = ?',
+        whereArgs: [paymentId],
+      );
+      for (final allocation in allocations) {
+        final installmentId = allocation['installment_id'] as int;
+        final amount = (allocation['amount'] as num).toInt();
+        final installmentRows = await txn.query(
+          'credit_purchase_installments',
+          where: 'id = ?',
+          whereArgs: [installmentId],
+          limit: 1,
+        );
+        if (installmentRows.isEmpty) {
+          throw StateError('قسط تخصیص‌یافته پیدا نشد؛ حذف پرداخت متوقف شد');
+        }
+        final installment = installmentRows.first;
+        final paid = (installment['paid_amount'] as num).toInt() - amount;
+        if (paid < 0) throw StateError('تخصیص پرداخت با مانده قسط سازگار نیست');
+        final due = (installment['amount'] as num).toInt();
+        await txn.update('credit_purchase_installments', {
+          'paid_amount': paid,
+          'status': paid == 0 ? 'pending' : paid == due ? 'paid' : 'partial',
+        }, where: 'id = ?', whereArgs: [installmentId]);
+      }
+
+      // Removing the payment cascades its allocations and attachment metadata.
+      await txn.delete('credit_purchase_payments',
+          where: 'id = ?', whereArgs: [paymentId]);
+      await txn.delete('journal_entries',
+          where: 'transaction_id = ?', whereArgs: [transactionId]);
+      await txn.delete('journal_transactions',
+          where: 'id = ?', whereArgs: [transactionId]);
+
+      final purchaseId = payment['purchase_id'] as int;
+      final totals = (await txn.rawQuery('''
+        SELECT COALESCE(SUM(amount - paid_amount), 0) AS remaining,
+          COALESCE(SUM(paid_amount), 0) AS paid
+        FROM credit_purchase_installments WHERE purchase_id = ?
+      ''', [purchaseId])).first;
+      final remaining = (totals['remaining'] as num).toInt();
+      final paid = (totals['paid'] as num).toInt();
+      final status = remaining == 0 ? 'settled' : paid > 0 ? 'partial' : 'active';
+      await txn.update('credit_purchases', {
+        'status': status,
+        'updated_at': DateTime.now().toIso8601String(),
+      }, where: 'id = ?', whereArgs: [purchaseId]);
+    });
+  }
+
   Future<void> addCreditPurchasePaymentAttachment({required int paymentId,required String fileName,required String filePath,String? mimeType}) async {
     if(fileName.trim().isEmpty || filePath.trim().isEmpty) throw ArgumentError('مشخصات پیوست نامعتبر است');
     final db = await database;
