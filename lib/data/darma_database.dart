@@ -1021,6 +1021,9 @@ class DarmaDatabase {
       if (hasEntries > 0 && oldOpeningBalance != openingBalance) {
         throw StateError('این حساب گردش مالی دارد؛ تغییر موجودی اولیه مجاز نیست. برای اصلاح مانده از «مغایرت بانکی» استفاده کنید.');
       }
+      if (hasEntries > 0 && rows.first['account_kind'] != accountKind) {
+        throw StateError('نوع حسابی که گردش مالی دارد قابل تغییر نیست.');
+      }
       final duplicate = Sqflite.firstIntValue(await txn.rawQuery(
         'SELECT COUNT(*) FROM accounts WHERE name = ? AND type = ? AND parent_id = ? AND id != ?',
         [cleanName, 'asset', rows.first['parent_id'], id],
