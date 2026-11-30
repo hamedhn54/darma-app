@@ -41,6 +41,10 @@ class _BudgetsPageState extends State<BudgetsPage> {
     setState(() {
       accounts = a; budgets = b;
       if (selectedId == null || !a.any((x) => x['id'] == selectedId)) selectedId = a.isEmpty ? null : a.first['id'] as int;
+      if (amount.text.isEmpty && selectedId != null) {
+        final existing = b.where((x) => x['account_id'] == selectedId).toList();
+        if (existing.isNotEmpty) amount.text = existing.first['amount'].toString();
+      }
       loading = false;
     });
   }
@@ -61,6 +65,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
     var y = j.year, m = j.month + delta;
     while (m < 1) { m += 12; y--; }
     while (m > 12) { m -= 12; y++; }
+    amount.clear();
     setState(() => month = Jalali(y,m,1).toDateTime());
     load();
   }
@@ -134,7 +139,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
         ])),
         const SizedBox(height:10),
         SegmentedButton<String>(segments:const [ButtonSegment(value:'expense',label:Text('هزینه')),ButtonSegment(value:'income',label:Text('هدف درآمد'))],
-          selected:{type},onSelectionChanged:(v){setState(()=>type=v.first);selectedId=null;load();}),
+          selected:{type},onSelectionChanged:(v){amount.clear();setState(()=>type=v.first);selectedId=null;load();}),
         const SizedBox(height:10),
         Card(child:Padding(padding:const EdgeInsets.all(15),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           const Text('خلاصه عملکرد ماه',style:TextStyle(fontWeight:FontWeight.w900)),
@@ -153,12 +158,16 @@ class _BudgetsPageState extends State<BudgetsPage> {
         const SizedBox(height:8),
         DropdownButtonFormField<int>(value:selectedId,isExpanded:true,decoration:const InputDecoration(labelText:'سرفصل',border:OutlineInputBorder()),
           items:accounts.map((a)=>DropdownMenuItem<int>(value:a['id'] as int,child:Text((a['name'] as String)+' • '+level(a),overflow:TextOverflow.ellipsis))).toList(),
-          onChanged:(v)=>setState(()=>selectedId=v)),
+          onChanged:(v){
+            setState(()=>selectedId=v);
+            final existing = budgets.where((b)=>b['account_id']==v).toList();
+            amount.text = existing.isEmpty ? '' : existing.first['amount'].toString();
+          }),
         const SizedBox(height:8),
         Row(children:[
           Expanded(child:TextField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ به ریال',border:OutlineInputBorder()))),
           const SizedBox(width:8),
-          FilledButton(onPressed:save,child:const Text('ذخیره')),
+          FilledButton(onPressed:save,child:Text(budgets.any((b)=>b['account_id']==selectedId)?'اصلاح':'ذخیره')),
         ]),
         Align(alignment:Alignment.centerLeft,child:TextButton.icon(onPressed:transfer,icon:const Icon(Icons.swap_horiz),label:const Text('انتقال بودجه'))),
         const SizedBox(height:8),
