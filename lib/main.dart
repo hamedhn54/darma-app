@@ -994,7 +994,7 @@ class _DarmaHomeState extends State<DarmaHome> {
             ]),
             const SizedBox(height: 10),
             LinearProgressIndicator(
-              value: ratio.clamp(0.0, 1.0),
+              value: ratio.clamp(0.0, 1.0).toDouble(),
               minHeight: 6,
               color: ratio > 1 ? scheme.error : scheme.primary,
             ),
