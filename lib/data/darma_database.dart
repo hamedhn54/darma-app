@@ -2234,7 +2234,7 @@ class DarmaDatabase {
   }
 
   Future<void> updateCreditPurchase({
-    required int purchaseId, required String title, required int purchaseAmount,
+    required int purchaseId, required int platformId, required String title, required int purchaseAmount,
     required int categoryAccountId, required int installmentCount,
     required String period, required DateTime purchasedAt, required DateTime firstDueDate,
   }) async {
@@ -2254,7 +2254,7 @@ class DarmaDatabase {
       if(category.isEmpty) throw StateError('دسته هزینه معتبر نیست');
       final childCount=Sqflite.firstIntValue(await txn.rawQuery('SELECT COUNT(*) FROM accounts WHERE parent_id=?',[categoryAccountId]))??0;
       if(childCount>0) throw StateError('حساب تفصیلی هزینه را انتخاب کنید');
-      final platform=await txn.query('credit_platforms',where:'id=?',whereArgs:[purchase['platform_id']],limit:1);
+      final platform=await txn.query('credit_platforms',where:'id=?',whereArgs:[platformId],limit:1);
       if(platform.isEmpty) throw StateError('پلتفرم خرید پیدا نشد');
       final txId=purchase['transaction_id'] as int;
       await txn.update('journal_transactions',{
@@ -2281,7 +2281,7 @@ class DarmaDatabase {
         'title':name,'purchase_amount':purchaseAmount,'category_account_id':categoryAccountId,
         'installment_count':installmentCount,'period':period,
         'first_due_date':firstDueDate.toIso8601String(),'purchased_at':purchasedAt.toIso8601String(),
-        'status':'active','updated_at':DateTime.now().toIso8601String(),
+        'platform_id':platformId,'status':'active','updated_at':DateTime.now().toIso8601String(),
       },where:'id=?',whereArgs:[purchaseId]);
     });
   }
