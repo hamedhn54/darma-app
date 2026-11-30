@@ -1485,6 +1485,92 @@ class DarmaDatabase {
     });
   }
 
+  Future<void> deleteCounterpartySettlement(int settlementId) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'counterparty_settlements',
+        where: 'id = ?',
+        whereArgs: [settlementId],
+        limit: 1,
+      );
+      if (rows.isEmpty) throw StateError('تسویه موردنظر پیدا نشد');
+      final settlement = rows.first;
+      final itemRows = await txn.query(
+        'counterparty_items',
+        where: 'id = ?',
+        whereArgs: [settlement['item_id']],
+        limit: 1,
+      );
+      if (itemRows.isEmpty) throw StateError('پرونده مرتبط با تسویه پیدا نشد');
+      final item = itemRows.first;
+      final transactionId = settlement['transaction_id'] as int;
+      final expectedType = item['direction'] == 'receivable'
+          ? 'receivable_settlement'
+          : 'payable_settlement';
+      final documents = await txn.query(
+        'journal_transactions',
+        where: 'id = ? AND transaction_type = ?',
+        whereArgs: [transactionId, expectedType],
+        limit: 1,
+      );
+      if (documents.isEmpty) throw StateError('سند حسابداری تسویه قابل شناسایی نیست');
+      await _assertBalanced(txn, transactionId);
+
+      final restored = (item['remaining_amount'] as num).toInt() +
+          (settlement['amount'] as num).toInt();
+      final original = (item['original_amount'] as num).toInt();
+      if (restored > original) throw StateError('مبلغ تسویه با مانده پرونده سازگار نیست');
+      await txn.delete('counterparty_settlements',
+          where: 'id = ?', whereArgs: [settlementId]);
+      await txn.delete('journal_entries',
+          where: 'transaction_id = ?', whereArgs: [transactionId]);
+      await txn.delete('journal_transactions',
+          where: 'id = ?', whereArgs: [transactionId]);
+      await txn.update('counterparty_items', {
+        'remaining_amount': restored,
+        'status': restored == original ? 'open' : 'partial',
+        'updated_at': DateTime.now().toIso8601String(),
+      }, where: 'id = ?', whereArgs: [item['id']]);
+    });
+  }
+
+  Future<void> deleteCounterpartyItem(int itemId) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'counterparty_items',
+        where: 'id = ?',
+        whereArgs: [itemId],
+        limit: 1,
+      );
+      if (rows.isEmpty) throw StateError('پرونده طلب/بدهی پیدا نشد');
+      final item = rows.first;
+      final settlementCount = Sqflite.firstIntValue(await txn.rawQuery(
+        'SELECT COUNT(*) FROM counterparty_settlements WHERE item_id = ?',
+        [itemId],
+      )) ?? 0;
+      if (settlementCount > 0) {
+        throw StateError('این پرونده سابقه تسویه دارد؛ ابتدا تسویه‌ها را از تاریخچه حذف کنید');
+      }
+      final transactionId = item['created_transaction_id'] as int;
+      final direction = item['direction'] as String;
+      final documents = await txn.query(
+        'journal_transactions',
+        where: 'id = ? AND transaction_type = ?',
+        whereArgs: [transactionId, direction],
+        limit: 1,
+      );
+      if (documents.isEmpty) throw StateError('سند اولیه پرونده قابل شناسایی نیست');
+      await _assertBalanced(txn, transactionId);
+      await txn.delete('counterparty_items', where: 'id = ?', whereArgs: [itemId]);
+      await txn.delete('journal_entries',
+          where: 'transaction_id = ?', whereArgs: [transactionId]);
+      await txn.delete('journal_transactions',
+          where: 'id = ?', whereArgs: [transactionId]);
+    });
+  }
+
   Future<Map<String, Object?>> getPerson(int personId) async {
     final db = await database;
     final rows = await db.query(
