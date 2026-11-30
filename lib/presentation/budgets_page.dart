@@ -13,95 +13,249 @@ class _BudgetsPageState extends State<BudgetsPage> {
   DateTime month = DateTime.now();
   String type = 'expense';
   bool loading = true;
-  List<Map<String,Object?>> accounts = [], budgets = [];
-  int? selectedId;
-  final amount = TextEditingController();
+  bool onlyBudgeted = false;
+  List<Map<String, Object?>> accounts = [];
+  List<Map<String, Object?>> budgets = [];
+  Map<int, int> previousAmounts = {};
+  final expanded = <int>{};
+  final search = TextEditingController();
+  final scrollController = ScrollController();
   final money = NumberFormat('#,###', 'en_US');
 
   String get key {
     final j = Jalali.fromDateTime(month);
-    return j.year.toString().padLeft(4,'0') + '-' + j.month.toString().padLeft(2,'0');
+    return '${j.year.toString().padLeft(4, '0')}-${j.month.toString().padLeft(2, '0')}';
   }
+
+  String get previousKey {
+    final j = Jalali.fromDateTime(month);
+    final previous = j.month == 1 ? Jalali(j.year - 1, 12, 1) : Jalali(j.year, j.month - 1, 1);
+    return '${previous.year.toString().padLeft(4, '0')}-${previous.month.toString().padLeft(2, '0')}';
+  }
+
   String get monthLabel {
     final j = Jalali.fromDateTime(month);
-    const names = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
-    return names[j.month-1] + ' ' + j.year.toString();
+    const names = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+    return '${names[j.month - 1]} ${j.year}';
+  }
+
+  String get previousMonthLabel {
+    final j = Jalali.fromDateTime(month);
+    final p = j.month == 1 ? Jalali(j.year - 1, 12, 1) : Jalali(j.year, j.month - 1, 1);
+    const names = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+    return '${names[p.month - 1]} ${p.year}';
   }
 
   @override
-  void initState() { super.initState(); load(); }
+  void initState() {
+    super.initState();
+    load();
+  }
+
   @override
-  void dispose() { amount.dispose(); super.dispose(); }
+  void dispose() {
+    search.dispose();
+    scrollController.dispose();
+    super.dispose();
+  }
+
+  int parse(String value) => int.tryParse(value.replaceAll(',', '').replaceAll('٬', '').trim()) ?? 0;
+  void message(String value) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
 
   Future<void> load() async {
-    setState(() => loading = true);
-    final a = await DarmaDatabase.instance.getBudgetAccounts(type);
-    final b = (await DarmaDatabase.instance.getMonthlyBudgets(key)).where((x) => x['account_type'] == type).toList();
+    if (mounted) setState(() => loading = true);
+    final db = DarmaDatabase.instance;
+    final a = await db.getBudgetAccounts(type);
+    final currentRows = (await db.getMonthlyBudgets(key))
+        .where((x) => x['account_type'] == type).toList();
+    // Exact previous Jalali month only; no fallback to the oldest/most recent record.
+    final previousRows = (await db.getMonthlyBudgets(previousKey))
+        .where((x) => x['account_type'] == type);
+    final previous = <int, int>{
+      for (final row in previousRows)
+        row['account_id'] as int: (row['amount'] as num).toInt(),
+    };
     if (!mounted) return;
     setState(() {
-      accounts = a; budgets = b;
-      if (selectedId == null || !a.any((x) => x['id'] == selectedId)) selectedId = a.isEmpty ? null : a.first['id'] as int;
-      if (amount.text.isEmpty && selectedId != null) {
-        final existing = b.where((x) => x['account_id'] == selectedId).toList();
-        if (existing.isNotEmpty) amount.text = existing.first['amount'].toString();
-      }
+      accounts = a;
+      budgets = currentRows;
+      previousAmounts = previous;
       loading = false;
     });
   }
 
-  int parse(String value) => int.tryParse(value.replaceAll(',', '').replaceAll('٬','').trim()) ?? 0;
-  void message(String value) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
-
-  Future<void> save() async {
-    if (selectedId == null || parse(amount.text) <= 0) { message('سرفصل و مبلغ معتبر را انتخاب کنید'); return; }
-    try {
-      await DarmaDatabase.instance.saveMonthlyBudget(monthKey:key, accountId:selectedId!, amount:parse(amount.text));
-      amount.clear(); await load();
-    } catch (e) { message(e.toString()); }
-  }
-
   void shiftMonth(int delta) {
     final j = Jalali.fromDateTime(month);
-    var y = j.year, m = j.month + delta;
-    while (m < 1) { m += 12; y--; }
-    while (m > 12) { m -= 12; y++; }
-    amount.clear();
-    setState(() => month = Jalali(y,m,1).toDateTime());
+    var year = j.year;
+    var monthNumber = j.month + delta;
+    while (monthNumber < 1) { monthNumber += 12; year--; }
+    while (monthNumber > 12) { monthNumber -= 12; year++; }
+    setState(() => month = Jalali(year, monthNumber, 1).toDateTime());
     load();
   }
 
-  Future<void> deleteBudget(Map<String,Object?> row) async {
-    final ok = await showDialog<bool>(context:context, builder:(c)=>AlertDialog(
-      title:const Text('حذف بودجه'),
-      content:Text('بودجه «' + (row['account_name'] as String) + '» حذف شود؟ سابقه تغییر حفظ می‌شود.'),
-      actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),
-        FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('حذف'))]));
-    if (ok == true) { await DarmaDatabase.instance.deleteMonthlyBudget(row['id'] as int); await load(); }
+  Map<int, Map<String, Object?>> get budgetByAccount => {
+    for (final row in budgets) row['account_id'] as int: row,
+  };
+
+  String level(Map<String, Object?> account) {
+    final value = account['level'] as int? ?? 0;
+    return value == 0 ? 'کل' : value == 1 ? 'معین' : 'تفصیلی';
+  }
+
+  Future<void> editBudget(Map<String, Object?> account) async {
+    final id = account['id'] as int;
+    final existing = budgetByAccount[id];
+    final controller = TextEditingController(
+      text: existing == null ? '' : (existing['amount'] as num).toInt().toString(),
+    );
+    final value = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(existing == null ? 'تخصیص بودجه' : 'اصلاح بودجه'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(account['name'] as String, style: const TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'مبلغ به ریال', border: OutlineInputBorder()),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('انصراف')),
+          FilledButton(
+            onPressed: () {
+              final amount = parse(controller.text);
+              if (amount <= 0) return;
+              Navigator.pop(dialogContext, amount);
+            },
+            child: const Text('ذخیره'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (value == null) return;
+    try {
+      await DarmaDatabase.instance.saveMonthlyBudget(
+        monthKey: key,
+        accountId: id,
+        amount: value,
+      );
+      // Keep the current branch expanded and the edited account selected in place.
+      setState(() {
+        expanded.addAll(_ancestorIds(id));
+      });
+      await load();
+      if (mounted) message('بودجه «${account['name']}» ثبت شد');
+    } catch (e) {
+      if (mounted) message(e.toString().replaceFirst('Bad state: ', ''));
+    }
+  }
+
+  Set<int> _ancestorIds(int id) {
+    final result = <int>{};
+    int? current = id;
+    while (current != null) {
+      final row = accounts.where((a) => a['id'] == current).firstOrNull;
+      if (row == null) break;
+      final parent = row['parent_id'] as int?;
+      if (parent != null) result.add(parent);
+      current = parent;
+    }
+    return result;
+  }
+
+  Future<void> deleteBudget(Map<String, Object?> row) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('حذف بودجه'),
+        content: Text('بودجه «${row['account_name']}» حذف شود؟ سابقه تغییر حفظ می‌شود.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('انصراف')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('حذف')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await DarmaDatabase.instance.deleteMonthlyBudget(row['id'] as int);
+      await load();
+      if (mounted) message('بودجه حذف شد');
+    }
   }
 
   Future<void> transfer() async {
-    if (budgets.isEmpty || accounts.length < 2) { message('ابتدا برای یک سرفصل بودجه تعریف کنید'); return; }
+    if (budgets.isEmpty || accounts.length < 2) {
+      message('ابتدا برای یک سرفصل بودجه تعریف کنید');
+      return;
+    }
     final amountController = TextEditingController();
     var from = budgets.first['account_id'] as int;
-    int? to = accounts.firstWhere((a)=>a['id'] != from)['id'] as int;
-    final ok = await showDialog<bool>(context:context, builder:(c)=>StatefulBuilder(builder:(c,setDialog)=>AlertDialog(
-      title:const Text('انتقال بودجه'),
-      content:Column(mainAxisSize:MainAxisSize.min,children:[
-        DropdownButtonFormField<int>(value:from,isExpanded:true,decoration:const InputDecoration(labelText:'از سرفصل'),
-          items:budgets.map((b)=>DropdownMenuItem(value:b['account_id'] as int,child:Text(b['account_name'] as String))).toList(),
-          onChanged:(v){if(v!=null)setDialog(()=>from=v);}),
-        const SizedBox(height:10),
-        DropdownButtonFormField<int>(value:to,isExpanded:true,decoration:const InputDecoration(labelText:'به سرفصل'),
-          items:accounts.where((a)=>a['id']!=from).map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'] as String))).toList(),
-          onChanged:(v)=>setDialog(()=>to=v)),
-        const SizedBox(height:10),
-        TextField(controller:amountController,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ به ریال')),
-      ]),
-      actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),
-        FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('انتقال'))])));
-    if(ok==true && to!=null) {
-      try { await DarmaDatabase.instance.transferMonthlyBudget(monthKey:key,fromAccountId:from,toAccountId:to!,amount:parse(amountController.text)); await load(); }
-      catch(e) { message(e.toString()); }
+    int? to = accounts.firstWhere((a) => a['id'] != from)['id'] as int;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setDialog) => AlertDialog(
+          title: const Text('انتقال بودجه'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<int>(
+                value: from,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'از سرفصل'),
+                items: budgets.map((b) => DropdownMenuItem(
+                  value: b['account_id'] as int,
+                  child: Text(b['account_name'] as String),
+                )).toList(),
+                onChanged: (v) { if (v != null) setDialog(() => from = v); },
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<int>(
+                value: to,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'به سرفصل'),
+                items: accounts.where((a) => a['id'] != from).map((a) => DropdownMenuItem(
+                  value: a['id'] as int,
+                  child: Text(a['name'] as String),
+                )).toList(),
+                onChanged: (v) => setDialog(() => to = v),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: amountController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'مبلغ به ریال'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('انصراف')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('انتقال')),
+          ],
+        ),
+      ),
+    );
+    if (ok == true && to != null) {
+      try {
+        await DarmaDatabase.instance.transferMonthlyBudget(
+          monthKey: key,
+          fromAccountId: from,
+          toAccountId: to!,
+          amount: parse(amountController.text),
+        );
+        await load();
+        if (mounted) message('انتقال بودجه انجام شد');
+      } catch (e) {
+        if (mounted) message(e.toString().replaceFirst('Bad state: ', ''));
+      }
     }
     amountController.dispose();
   }
@@ -109,93 +263,373 @@ class _BudgetsPageState extends State<BudgetsPage> {
   Future<void> history() async {
     final rows = await DarmaDatabase.instance.getBudgetHistory(key);
     if (!mounted) return;
-    showModalBottomSheet(context:context,isScrollControlled:true,builder:(c)=>SafeArea(child:SizedBox(height:430,
-      child:Column(children:[
-        const Padding(padding:EdgeInsets.all(16),child:Text('تاریخچه تغییرات بودجه',style:TextStyle(fontSize:16,fontWeight:FontWeight.w900))),
-        Expanded(child:rows.isEmpty?const Center(child:Text('سابقه‌ای ثبت نشده است')):ListView.builder(itemCount:rows.length,
-          itemBuilder:(c,i){final r=rows[i]; const labels={'create':'ثبت بودجه','update':'اصلاح بودجه','delete':'حذف بودجه','transfer_in':'دریافت انتقال','transfer_out':'انتقال به سرفصل دیگر'};
-            return ListTile(title:Text(r['account_name'] as String? ?? 'سرفصل'),subtitle:Text(labels[r['action'] as String] ?? ''),
-              trailing:Text(money.format(r['amount'])+' ریال'));})),
-      ]))));
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: SizedBox(
+          height: 430,
+          child: Column(
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('تاریخچه تغییرات بودجه', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+              ),
+              Expanded(
+                child: rows.isEmpty
+                    ? const Center(child: Text('سابقه‌ای ثبت نشده است'))
+                    : ListView.builder(
+                        itemCount: rows.length,
+                        itemBuilder: (c, i) {
+                          final row = rows[i];
+                          const labels = {
+                            'create': 'ثبت بودجه',
+                            'update': 'اصلاح بودجه',
+                            'delete': 'حذف بودجه',
+                            'transfer_in': 'دریافت انتقال',
+                            'transfer_out': 'انتقال به سرفصل دیگر',
+                          };
+                          return ListTile(
+                            title: Text(row['account_name'] as String? ?? 'سرفصل'),
+                            subtitle: Text(labels[row['action'] as String] ?? ''),
+                            trailing: Text('${money.format(row['amount'])} ریال'),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
-  String level(Map<String,Object?> a) => (a['level']==0?'کل':a['level']==1?'معین':'تفصیلی');
+  bool _hasBudgetInSubtree(
+    int id,
+    Map<int, List<Map<String, Object?>>> children,
+    Set<int> budgetIds,
+  ) {
+    if (budgetIds.contains(id)) return true;
+    for (final child in children[id] ?? const <Map<String, Object?>>[]) {
+      if (_hasBudgetInSubtree(child['id'] as int, children, budgetIds)) return true;
+    }
+    return false;
+  }
+
+  bool _matchesTree(
+    Map<String, Object?> account,
+    Map<int, List<Map<String, Object?>>> children,
+    Map<int, Map<String, Object?>> budgetMap,
+    String query,
+  ) {
+    final id = account['id'] as int;
+    if (onlyBudgeted && budgetMap.containsKey(id)) return true;
+    if (query.isNotEmpty && (account['name'] as String).toLowerCase().contains(query)) return true;
+    return (children[id] ?? const <Map<String, Object?>>[]).any(
+      (child) => _matchesTree(child, children, budgetMap, query),
+    );
+  }
+
+  Widget _buildAccountNode({
+    required Map<String, Object?> account,
+    required int depth,
+    required Map<int, List<Map<String, Object?>>> children,
+    required Map<int, Map<String, Object?>> budgetMap,
+    required Set<int> budgetIds,
+    required String query,
+    required ColorScheme scheme,
+  }) {
+    final id = account['id'] as int;
+    final childRows = children[id] ?? const <Map<String, Object?>>[];
+    final hasChildren = childRows.isNotEmpty;
+    final ownBudget = budgetMap[id];
+    final previous = previousAmounts[id] ?? 0;
+    final isExpanded = query.isNotEmpty || expanded.contains(id);
+    final hasDescendantBudget = childRows.any(
+      (child) => _hasBudgetInSubtree(child['id'] as int, children, budgetIds),
+    );
+    final hasAncestorBudget = _ancestorIds(id).any(budgetIds.contains);
+    final blockedByHierarchy = ownBudget == null && (hasAncestorBudget || hasDescendantBudget);
+    final actual = (ownBudget?['actual'] as num?)?.toInt() ?? 0;
+    final currentAmount = (ownBudget?['amount'] as num?)?.toInt() ?? 0;
+    final remaining = currentAmount - actual;
+    final ratio = currentAmount == 0 ? 0.0 : actual / currentAmount;
+
+    final visibleChildren = childRows.where(
+      (child) => _matchesTree(child, children, budgetMap, query),
+    ).toList();
+
+    return Column(
+      children: [
+        Card(
+          margin: EdgeInsets.only(top: 6, right: depth * 13.0),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    if (hasChildren)
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: isExpanded ? 'بستن زیرمجموعه' : 'نمایش زیرمجموعه',
+                        onPressed: () => setState(() {
+                          if (expanded.contains(id)) {
+                            expanded.remove(id);
+                          } else {
+                            expanded.add(id);
+                          }
+                        }),
+                        icon: Icon(isExpanded ? Icons.expand_more : Icons.chevron_left),
+                      )
+                    else
+                      const SizedBox(width: 40),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            account['name'] as String,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          Text(
+                            '${level(account)}  •  بودجه ${previousMonthLabel}: ${money.format(previous)} ریال',
+                            style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (ownBudget != null)
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: 'حذف بودجه',
+                        onPressed: () => deleteBudget(ownBudget),
+                        icon: Icon(Icons.delete_outline, color: scheme.error, size: 20),
+                      ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: ownBudget == null ? 'تخصیص بودجه' : 'اصلاح بودجه',
+                      onPressed: blockedByHierarchy ? null : () => editBudget(account),
+                      icon: Icon(
+                        ownBudget == null ? Icons.add_circle_outline : Icons.edit_outlined,
+                        color: blockedByHierarchy ? scheme.onSurface.withValues(alpha: 0.3) : scheme.primary,
+                      ),
+                    ),
+                  ],
+                ),
+                if (ownBudget != null) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(right: 44, left: 6, top: 4),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text('مصوب: ${money.format(currentAmount)}', style: const TextStyle(fontSize: 11))),
+                        Expanded(child: Text('عملکرد: ${money.format(actual)}', style: const TextStyle(fontSize: 11))),
+                        Expanded(
+                          child: Text(
+                            (remaining >= 0 ? 'مانده: ' : 'اضافه: ') + money.format(remaining.abs()),
+                            style: TextStyle(fontSize: 11, color: remaining < 0 ? scheme.error : scheme.onSurface),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 44, left: 8, top: 6),
+                    child: LinearProgressIndicator(
+                      value: ratio.clamp(0.0, 1.0).toDouble(),
+                      color: ratio > 1 ? scheme.error : scheme.primary,
+                      minHeight: 5,
+                    ),
+                  ),
+                ],
+                if (blockedByHierarchy)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 44, top: 4),
+                    child: Text(
+                      hasAncestorBudget
+                          ? 'بودجه سرفصل والد فعال است'
+                          : 'برای یکی از زیرمجموعه‌ها بودجه ثبت شده است',
+                      style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (hasChildren && isExpanded)
+          ...visibleChildren.map((child) => _buildAccountNode(
+            account: child,
+            depth: depth + 1,
+            children: children,
+            budgetMap: budgetMap,
+            budgetIds: budgetIds,
+            query: query,
+            scheme: scheme,
+          )),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final totalBudget = budgets.fold<int>(0,(s,b)=>s+(b['amount'] as int));
-    final totalActual = budgets.fold<int>(0,(s,b)=>s+((b['actual'] as num?)?.toInt() ?? 0));
-    final ratio = totalBudget==0?0.0:totalActual/totalBudget;
-    final remaining = totalBudget-totalActual;
+    final totalBudget = budgets.fold<int>(0, (sum, row) => sum + (row['amount'] as num).toInt());
+    final totalActual = budgets.fold<int>(0, (sum, row) => sum + ((row['actual'] as num?)?.toInt() ?? 0));
+    final ratio = totalBudget == 0 ? 0.0 : totalActual / totalBudget;
+    final remaining = totalBudget - totalActual;
+    final budgetMap = budgetByAccount;
+    final budgetIds = budgetMap.keys.toSet();
+    final children = <int, List<Map<String, Object?>>>{};
+    final roots = <Map<String, Object?>>[];
+    for (final account in accounts) {
+      final parentId = account['parent_id'] as int?;
+      if (parentId == null) {
+        roots.add(account);
+      } else {
+        (children[parentId] ??= []).add(account);
+      }
+    }
+    final query = search.text.trim().toLowerCase();
+    final visibleRoots = roots.where(
+      (root) => _matchesTree(root, children, budgetMap, query),
+    ).toList();
+
     return Scaffold(
-      appBar:AppBar(title:const Text('بودجه‌بندی ماهانه',style:TextStyle(fontWeight:FontWeight.w900)),
-        actions:[IconButton(onPressed:history,tooltip:'تاریخچه',icon:const Icon(Icons.history))]),
-      body:RefreshIndicator(onRefresh:load,child:ListView(padding:const EdgeInsets.all(16),children:[
-        Card(child:Row(children:[
-          IconButton(onPressed:()=>shiftMonth(-1),icon:const Icon(Icons.chevron_right)),
-          Expanded(child:Center(child:Text(monthLabel,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:17)))),
-          IconButton(onPressed:()=>shiftMonth(1),icon:const Icon(Icons.chevron_left)),
-        ])),
-        const SizedBox(height:10),
-        SegmentedButton<String>(segments:const [ButtonSegment(value:'expense',label:Text('هزینه')),ButtonSegment(value:'income',label:Text('هدف درآمد'))],
-          selected:{type},onSelectionChanged:(v){amount.clear();setState(()=>type=v.first);selectedId=null;load();}),
-        const SizedBox(height:10),
-        Card(child:Padding(padding:const EdgeInsets.all(15),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          const Text('خلاصه عملکرد ماه',style:TextStyle(fontWeight:FontWeight.w900)),
-          const SizedBox(height:12),
-          Row(children:[
-            Expanded(child:Text('بودجه مصوب\n'+money.format(totalBudget)+' ریال',style:const TextStyle(height:1.8))),
-            Expanded(child:Text((type=='expense'?'عملکرد واقعی\n':'درآمد واقعی\n')+money.format(totalActual)+' ریال',style:const TextStyle(height:1.8))),
-          ]),
-          LinearProgressIndicator(value:ratio.clamp(0.0,1.0).toDouble(),minHeight:7,color:ratio>1?scheme.error:scheme.primary),
-          const SizedBox(height:7),
-          Text((remaining>=0?'مانده: ':'انحراف: ')+money.format(remaining.abs())+' ریال  •  '+(ratio*100).round().toString()+'٪',
-            style:TextStyle(fontWeight:FontWeight.w800,color:remaining<0?scheme.error:scheme.onSurface)),
-        ]))),
-        const SizedBox(height:16),
-        Text(type=='expense'?'ثبت بودجه هزینه':'ثبت هدف درآمد',style:const TextStyle(fontWeight:FontWeight.w900)),
-        const SizedBox(height:8),
-        DropdownButtonFormField<int>(value:selectedId,isExpanded:true,decoration:const InputDecoration(labelText:'سرفصل',border:OutlineInputBorder()),
-          items:accounts.map((a)=>DropdownMenuItem<int>(value:a['id'] as int,child:Text((a['name'] as String)+' • '+level(a),overflow:TextOverflow.ellipsis))).toList(),
-          onChanged:(v){
-            setState(()=>selectedId=v);
-            final existing = budgets.where((b)=>b['account_id']==v).toList();
-            amount.text = existing.isEmpty ? '' : existing.first['amount'].toString();
-          }),
-        const SizedBox(height:8),
-        Row(children:[
-          Expanded(child:TextField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ به ریال',border:OutlineInputBorder()))),
-          const SizedBox(width:8),
-          FilledButton(onPressed:save,child:Text(budgets.any((b)=>b['account_id']==selectedId)?'اصلاح':'ذخیره')),
-        ]),
-        Align(alignment:Alignment.centerLeft,child:TextButton.icon(onPressed:transfer,icon:const Icon(Icons.swap_horiz),label:const Text('انتقال بودجه'))),
-        const SizedBox(height:8),
-        Row(children:[const Expanded(child:Text('بودجه‌های این ماه',style:TextStyle(fontWeight:FontWeight.w900,fontSize:15))),
-          Text(budgets.length.toString()+' سرفصل',style:TextStyle(color:scheme.onSurfaceVariant,fontSize:11))]),
-        if(loading) const Padding(padding:EdgeInsets.all(24),child:Center(child:CircularProgressIndicator()))
-        else if(budgets.isEmpty) const Card(child:Padding(padding:EdgeInsets.all(22),child:Center(child:Text('برای این ماه بودجه‌ای ثبت نشده است'))))
-        else ...budgets.map((b){
-          final limit=b['amount'] as int, actual=(b['actual'] as num?)?.toInt()??0;
-          final left=limit-actual, percent=limit==0?0.0:actual/limit;
-          return Card(margin:const EdgeInsets.only(top:8),child:Padding(padding:const EdgeInsets.all(12),child:Column(children:[
-            Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-              Text(b['account_name'] as String,style:const TextStyle(fontWeight:FontWeight.w900)),
-              Text(level(b),style:TextStyle(fontSize:10,color:scheme.onSurfaceVariant)),
-            ])),IconButton(onPressed:()=>deleteBudget(b),icon:Icon(Icons.delete_outline,color:scheme.error))]),
-            Row(children:[
-              Expanded(child:Text('مصوب: '+money.format(limit))),
-              Expanded(child:Text('عملکرد: '+money.format(actual))),
-              Expanded(child:Text((left>=0?'مانده: ':'اضافه: ')+money.format(left.abs()),style:TextStyle(color:left<0?scheme.error:scheme.onSurface))),
-            ]),
-            const SizedBox(height:8),
-            LinearProgressIndicator(value:percent.clamp(0.0,1.0),color:percent>1?scheme.error:scheme.primary),
-            Align(alignment:Alignment.centerLeft,child:Text((percent*100).round().toString()+'٪',style:const TextStyle(fontSize:10))),
-          ])));
-        }),
-        const SizedBox(height:12),
-        Text('عبور از سقف بودجه فقط هشدار است و مانع ثبت تراکنش نمی‌شود.',style:TextStyle(fontSize:11,color:scheme.onSurfaceVariant)),
-      ]))),
+      appBar: AppBar(
+        title: const Text('بودجه‌بندی ماهانه', style: TextStyle(fontWeight: FontWeight.w900)),
+        actions: [
+          IconButton(onPressed: history, tooltip: 'تاریخچه', icon: const Icon(Icons.history)),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: load,
+        child: ListView(
+          controller: scrollController,
+          padding: const EdgeInsets.all(16),
+          children: [
+            Card(
+              child: Row(
+                children: [
+                  IconButton(onPressed: () => shiftMonth(-1), icon: const Icon(Icons.chevron_right)),
+                  Expanded(child: Center(child: Text(monthLabel, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)))),
+                  IconButton(onPressed: () => shiftMonth(1), icon: const Icon(Icons.chevron_left)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'expense', label: Text('هزینه')),
+                ButtonSegment(value: 'income', label: Text('هدف درآمد')),
+              ],
+              selected: {type},
+              onSelectionChanged: (value) {
+                setState(() {
+                  type = value.first;
+                  expanded.clear();
+                  search.clear();
+                });
+                load();
+              },
+            ),
+            const SizedBox(height: 10),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(15),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text('خلاصه عملکرد ماه', style: TextStyle(fontWeight: FontWeight.w900)),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(child: Text('بودجه مصوب\n${money.format(totalBudget)} ریال', style: const TextStyle(height: 1.8))),
+                        Expanded(child: Text((type == 'expense' ? 'عملکرد واقعی\n' : 'درآمد واقعی\n') + '${money.format(totalActual)} ریال', style: const TextStyle(height: 1.8))),
+                      ],
+                    ),
+                    LinearProgressIndicator(
+                      value: ratio.clamp(0.0, 1.0).toDouble(),
+                      minHeight: 7,
+                      color: ratio > 1 ? scheme.error : scheme.primary,
+                    ),
+                    const SizedBox(height: 7),
+                    Text(
+                      (remaining >= 0 ? 'مانده: ' : 'انحراف: ') + '${money.format(remaining.abs())} ریال  •  ${(ratio * 100).round()}٪',
+                      style: TextStyle(fontWeight: FontWeight.w800, color: remaining < 0 ? scheme.error : scheme.onSurface),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                const Expanded(child: Text('سرفصل‌ها و تخصیص بودجه', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15))),
+                TextButton.icon(
+                  onPressed: transfer,
+                  icon: const Icon(Icons.swap_horiz, size: 18),
+                  label: const Text('انتقال'),
+                ),
+              ],
+            ),
+            TextField(
+              controller: search,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'جست‌وجوی سرفصل',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: search.text.isEmpty
+                    ? null
+                    : IconButton(onPressed: () { search.clear(); setState(() {}); }, icon: const Icon(Icons.close)),
+                border: const OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('فقط سرفصل‌های دارای بودجه', style: TextStyle(fontSize: 12)),
+              value: onlyBudgeted,
+              onChanged: (value) => setState(() => onlyBudgeted = value),
+            ),
+            Row(
+              children: [
+                Expanded(child: Text('بودجه ماه قبل: $previousMonthLabel', style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant))),
+                TextButton(
+                  onPressed: () => setState(() {
+                    if (expanded.isEmpty) {
+                      expanded.addAll(roots.where((r) => children[(r['id'] as int)]?.isNotEmpty ?? false).map((r) => r['id'] as int));
+                    } else {
+                      expanded.clear();
+                    }
+                  }),
+                  child: Text(expanded.isEmpty ? 'بازکردن گروه‌ها' : 'بستن گروه‌ها'),
+                ),
+              ],
+            ),
+            if (loading)
+              const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+            else if (visibleRoots.isEmpty)
+              const Card(child: Padding(padding: EdgeInsets.all(22), child: Center(child: Text('سرفصلی برای نمایش وجود ندارد'))))
+            else
+              ...visibleRoots.map((root) => _buildAccountNode(
+                account: root,
+                depth: 0,
+                children: children,
+                budgetMap: budgetMap,
+                budgetIds: budgetIds,
+                query: query,
+                scheme: scheme,
+              )),
+            const SizedBox(height: 12),
+            Text(
+              'بودجه ماه قبل فقط برای مقایسه نمایش داده می‌شود. بودجه‌گذاری هم‌زمان روی سرفصل والد و زیرمجموعه مجاز نیست و عبور از سقف بودجه مانع ثبت تراکنش نمی‌شود.',
+              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
