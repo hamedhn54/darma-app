@@ -300,6 +300,7 @@ class BackupRestoreService {
         // Keep the successful restore even if stale rollback files cannot be cleaned.
       }
     } catch (_) {
+      await DarmaDatabase.instance.closeForMaintenance();
       if (newAttachmentsMoved && await currentAttachments.exists()) {
         await currentAttachments.delete(recursive: true);
       }
