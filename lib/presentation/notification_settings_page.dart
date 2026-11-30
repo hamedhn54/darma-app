@@ -83,6 +83,15 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
 
   Future<void> _test() async {
     try {
+      final granted =
+          await LoanNotificationService.instance.requestPermission();
+      if (!granted) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('برای نمایش اعلان آزمایشی باید مجوز اعلان را فعال کنید')),
+        );
+        return;
+      }
       await LoanNotificationService.instance.showTestNotification();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
