@@ -4,6 +4,10 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+dependencies {
+    implementation("androidx.core:core:1.15.0")
+}
+
 android {
     namespace = "com.hamedhn.darma"
     compileSdk = 36
