@@ -174,4 +174,41 @@ void main() {
       throwsStateError,
     );
   });
+  test('deleting a credit payment restores installment allocations and cash balance', () async {
+    final platformId = await db.createCreditPlatform(name: 'اعتبار قابل برگشت');
+    final purchaseId = await db.createCreditPurchase(
+      platformId: platformId,
+      title: 'خرید برای آزمون حذف پرداخت',
+      purchaseAmount: 100000,
+      categoryAccountId: expenseId,
+      installmentCount: 3,
+      period: 'monthly',
+      purchasedAt: DateTime(2026, 1, 1),
+      firstDueDate: DateTime(2026, 2, 1),
+    );
+    final firstPayment = await db.payCreditPurchase(
+      purchaseId: purchaseId,
+      amount: 70000,
+      financialAccountId: bankId,
+      feeAmount: 500,
+    );
+    await db.payCreditPurchase(
+      purchaseId: purchaseId,
+      amount: 30000,
+      financialAccountId: bankId,
+    );
+    expect((await db.getCreditPurchases()).single['remaining_amount'], 0);
+
+    await db.deleteCreditPurchasePayment(firstPayment);
+    final purchase = (await db.getCreditPurchases()).single;
+    expect(purchase['remaining_amount'], 70000);
+    expect(purchase['paid_amount'], 30000);
+    expect(purchase['status'], 'partial');
+    expect(await db.getCreditPurchasePayments(purchaseId), hasLength(1));
+    final installments = await db.getCreditPurchaseInstallments(purchaseId: purchaseId);
+    expect(installments.where((row) => row['status'] == 'paid'), hasLength(1));
+    final bank = (await db.getAccountSummaries()).singleWhere((a) => a['id'] == bankId);
+    expect(bank['balance'], 970000);
+  });
+
 }
