@@ -78,6 +78,16 @@ void main() {
       "SELECT COUNT(*) FROM journal_transactions WHERE transaction_type = 'bank_reconciliation'",
     ));
     expect(count, 0);
+    await expectLater(
+      database.updateFinancialAccount(
+        id: bankAccountId,
+        name: 'حساب بانکی آزمایشی',
+        accountKind: 'cash',
+        openingBalance: 100000,
+      ),
+      throwsStateError,
+    );
+    await expectLater(database.deleteAccount(bankAccountId), throwsStateError);
   });
 
   test('opening balance and account kind cannot be rewritten after ledger activity', () async {
