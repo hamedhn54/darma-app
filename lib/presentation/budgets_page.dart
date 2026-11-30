@@ -163,7 +163,13 @@ class _BudgetsPageState extends State<BudgetsPage> {
     final result = <int>{};
     int? current = id;
     while (current != null) {
-      final row = accounts.where((a) => a['id'] == current).firstOrNull;
+      Map<String, Object?>? row;
+      for (final account in accounts) {
+        if (account['id'] == current) {
+          row = account;
+          break;
+        }
+      }
       if (row == null) break;
       final parent = row['parent_id'] as int?;
       if (parent != null) result.add(parent);
@@ -316,18 +322,37 @@ class _BudgetsPageState extends State<BudgetsPage> {
     return false;
   }
 
+  bool _treeHasBudget(
+    Map<String, Object?> account,
+    Map<int, List<Map<String, Object?>>> children,
+    Map<int, Map<String, Object?>> budgetMap,
+  ) {
+    final id = account['id'] as int;
+    return budgetMap.containsKey(id) ||
+        (children[id] ?? const <Map<String, Object?>>[]).any(
+          (child) => _treeHasBudget(child, children, budgetMap),
+        );
+  }
+
+  bool _treeMatchesQuery(
+    Map<String, Object?> account,
+    Map<int, List<Map<String, Object?>>> children,
+    String query,
+  ) {
+    if (query.isEmpty || (account['name'] as String).toLowerCase().contains(query)) return true;
+    return (children[account['id'] as int] ?? const <Map<String, Object?>>[]).any(
+      (child) => _treeMatchesQuery(child, children, query),
+    );
+  }
+
   bool _matchesTree(
     Map<String, Object?> account,
     Map<int, List<Map<String, Object?>>> children,
     Map<int, Map<String, Object?>> budgetMap,
     String query,
   ) {
-    final id = account['id'] as int;
-    if (onlyBudgeted && budgetMap.containsKey(id)) return true;
-    if (query.isNotEmpty && (account['name'] as String).toLowerCase().contains(query)) return true;
-    return (children[id] ?? const <Map<String, Object?>>[]).any(
-      (child) => _matchesTree(child, children, budgetMap, query),
-    );
+    final budgetMatch = !onlyBudgeted || _treeHasBudget(account, children, budgetMap);
+    return budgetMatch && _treeMatchesQuery(account, children, query);
   }
 
   Widget _buildAccountNode({
