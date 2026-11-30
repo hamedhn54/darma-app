@@ -58,6 +58,19 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
     });
   }
 
+  Future<void> _pickDailyActivityTime() async {
+    final parts = _settings.dailyActivityTime.split(':');
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
+      helpText: 'ساعت یادآوری ثبت فعالیت روزانه',
+    );
+    if (picked == null) return;
+    setState(() => _settings = _settings.copyWith(
+      dailyActivityTime: '\${picked.hour.toString().padLeft(2, '0')}:\${picked.minute.toString().padLeft(2, '0')}',
+    ));
+  }
+
   Future<void> _save() async {
     setState(() => _saving = true);
     await LoanNotificationService.instance.saveSettings(_settings);
@@ -234,6 +247,52 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
                 ),
               ),
             ),
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(15),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(children: [
+                      Icon(Icons.event_available_outlined,
+                          color: scheme.primary),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text('یادآوری ثبت فعالیت روزانه',
+                            style: TextStyle(fontWeight: FontWeight.w900)),
+                      ),
+                    ]),
+                    const SizedBox(height: 5),
+                    Text(
+                      'اگر تا ساعت تعیین‌شده در یک روز هیچ گردش یا تراکنشی ثبت نشده باشد، دارما در نوار اعلان گوشی یادآوری می‌کند.',
+                      style: TextStyle(
+                          fontSize: 10,
+                          height: 1.7,
+                          color: scheme.onSurfaceVariant),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('یادآوری روزانه فعال باشد'),
+                      subtitle: const Text('در روزهای بدون ثبت فعالیت مالی'),
+                      value: _settings.dailyActivityReminder,
+                      onChanged: (value) => setState(() => _settings =
+                          _settings.copyWith(dailyActivityReminder: value)),
+                    ),
+                    if (_settings.dailyActivityReminder)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.access_time),
+                        title: const Text('ساعت بررسی و یادآوری'),
+                        subtitle: Text(_digits(_settings.dailyActivityTime)),
+                        trailing: const Icon(Icons.edit_outlined),
+                        onTap: _pickDailyActivityTime,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
             const SizedBox(height: 12),
             Card(
               child: SwitchListTile(
