@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'widgets/darma_formatters.dart';
 import '../data/darma_database.dart';
+import 'bank_reconciliation_page.dart';
 
 class AccountsPage extends StatelessWidget {
   const AccountsPage({super.key});
@@ -400,6 +401,7 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
       text: formatPersianNumber((account['opening_balance'] as num?)?.toInt() ?? 0),
     );
     String kind = account['account_kind'] as String? ?? 'bank';
+    final hasEntries = ((account['entry_count'] as num?)?.toInt() ?? 0) > 0;
     final formKey = GlobalKey<FormState>();
     final result = await showModalBottomSheet<bool>(
       context: context,
@@ -475,13 +477,15 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                     const SizedBox(height: 12),
                     TextFormField(
                       controller: opening,
+                      enabled: !hasEntries,
                       keyboardType: TextInputType.number,
                       inputFormatters: [PersianAmountInputFormatter()],
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                           labelText: 'موجودی اولیه به ریال',
-                          helperText:
-                              'مانده افتتاحیه مستقل از گردش‌های ثبت‌شده است و در محاسبه مانده نهایی لحاظ می‌شود.',
-                          border: OutlineInputBorder()),
+                          helperText: hasEntries
+                              ? 'به‌دلیل وجود گردش مالی، موجودی اولیه قفل است. اصلاح مانده از مسیر مغایرت بانکی انجام می‌شود.'
+                              : 'مانده افتتاحیه مستقل از گردش‌های ثبت‌شده است و در محاسبه مانده نهایی لحاظ می‌شود.',
+                          border: const OutlineInputBorder()),
                       validator: (value) {
                         final parsed = _parseInteger(value ?? '');
                         return parsed == null || parsed < 0
@@ -600,6 +604,14 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
       tooltip: 'مدیریت حساب',
       onSelected: (value) {
         if (value == 'edit_financial') _editFinancialAccount(account);
+        if (value == 'bank_reconciliation') {
+          Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => BankReconciliationPage(
+              accountId: account['id'] as int,
+              accountName: account['name'] as String,
+            ),
+          )).then((_) => _load());
+        }
         if (value == 'rename') _rename(account);
         if (value == 'delete') _delete(account);
       },
@@ -613,6 +625,11 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
           const PopupMenuItem(
             value: 'edit_financial',
             child: Text('ویرایش اطلاعات حساب'),
+          ),
+        if (widget.type == 'asset' && account['account_kind'] == 'bank')
+          const PopupMenuItem(
+            value: 'bank_reconciliation',
+            child: Text('مغایرت بانکی'),
           ),
         const PopupMenuItem(value: 'rename', child: Text('ویرایش نام')),
         PopupMenuItem(
