@@ -55,6 +55,10 @@ void main() {
     expect(document, hasLength(1));
     expect(document.single['debits'], 100000);
     expect(document.single['credits'], 100000);
+    final report = await db.getFinancialReport(
+      startDate: DateTime(2026, 1, 1), endDate: DateTime(2026, 1, 11),
+    );
+    expect(report['expense'], 100000);
     final bank = (await db.getAccountSummaries()).singleWhere((a) => a['id'] == bankId);
     expect(bank['balance'], 1000000);
   });
