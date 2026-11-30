@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
 import 'widgets/darma_formatters.dart';
 
@@ -56,6 +57,11 @@ class _BankReconciliationPageState extends State<BankReconciliationPage> {
   }
 
   String _money(int value) => '${formatPersianNumber(value)} ریال';
+  String _jalaliDate(String raw) {
+    final date = Jalali.fromDateTime(DateTime.parse(raw).toLocal());
+    return '${faDigits(date.year.toString())}/${faDigits(date.month.toString().padLeft(2, '0'))}/${faDigits(date.day.toString().padLeft(2, '0'))}';
+  }
+
 
   Future<void> _submit() async {
     if (_saving || !_formKey.currentState!.validate()) return;
@@ -197,6 +203,14 @@ class _BankReconciliationPageState extends State<BankReconciliationPage> {
                               ),
                             ),
                           ],
+                          const SizedBox(height: 12),
+                          Text(
+                            'اختلاف در حساب واسط «تعدیلات بانکی» ثبت می‌شود و به‌عنوان درآمد یا هزینه عادی محاسبه نخواهد شد.',
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                              height: 1.5,
+                            ),
+                          ),
                           const SizedBox(height: 16),
                           FilledButton.icon(
                             onPressed: _saving ? null : _submit,
