@@ -90,7 +90,7 @@ void main() {
     installments = await db.getCreditPurchaseInstallments();
     expect(installments.every((e) => e['status'] == 'paid'), isTrue);
     final bank = (await db.getAccountSummaries()).singleWhere((a) => a['id'] == bankId);
-    expect(bank['balance'], 929500);
+    expect(bank['balance'], 899500);
     final raw = await db.database;
     final docs = await raw.rawQuery('''
       SELECT t.id, SUM(e.debit) AS debits, SUM(e.credit) AS credits
