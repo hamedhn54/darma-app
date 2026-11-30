@@ -85,7 +85,7 @@ class BackupArchiveCodec {
       if (extracted.containsKey(file.name)) {
         throw FormatException('مسیر تکراری در فایل پشتیبان: ${file.name}');
       }
-      final content = Uint8List.fromList(file.content as List<int>);
+      final content = file.readBytes() ?? Uint8List(0);
       totalBytes += content.length;
       if (totalBytes > 512 * 1024 * 1024) {
         throw const FormatException('حجم محتوای پشتیبان بیش از حد مجاز است');
