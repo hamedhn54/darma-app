@@ -2181,7 +2181,7 @@ class DarmaDatabase {
       }
       final date = (paidAt ?? DateTime.now()).toIso8601String();
       final txId = await txn.insert('journal_transactions',{
-        'title':'پرداخت خرید اعتباری: \${purchase['title']}','amount':amount,
+        'title':'پرداخت خرید اعتباری: ' + (purchase['title'] as String),'amount':amount,
         'fee':feeAmount,'kind':'transfer','transaction_type':'credit_purchase_payment','created_at':date,
       });
       final entries = <LedgerEntry>[
