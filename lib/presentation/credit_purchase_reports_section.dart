@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
 import 'widgets/darma_formatters.dart';
@@ -20,6 +21,7 @@ class _CreditPurchaseReportsSectionState extends State<CreditPurchaseReportsSect
   List<Map<String, Object?>> _platforms = [];
   int _payments = 0, _fees = 0, _overdue = 0, _dueSoon = 0;
   int _previousPurchases = 0, _previousPayments = 0;
+  List<Map<String, Object?>> _trend = [];
 
   int _int(Object? value) => (value as num?)?.toInt() ?? 0;
   String _money(int value) => formatPersianNumber(value);
@@ -69,6 +71,20 @@ class _CreditPurchaseReportsSectionState extends State<CreditPurchaseReportsSect
         item['paid'] = item['paid']! + _int(p['paid_amount']);
         item['remaining'] = item['remaining']! + _int(p['remaining_amount']);
       }
+      final purchaseTrend = await db.rawQuery(
+        "SELECT substr(purchased_at,1,7) AS month, SUM(purchase_amount) AS total FROM credit_purchases WHERE date(purchased_at)>=date(?) AND date(purchased_at)<date(?) GROUP BY substr(purchased_at,1,7) ORDER BY month",
+        [start.toIso8601String(), end.toIso8601String()]);
+      final paymentTrend = await db.rawQuery(
+        "SELECT substr(paid_at,1,7) AS month, SUM(amount) AS total FROM credit_purchase_payments WHERE date(paid_at)>=date(?) AND date(paid_at)<date(?) GROUP BY substr(paid_at,1,7) ORDER BY month",
+        [start.toIso8601String(), end.toIso8601String()]);
+      final trendMap = <String, Map<String, int>>{};
+      for (final row in purchaseTrend) {
+        trendMap[row['month'].toString()] = {'purchase': _int(row['total']), 'payment': 0};
+      }
+      for (final row in paymentTrend) {
+        trendMap.putIfAbsent(row['month'].toString(), () => {'purchase': 0, 'payment': 0})['payment'] = _int(row['total']);
+      }
+      final trend = trendMap.entries.toList()..sort((a,b) => a.key.compareTo(b.key));
       final prevStart = start.subtract(end.difference(start));
       final prev = await db.rawQuery(
         "SELECT COALESCE(SUM(purchase_amount),0) AS total FROM credit_purchases WHERE date(purchased_at)>=date(?) AND date(purchased_at)<date(?)",
@@ -86,6 +102,7 @@ class _CreditPurchaseReportsSectionState extends State<CreditPurchaseReportsSect
         _overdue = overdue; _dueSoon = dueSoon;
         _previousPurchases = _int(prev.first['total']);
         _previousPayments = _int(prevPay.first['total']);
+        _trend = trend.map((e) => {'month': e.key, ...e.value}).toList();
         _loading = false;
       });
     } catch (e) {
@@ -154,6 +171,38 @@ class _CreditPurchaseReportsSectionState extends State<CreditPurchaseReportsSect
               Chip(avatar: const Icon(Icons.event_available, size: 17), label: Text('سررسید ۷ روز: ${_fa(_dueSoon.toString())}')),
               Chip(label: Text('تعداد خرید: ${_fa(_purchases.length.toString())}')),
             ]),
+            if (_trend.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              const Text('روند ماهانه خرید و پرداخت', style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              SizedBox(height: 190, child: BarChart(BarChartData(
+                barGroups: _trend.asMap().entries.map((entry) => BarChartGroupData(
+                  x: entry.key,
+                  barsSpace: 4,
+                  barRods: [
+                    BarChartRodData(toY: _int(entry.value['purchase']).toDouble(), width: 9, borderRadius: BorderRadius.circular(3), color: Theme.of(context).colorScheme.primary),
+                    BarChartRodData(toY: _int(entry.value['payment']).toDouble(), width: 9, borderRadius: BorderRadius.circular(3), color: Colors.green),
+                  ],
+                )).toList(),
+                titlesData: FlTitlesData(
+                  topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, getTitlesWidget: (value, meta) {
+                    final index = value.toInt();
+                    if (index < 0 || index >= _trend.length) return const SizedBox.shrink();
+                    final month = _trend[index]['month'].toString().split('-').last;
+                    return Padding(padding: const EdgeInsets.only(top: 5), child: Text(_fa(month), style: const TextStyle(fontSize: 9)));
+                  })),
+                ),
+                gridData: const FlGridData(show: false),
+                borderData: FlBorderData(show: false),
+              ))),
+              const Wrap(spacing: 14, alignment: WrapAlignment.center, children: [
+                _TrendLegend(color: Color(0xFF5278C8), label: 'خرید'),
+                _TrendLegend(color: Colors.green, label: 'پرداخت'),
+              ]),
+            ],
             const SizedBox(height: 12),
             const Text('مقایسه با دوره قبل', style: TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
@@ -228,4 +277,16 @@ class _CreditPurchaseReportsSectionState extends State<CreditPurchaseReportsSect
       _detailRow('کل مانده اقساط (تمام دوره‌ها)', pending.fold<int>(0, (s,i) => s + _int(i['remaining_amount']))),
     ]);
   }
+}
+
+class _TrendLegend extends StatelessWidget {
+  const _TrendLegend({required this.color, required this.label});
+  final Color color;
+  final String label;
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+    Container(width: 9, height: 9, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2))),
+    const SizedBox(width: 5),
+    Text(label, style: const TextStyle(fontSize: 10)),
+  ]);
 }
