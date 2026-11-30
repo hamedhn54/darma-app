@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'widgets/darma_formatters.dart';
 import '../data/darma_database.dart';
-import 'bank_reconciliation_page.dart';
 
 class AccountsPage extends StatelessWidget {
   const AccountsPage({super.key});
@@ -604,14 +603,6 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
       tooltip: 'مدیریت حساب',
       onSelected: (value) {
         if (value == 'edit_financial') _editFinancialAccount(account);
-        if (value == 'bank_reconciliation') {
-          Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => BankReconciliationPage(
-              accountId: account['id'] as int,
-              accountName: account['name'] as String,
-            ),
-          )).then((_) => _load());
-        }
         if (value == 'rename') _rename(account);
         if (value == 'delete') _delete(account);
       },
@@ -625,11 +616,6 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
           const PopupMenuItem(
             value: 'edit_financial',
             child: Text('ویرایش اطلاعات حساب'),
-          ),
-        if (widget.type == 'asset' && account['account_kind'] == 'bank')
-          const PopupMenuItem(
-            value: 'bank_reconciliation',
-            child: Text('مغایرت بانکی'),
           ),
         const PopupMenuItem(value: 'rename', child: Text('ویرایش نام')),
         PopupMenuItem(
