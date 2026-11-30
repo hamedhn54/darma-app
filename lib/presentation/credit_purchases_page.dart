@@ -1,4 +1,9 @@
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
 import '../services/loan_notification_service.dart';
@@ -50,6 +55,29 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
     if(due==null)return false;
     final now=DateTime.now();
     return DateTime(due.year,due.month,due.day).isBefore(DateTime(now.year,now.month,now.day));
+  }
+
+  Future<String?> _persistAttachment(PlatformFile file) async {
+    if (file.path == null) return null;
+    final root = await getDatabasesPath();
+    final folder = Directory(p.join(root, 'loan_attachments'));
+    await folder.create(recursive: true);
+    final safeName = p.basename(file.name).replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    final target = p.join(folder.path, DateTime.now().microsecondsSinceEpoch.toString() + '_' + safeName);
+    await File(file.path!).copy(target);
+    return target;
+  }
+
+  Future<void> _openAttachment(Map<String,Object?> attachment) async {
+    final path = attachment['file_path'] as String?;
+    if (path == null || path.isEmpty) { _notice('مسیر فایل پیوست موجود نیست'); return; }
+    try {
+      await const MethodChannel('darma/attachments').invokeMethod<bool>('open', {'path': path});
+    } on PlatformException catch (e) {
+      _notice(e.message ?? 'بازکردن فایل پیوست ممکن نشد');
+    } catch (e) {
+      _notice('بازکردن فایل پیوست ممکن نشد: $e');
+    }
   }
 
   String _date(Object? v) {
@@ -295,6 +323,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
     if(accounts.isEmpty){_notice('حساب بانکی یا نقدی برای پرداخت پیدا نشد.');return;}
     final remaining=purchase['remaining_amount'] as int? ?? 0;
     final amount=TextEditingController(text:formatPersianNumber(remaining));final fee=TextEditingController();
+    final files=<PlatformFile>[];
     int account=accounts.first['id'] as int;DateTime date=DateTime.now();
     final save=await showModalBottomSheet<bool>(context:context,isScrollControlled:true,showDragHandle:true,builder:(s)=>StatefulBuilder(builder:(s,setS)=>Directionality(
       textDirection:TextDirection.rtl,
@@ -306,24 +335,50 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
           TextField(controller:fee,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'کارمزد (اختیاری، ریال)')),
           DropdownButtonFormField<int>(value:account,decoration:const InputDecoration(labelText:'پرداخت از حساب'),items:accounts.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v){if(v!=null)setS(()=>account=v);}),
           _dateTile('تاریخ پرداخت',date,s,(d)=>setS(()=>date=d)),
+          OutlinedButton.icon(
+            onPressed:()async{
+              final picked=await FilePicker.platform.pickFiles(allowMultiple:true);
+              if(picked!=null)setS(()=>files.addAll(picked.files));
+            },
+            icon:const Icon(Icons.attach_file),
+            label:Text('پیوست رسیدها ('+faDigits(files.length.toString())+')'),
+          ),
           const SizedBox(height:10),FilledButton(onPressed:()=>Navigator.pop(s,true),child:const Text('ثبت پرداخت')),
         ])),
       ),
     )));
     if(save!=true)return;
     try{
-      await _db.payCreditPurchase(purchaseId:purchase['id'] as int,amount:parseLocalizedInteger(amount.text),financialAccountId:account,feeAmount:parseLocalizedInteger(fee.text),paidAt:date);
+      final paymentId=await _db.payCreditPurchase(purchaseId:purchase['id'] as int,amount:parseLocalizedInteger(amount.text),financialAccountId:account,feeAmount:parseLocalizedInteger(fee.text),paidAt:date);
+      for(final file in files){
+        final path=await _persistAttachment(file);
+        if(path!=null)await _db.addCreditPurchasePaymentAttachment(paymentId:paymentId,fileName:file.name,filePath:path);
+      }
       await _load();_notice('پرداخت ثبت و بین اقساط تخصیص داده شد.');
     }catch(e){_notice(e.toString());}
   }
 
   Future<void> _paymentHistory(Map<String,Object?> purchase) async {
-    final list=await _db.getCreditPurchasePayments(purchase['id'] as int);if(!mounted)return;
+    final list=await _db.getCreditPurchasePayments(purchase['id'] as int);
+    final attachmentMap=<int,List<Map<String,Object?>>>{};
+    for(final payment in list){
+      final id=payment['id'] as int;
+      attachmentMap[id]=await _db.getCreditPurchasePaymentAttachments(id);
+    }
+    if(!mounted)return;
     await showModalBottomSheet<void>(context:context,showDragHandle:true,builder:(s)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(
       child:Padding(padding:const EdgeInsets.all(16),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Text('سوابق پرداخت • '+purchase['title'].toString(),style:const TextStyle(fontWeight:FontWeight.w900,fontSize:16)),
         if(list.isEmpty)const Text('هنوز پرداختی ثبت نشده است.'),
-        for(final p in list)ListTile(leading:const Icon(Icons.payments_outlined),title:Text(_money(p['amount'])),subtitle:Text(_date(p['paid_at'])+' • کارمزد '+_money(p['fee_amount'])),trailing:Text(p['allocated_installment_count'].toString()+' قسط')),
+        for(final p in list)...[
+          ListTile(leading:const Icon(Icons.payments_outlined),title:Text(_money(p['amount'])),subtitle:Text(_date(p['paid_at'])+' • کارمزد '+_money(p['fee_amount'])),trailing:Text(p['allocated_installment_count'].toString()+' قسط')),
+          if((attachmentMap[p['id'] as int]??[]).isNotEmpty)
+            Padding(padding:const EdgeInsets.only(bottom:8),child:Wrap(spacing:6,children:(attachmentMap[p['id'] as int]??[]).map((a)=>ActionChip(
+              avatar:const Icon(Icons.attach_file,size:16),
+              label:Text(a['file_name'].toString()),
+              onPressed:()=>_openAttachment(a),
+            )).toList())),
+        ],
       ])),
     )));
   }
