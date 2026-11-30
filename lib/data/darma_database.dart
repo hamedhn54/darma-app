@@ -1338,6 +1338,17 @@ class DarmaDatabase {
     ''', [personId]);
   }
 
+  Future<List<Map<String, Object?>>> getCounterpartySettlements(int itemId) async {
+    final db = await database;
+    return db.rawQuery('''
+      SELECT s.*, t.title AS transaction_title
+      FROM counterparty_settlements s
+      JOIN journal_transactions t ON t.id = s.transaction_id
+      WHERE s.item_id = ?
+      ORDER BY s.settled_at DESC, s.id DESC
+    ''', [itemId]);
+  }
+
   Future<int> createCounterpartyItem({
     required int personId, required String direction, required String title,
     required int amount, required int categoryAccountId,
