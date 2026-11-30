@@ -20,7 +20,7 @@ class DarmaDatabase {
     final path = _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
     _db = await openDatabase(
       path,
-      version: 10,
+      version: 11,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -73,6 +73,30 @@ class DarmaDatabase {
         if (oldVersion < 9) await _createLoanSchema(db);
         if (oldVersion < 10) {
           await db.execute('ALTER TABLE loan_payments ADD COLUMN interest_discount_amount INTEGER NOT NULL DEFAULT 0');
+        }
+        if (oldVersion < 11) {
+          await db.execute("ALTER TABLE journal_transactions ADD COLUMN recorded_at TEXT NOT NULL DEFAULT ''");
+          await db.execute("UPDATE journal_transactions SET recorded_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE recorded_at = ''");
+          await db.execute('''
+            CREATE TRIGGER journal_transactions_recorded_at_insert
+            AFTER INSERT ON journal_transactions
+            WHEN NEW.recorded_at = ''
+            BEGIN
+              UPDATE journal_transactions
+              SET recorded_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+              WHERE id = NEW.id;
+            END
+          ''');
+          await db.execute('''
+            CREATE TRIGGER journal_transactions_recorded_at_update
+            AFTER UPDATE OF title, amount, fee, kind, transaction_type, note, created_at
+            ON journal_transactions
+            BEGIN
+              UPDATE journal_transactions
+              SET recorded_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+              WHERE id = NEW.id;
+            END
+          ''');
         }
         if (oldVersion < 4) {
           await db.execute(
@@ -155,8 +179,29 @@ class DarmaDatabase {
         kind TEXT NOT NULL CHECK(kind IN ('income','expense','transfer')),
         transaction_type TEXT NOT NULL DEFAULT 'standard',
         note TEXT,
-        created_at TEXT NOT NULL
+        created_at TEXT NOT NULL,
+        recorded_at TEXT NOT NULL DEFAULT ''
       )
+    ''');
+    await db.execute('''
+      CREATE TRIGGER journal_transactions_recorded_at_insert
+      AFTER INSERT ON journal_transactions
+      WHEN NEW.recorded_at = ''
+      BEGIN
+        UPDATE journal_transactions
+        SET recorded_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        WHERE id = NEW.id;
+      END
+    ''');
+    await db.execute('''
+      CREATE TRIGGER journal_transactions_recorded_at_update
+      AFTER UPDATE OF title, amount, fee, kind, transaction_type, note, created_at
+      ON journal_transactions
+      BEGIN
+        UPDATE journal_transactions
+        SET recorded_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        WHERE id = NEW.id;
+      END
     ''');
     await db.execute('''
       CREATE TABLE journal_entries (
@@ -630,7 +675,7 @@ class DarmaDatabase {
     return db.rawQuery('''
       SELECT t.id, t.title, t.amount, t.fee,
         CASE WHEN t.transaction_type = 'standard' THEN t.kind ELSE t.transaction_type END AS kind,
-        t.transaction_type, t.note, t.created_at,
+        t.transaction_type, t.note, t.created_at, t.recorded_at,
         (SELECT e.account_id FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.transaction_id = t.id AND a.type = t.kind LIMIT 1) AS category_account_id,
         (SELECT a.name FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.transaction_id = t.id AND a.type = t.kind LIMIT 1) AS category_name,
         (SELECT CASE WHEN p.parent_id IS NULL THEN a.name ELSE p.name END FROM journal_entries e JOIN accounts a ON a.id = e.account_id LEFT JOIN accounts p ON p.id = a.parent_id WHERE e.transaction_id = t.id AND a.type = t.kind LIMIT 1) AS parent_name,
