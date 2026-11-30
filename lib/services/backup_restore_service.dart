@@ -76,7 +76,7 @@ class BackupArchiveCodec {
     for (final file in archive.files) {
       if (!file.isFile) continue;
       _validatePath(file.name);
-      if (!(file.name.startsWith('database/') || file.name.startsWith('attachments/') || file.name.startsWith('settings/'))) {
+      if (file.name != _manifestPath && !(file.name.startsWith('database/') || file.name.startsWith('attachments/') || file.name.startsWith('settings/'))) {
         throw FormatException('نوع فایل ناشناخته در پشتیبان: ${file.name}');
       }
       if (file.size > 512 * 1024 * 1024) {
