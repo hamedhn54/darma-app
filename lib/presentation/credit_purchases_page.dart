@@ -296,13 +296,21 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
         child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Text(item==null?'ثبت خرید اعتباری':'ویرایش خرید اعتباری',style:const TextStyle(fontSize:18,fontWeight:FontWeight.w900)),
           TextField(controller:title,decoration:const InputDecoration(labelText:'شرح خرید')),
-          TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ خرید (ریال)')),
+          TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ خرید (ریال)'),
+            onChanged:(_)=>setS((){
+              planAmounts=_equalPlan(parseLocalizedInteger(amount.text),planCount);
+            })),
+
           DropdownButtonFormField<int>(value:platformId,decoration:const InputDecoration(labelText:'پلتفرم'),items:platforms.map((p)=>DropdownMenuItem(value:p['id'] as int,child:Text(p['name'].toString()))).toList(),onChanged:(v){if(v!=null)setS(()=>platformId=v);}),
           DropdownButtonFormField<int>(value:categoryId,decoration:const InputDecoration(labelText:'دسته هزینه'),items:categories.map((p)=>DropdownMenuItem(value:p['id'] as int,child:Text(p['name'].toString()))).toList(),onChanged:(v){if(v!=null)setS(()=>categoryId=v);}),
           TextField(controller:count,keyboardType:TextInputType.number,inputFormatters:[PersianDigitsInputFormatter()],decoration:const InputDecoration(labelText:'تعداد اقساط'),
             onChanged:(v)=>setS((){
-              final n=int.tryParse(v.replaceAll(RegExp(r'[^0-9۰-۹٠-٩]'),'').replaceAllMapped(RegExp(r'[۰-۹٠-٩]'),(m)=>String.fromCharCode(m[0]!.codeUnitAt(0)>=0x6f0&&m[0]!.codeUnitAt(0)<=0x6f9?m[0]!.codeUnitAt(0)-0x6f0+48:m[0]!.codeUnitAt(0)-0x660+48)))??0;
-              if(n>0&&n<=60&&n!=planCount){planCount=n;planAmounts=_equalPlan(parseLocalizedInteger(amount.text),n);planDates=_planDates(firstDue,n,period);}
+              final n=parseLocalizedInteger(v);
+              if(n>0&&n<=60&&n!=planCount){
+                planCount=n;
+                planAmounts=_equalPlan(parseLocalizedInteger(amount.text),n);
+                planDates=_planDates(firstDue,n,period);
+              }
             })),
 
           DropdownButtonFormField<String>(value:period,decoration:const InputDecoration(labelText:'فاصله اقساط'),items:const[
