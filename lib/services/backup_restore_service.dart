@@ -279,7 +279,9 @@ class BackupRestoreService {
         newAttachmentsMoved = true;
       }
       await DarmaDatabase.instance.reopenAfterMaintenance();
-      await preferences.clear();
+      if (settingsBytes != null) {
+        await preferences.clear();
+      }
       for (final entry in restoredPreferences.entries) {
         final value = entry.value;
         if (value is String) await preferences.setString(entry.key, value);
@@ -288,7 +290,9 @@ class BackupRestoreService {
         else if (value is double) await preferences.setDouble(entry.key, value);
         else if (value is List) await preferences.setStringList(entry.key, value.cast<String>());
       }
-      if (lastBackupAt != null) await preferences.setString('last_backup_at', lastBackupAt);
+      if (settingsBytes != null && lastBackupAt != null) {
+        await preferences.setString('last_backup_at', lastBackupAt);
+      }
       try {
         if (await rollbackDb.exists()) await rollbackDb.delete();
         if (await rollbackAttachments.exists()) await rollbackAttachments.delete(recursive: true);
@@ -309,7 +313,9 @@ class BackupRestoreService {
         await rollbackAttachments.rename(currentAttachments.path);
       }
       await DarmaDatabase.instance.reopenAfterMaintenance();
-      await preferences.clear();
+      if (settingsBytes != null) {
+        await preferences.clear();
+      }
       for (final entry in previousPreferences.entries) {
         final value = entry.value;
         if (value is String) await preferences.setString(entry.key, value);
@@ -318,7 +324,9 @@ class BackupRestoreService {
         else if (value is double) await preferences.setDouble(entry.key, value);
         else if (value is List) await preferences.setStringList(entry.key, value.cast<String>());
       }
-      if (lastBackupAt != null) await preferences.setString('last_backup_at', lastBackupAt);
+      if (settingsBytes != null && lastBackupAt != null) {
+        await preferences.setString('last_backup_at', lastBackupAt);
+      }
       rethrow;
     } finally {
       if (await staging.exists()) await staging.delete(recursive: true);
