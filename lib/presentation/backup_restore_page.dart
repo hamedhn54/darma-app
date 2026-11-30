@@ -258,6 +258,24 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
               Container(
                 padding: const EdgeInsets.all(13),
                 decoration: BoxDecoration(
+                  color: scheme.tertiaryContainer.withValues(alpha: .35),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.lock_open_outlined, color: scheme.tertiary),
+                    const SizedBox(width: 9),
+                    const Expanded(
+                      child: Text('نکته امنیتی: فایل پشتیبان در این نسخه رمزگذاری با گذرواژه ندارد. آن را در حافظه یا فضای ذخیره‌سازی امن نگهداری کنید و در اختیار افراد غیرمجاز قرار ندهید.', style: TextStyle(fontSize: 11, height: 1.7)),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
                   color: scheme.errorContainer.withValues(alpha: .35),
                   borderRadius: BorderRadius.circular(16),
                 ),
