@@ -58,6 +58,8 @@ class GlobalReminderSettings {
     this.remindOnDueDay = true,
     this.remindDailyWhenOverdue = false,
     this.counterpartyReminders = true,
+    this.dailyActivityReminder = true,
+    this.dailyActivityTime = '20:00',
   });
 
   final bool enabled;
@@ -66,6 +68,8 @@ class GlobalReminderSettings {
   final bool remindOnDueDay;
   final bool remindDailyWhenOverdue;
   final bool counterpartyReminders;
+  final bool dailyActivityReminder;
+  final String dailyActivityTime;
 
   Map<String, Object?> toJson() => {
         'enabled': enabled,
@@ -74,6 +78,8 @@ class GlobalReminderSettings {
         'remindOnDueDay': remindOnDueDay,
         'remindDailyWhenOverdue': remindDailyWhenOverdue,
         'counterpartyReminders': counterpartyReminders,
+        'dailyActivityReminder': dailyActivityReminder,
+        'dailyActivityTime': dailyActivityTime,
       };
 
   factory GlobalReminderSettings.fromJson(Map<String, Object?> json) {
@@ -92,6 +98,8 @@ class GlobalReminderSettings {
       remindDailyWhenOverdue:
           json['remindDailyWhenOverdue'] as bool? ?? false,
       counterpartyReminders: json['counterpartyReminders'] as bool? ?? true,
+      dailyActivityReminder: json['dailyActivityReminder'] as bool? ?? true,
+      dailyActivityTime: _validTime(json['dailyActivityTime'] as String?),
     );
   }
 
@@ -110,6 +118,8 @@ class GlobalReminderSettings {
     bool? remindOnDueDay,
     bool? remindDailyWhenOverdue,
     bool? counterpartyReminders,
+    bool? dailyActivityReminder,
+    String? dailyActivityTime,
   }) =>
       GlobalReminderSettings(
         enabled: enabled ?? this.enabled,
@@ -120,6 +130,9 @@ class GlobalReminderSettings {
             remindDailyWhenOverdue ?? this.remindDailyWhenOverdue,
         counterpartyReminders:
             counterpartyReminders ?? this.counterpartyReminders,
+        dailyActivityReminder:
+            dailyActivityReminder ?? this.dailyActivityReminder,
+        dailyActivityTime: dailyActivityTime ?? this.dailyActivityTime,
       );
 }
 
@@ -230,6 +243,62 @@ class LoanNotificationService {
         '$_loanConfigPrefix$loanId', jsonEncode(config.toJson()));
   }
 
+  static const _dailyActivityIdsKey = 'darma.notification.daily_activity_ids';
+
+  Future<void> syncDailyActivityReminder() async {
+    try {
+      await initialize();
+      final settings = await loadSettings();
+      await _cancelTracked(_dailyActivityIdsKey);
+      if (!settings.enabled || !settings.dailyActivityReminder) return;
+
+      final transactions = await DarmaDatabase.instance.getTransactions();
+      final activeDates = <String>{};
+      for (final transaction in transactions) {
+        final raw = transaction['created_at'] as String?;
+        if (raw == null) continue;
+        final date = DateTime.tryParse(raw)?.toLocal();
+        if (date == null) continue;
+        activeDates.add(
+          '${date.year.toString().padLeft(4, '0')}-'
+          '${date.month.toString().padLeft(2, '0')}-'
+          '${date.day.toString().padLeft(2, '0')}',
+        );
+      }
+
+      final parts = settings.dailyActivityTime.split(':');
+      final hour = int.parse(parts[0]);
+      final minute = int.parse(parts[1]);
+      final now = DateTime.now();
+      final ids = <int>[];
+      // Keep a rolling 60-day queue so the reminder continues while DARMA
+      // is not opened for several weeks. Opening the app refreshes the queue.
+      for (var offset = 0; offset < 60; offset++) {
+        final day = DateTime(now.year, now.month, now.day)
+            .add(Duration(days: offset));
+        final key = '${day.year.toString().padLeft(4, '0')}-'
+            '${day.month.toString().padLeft(2, '0')}-'
+            '${day.day.toString().padLeft(2, '0')}';
+        if (activeDates.contains(key)) continue;
+        final target = DateTime(day.year, day.month, day.day, hour, minute);
+        if (!target.isAfter(now)) continue;
+        final id = _notificationId('daily-activity:$key');
+        if (await _schedule(
+          id,
+          'یادآوری فعالیت روزانه دارما',
+          'امروز هنوز گردش یا تراکنشی ثبت نکرده‌اید؛ اگر فعالیت مالی داشته‌اید، آن را در دارما ثبت کنید.',
+          target,
+          'daily-activity:$key',
+        )) {
+          ids.add(id);
+        }
+      }
+      await _saveTracked(_dailyActivityIdsKey, ids);
+    } catch (_) {
+      // Daily activity reminders must not interrupt accounting workflows.
+    }
+  }
+
   Future<void> syncAllReminders() async {
     try {
       await initialize();
@@ -337,6 +406,7 @@ class LoanNotificationService {
         }
         await _saveTracked(_counterpartyIdsKey, ids);
       }
+      await syncDailyActivityReminder();
     } catch (_) {
       // Reminder failures must never interrupt accounting operations or app startup.
     }
