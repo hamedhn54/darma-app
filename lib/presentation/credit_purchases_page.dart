@@ -1,0 +1,334 @@
+import 'package:flutter/material.dart';
+import 'package:shamsi_date/shamsi_date.dart';
+import '../data/darma_database.dart';
+import 'widgets/darma_formatters.dart';
+
+class CreditPurchasesPage extends StatefulWidget {
+  const CreditPurchasesPage({super.key});
+  @override
+  State<CreditPurchasesPage> createState() => _CreditPurchasesPageState();
+}
+
+class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
+  final _db = DarmaDatabase.instance;
+  bool _busy = true;
+  Map<String,Object?> _summary = {};
+  List<Map<String,Object?>> _purchases = [];
+  List<Map<String,Object?>> _installments = [];
+  List<Map<String,Object?>> _platforms = [];
+  String _filter = 'all';
+
+  @override
+  void initState() { super.initState(); _load(); }
+
+  Future<void> _load() async {
+    setState(() => _busy = true);
+    try {
+      final v = await Future.wait([
+        _db.getCreditPurchaseSummary(), _db.getCreditPurchases(),
+        _db.getCreditPurchaseInstallments(), _db.getCreditPlatforms(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _summary = v[0] as Map<String,Object?>;
+        _purchases = (v[1] as List).cast<Map<String,Object?>>();
+        _installments = (v[2] as List).cast<Map<String,Object?>>();
+        _platforms = (v[3] as List).cast<Map<String,Object?>>();
+        _busy = false;
+      });
+    } catch (e) {
+      if (mounted) { setState(() => _busy = false); _notice('خطا در بارگذاری: $e'); }
+    }
+  }
+
+  void _notice(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+  String _money(Object? v) => formatPersianNumber(v ?? 0) + ' ریال';
+  String _date(Object? v) {
+    final d = DateTime.tryParse(v?.toString() ?? '');
+    if (d == null) return '—';
+    final j = Jalali.fromDateTime(d);
+    return faDigits(j.day.toString().padLeft(2,'0')) + '/' +
+      faDigits(j.month.toString().padLeft(2,'0')) + '/' + faDigits(j.year.toString());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: DefaultTabController(
+        length: 3,
+        child: Scaffold(
+          appBar: AppBar(title: const Text('خریدهای اعتباری'),
+            bottom: const TabBar(tabs: [
+              Tab(text:'خریدها',icon:Icon(Icons.shopping_bag_outlined)),
+              Tab(text:'اقساط',icon:Icon(Icons.event_repeat_outlined)),
+              Tab(text:'پلتفرم‌ها',icon:Icon(Icons.credit_card_outlined)),
+            ])),
+          floatingActionButton: Builder(builder: (ctx) => FloatingActionButton.extended(
+            onPressed: () {
+              final i = DefaultTabController.of(ctx).index;
+              if (i == 0) _purchaseForm();
+              else if (i == 2) _platformForm();
+              else _notice('برای پرداخت، یک خرید را از زبانه خریدها انتخاب کنید.');
+            },
+            icon: const Icon(Icons.add), label: const Text('ثبت جدید'),
+          )),
+          body: _busy ? const Center(child:CircularProgressIndicator()) : Column(children:[
+            _summaryPanel(scheme),
+            Expanded(child:TabBarView(children:[_purchasesTab(),_installmentsTab(),_platformsTab()])),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _summaryPanel(ColorScheme c) => Padding(
+    padding: const EdgeInsets.fromLTRB(14,12,14,6),
+    child: Card(elevation:0,color:c.surfaceContainerHighest.withValues(alpha:.55),
+      child: Padding(padding:const EdgeInsets.all(13),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        const Text('خلاصه تعهدات اعتباری',style:TextStyle(fontWeight:FontWeight.w800)),
+        const SizedBox(height:10),
+        Row(children:[
+          Expanded(child:_metric('مانده بدهی',_money(_summary['remaining_amount']),c.primary)),
+          Expanded(child:_metric('پرداخت‌شده',_money(_summary['paid_amount']),c.tertiary)),
+        ]),
+        const SizedBox(height:8),
+        Row(children:[
+          Expanded(child:_metric('اقساط معوق',faDigits((_summary['overdue_count']??0).toString()),c.error)),
+          Expanded(child:_metric('سررسید ۷ روز',faDigits((_summary['due_soon_count']??0).toString()),c.secondary)),
+        ]),
+      ]))),
+  );
+
+  Widget _metric(String label,String value,Color color)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    Text(label,style:const TextStyle(fontSize:11,color:Colors.grey)),
+    const SizedBox(height:3),
+    Text(value,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:12,fontWeight:FontWeight.w900,color:color)),
+  ]);
+
+  Widget _purchasesTab() {
+    if (_purchases.isEmpty) return _empty('هنوز خرید اعتباری ثبت نشده است','برای شروع، یک خرید از پلتفرم دلخواه ثبت کنید.');
+    return RefreshIndicator(onRefresh:_load,child:ListView.separated(
+      padding:const EdgeInsets.fromLTRB(14,8,14,100),itemCount:_purchases.length,
+      separatorBuilder:(_,__)=>const SizedBox(height:8),
+      itemBuilder:(ctx,i){
+        final p=_purchases[i];
+        final remaining=p['remaining_amount'] as int? ?? 0;
+        final paid=p['paid_amount'] as int? ?? 0;
+        final total=p['purchase_amount'] as int? ?? 0;
+        final settled=remaining==0;
+        return Card(elevation:0,child:Padding(padding:const EdgeInsets.all(13),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Row(children:[
+            const CircleAvatar(child:Icon(Icons.shopping_bag_outlined)),
+            const SizedBox(width:9),
+            Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Text(p['title'].toString(),style:const TextStyle(fontWeight:FontWeight.w900)),
+              Text(p['platform_name'].toString()+' • '+_date(p['purchased_at']),style:const TextStyle(fontSize:11,color:Colors.grey)),
+            ])),
+            Chip(label:Text(settled?'تسویه‌شده':(paid>0?'در حال پرداخت':'باز'),style:const TextStyle(fontSize:10))),
+          ]),
+          const SizedBox(height:12),
+          Row(children:[
+            Expanded(child:_metric('مبلغ خرید',_money(total),Theme.of(ctx).colorScheme.onSurface)),
+            Expanded(child:_metric('پرداخت‌شده',_money(paid),Theme.of(ctx).colorScheme.tertiary)),
+            Expanded(child:_metric('مانده',_money(remaining),remaining>0?Theme.of(ctx).colorScheme.error:Theme.of(ctx).colorScheme.primary)),
+          ]),
+          const SizedBox(height:9),
+          LinearProgressIndicator(value:total==0?0:(paid/total).clamp(0.0,1.0),minHeight:6),
+          const SizedBox(height:7),
+          Text(faDigits((p['remaining_installments']??0).toString())+' قسط باقی‌مانده • '+faDigits((p['installment_count']??0).toString())+' قسط قراردادی',style:const TextStyle(fontSize:10,color:Colors.grey)),
+          const Divider(height:18),
+          Wrap(spacing:5,children:[
+            if(!settled)TextButton.icon(onPressed:()=>_paymentForm(p),icon:const Icon(Icons.payments_outlined),label:const Text('پرداخت')),
+            TextButton.icon(onPressed:()=>_paymentHistory(p),icon:const Icon(Icons.history),label:const Text('سوابق')),
+            if(paid==0)IconButton(tooltip:'ویرایش',onPressed:()=>_purchaseForm(item:p),icon:const Icon(Icons.edit_outlined)),
+            if(paid==0)IconButton(tooltip:'حذف',onPressed:()=>_deletePurchase(p),icon:const Icon(Icons.delete_outline)),
+          ]),
+        ])));
+      },
+    ));
+  }
+
+  Widget _installmentsTab() {
+    final list=_installments.where((p){
+      final paid=p['paid_amount'] as int? ?? 0;
+      final amount=p['amount'] as int? ?? 0;
+      final date=DateTime.tryParse(p['due_date']?.toString()??'');
+      final overdue=date!=null&&date.isBefore(DateTime.now())&&paid<amount;
+      if(_filter=='pending')return paid==0&&!overdue;
+      if(_filter=='partial')return paid>0&&paid<amount;
+      if(_filter=='paid')return paid>=amount;
+      if(_filter=='overdue')return overdue;
+      return true;
+    }).toList();
+    return Column(children:[
+      SingleChildScrollView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.all(8),child:Row(children:[
+        ['all','همه'],['overdue','معوق'],['pending','پرداخت‌نشده'],['partial','جزئی'],['paid','پرداخت‌شده']
+          .map((x)=>Padding(padding:const EdgeInsets.only(left:5),child:ChoiceChip(label:Text(x[1]),selected:_filter==x[0],onSelected:(_)=>setState(()=>_filter=x[0])))).toList(),
+      ])),
+      Expanded(child:list.isEmpty?_empty('قسطی در این فیلتر وجود ندارد','فیلتر دیگری را انتخاب کنید.'):RefreshIndicator(onRefresh:_load,child:ListView.builder(
+        padding:const EdgeInsets.fromLTRB(12,2,12,100),itemCount:list.length,
+        itemBuilder:(ctx,i){
+          final p=list[i];final left=(p['amount'] as int)-(p['paid_amount'] as int);
+          final due=DateTime.tryParse(p['due_date']?.toString()??'');
+          final overdue=due!=null&&due.isBefore(DateTime.now())&&left>0;
+          return Card(elevation:0,child:ListTile(
+            leading:CircleAvatar(child:Text(faDigits(p['installment_no'].toString()))),
+            title:Text(p['purchase_title'].toString(),style:const TextStyle(fontWeight:FontWeight.w800)),
+            subtitle:Text(p['platform_name'].toString()+' • '+_date(p['due_date'])+'\nپرداخت‌شده: '+_money(p['paid_amount']),style:const TextStyle(fontSize:11,height:1.6)),
+            isThreeLine:true,
+            trailing:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.end,children:[
+              Text(_money(left),style:TextStyle(fontWeight:FontWeight.w900,color:overdue?Theme.of(ctx).colorScheme.error:null)),
+              Text(left==0?'تسویه':(overdue?'معوق':'مانده'),style:const TextStyle(fontSize:10)),
+            ]),
+          ));
+        },
+      ))),
+    ]);
+  }
+
+  Widget _platformsTab() {
+    if(_platforms.isEmpty)return _empty('پلتفرمی تعریف نشده است','ابتدا پلتفرم اعتباری خود را اضافه کنید.');
+    return RefreshIndicator(onRefresh:_load,child:ListView.builder(
+      padding:const EdgeInsets.fromLTRB(12,8,12,100),itemCount:_platforms.length,
+      itemBuilder:(ctx,i){
+        final p=_platforms[i];final active=p['is_active']==1;
+        return Card(elevation:0,child:ListTile(
+          leading:const CircleAvatar(child:Icon(Icons.credit_card_outlined)),
+          title:Text(p['name'].toString(),style:const TextStyle(fontWeight:FontWeight.w800)),
+          subtitle:Text('مانده بدهی: '+_money(p['remaining_amount'])+' • '+(active?'فعال':'غیرفعال')),
+          trailing:IconButton(icon:const Icon(Icons.edit_outlined),onPressed:()=>_platformForm(item:p)),
+        ));
+      },
+    ));
+  }
+
+  Widget _empty(String title,String subtitle)=>Center(child:Padding(padding:const EdgeInsets.all(26),child:Column(mainAxisSize:MainAxisSize.min,children:[
+    Icon(Icons.credit_card_off_outlined,size:42,color:Theme.of(context).colorScheme.outline),
+    const SizedBox(height:12),Text(title,style:const TextStyle(fontWeight:FontWeight.w900)),
+    const SizedBox(height:6),Text(subtitle,textAlign:TextAlign.center,style:const TextStyle(fontSize:12,height:1.7,color:Colors.grey)),
+  ])));
+
+  Future<void> _platformForm({Map<String,Object?>? item}) async {
+    final name=TextEditingController(text:item?['name']?.toString()??'');
+    var active=item==null?true:item['is_active']==1;
+    final save=await showModalBottomSheet<bool>(context:context,isScrollControlled:true,showDragHandle:true,builder:(s)=>StatefulBuilder(builder:(s,setS)=>Padding(
+      padding:EdgeInsets.fromLTRB(18,12,18,MediaQuery.of(s).viewInsets.bottom+22),
+      child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Text(item==null?'افزودن پلتفرم':'ویرایش پلتفرم',style:const TextStyle(fontSize:17,fontWeight:FontWeight.w900)),
+        TextField(controller:name,decoration:const InputDecoration(labelText:'نام پلتفرم')),
+        if(item!=null)SwitchListTile(contentPadding:EdgeInsets.zero,value:active,title:const Text('فعال باشد'),onChanged:(v)=>setS(()=>active=v)),
+        const SizedBox(height:12),FilledButton(onPressed:()=>Navigator.pop(s,true),child:const Text('ذخیره')),
+      ]),
+    )));
+    if(save!=true)return;
+    try{
+      if(item==null)await _db.createCreditPlatform(name:name.text);
+      else await _db.updateCreditPlatform(platformId:item['id'] as int,name:name.text,isActive:active);
+      await _load();
+    }catch(e){_notice(e.toString());}
+  }
+
+  Future<void> _purchaseForm({Map<String,Object?>? item}) async {
+    final platforms=await _db.getCreditPlatforms(activeOnly:true);
+    final categories=(await _db.getTransactionAccounts('expense')).where((a)=>(a['child_count'] as int? ?? 0)==0).toList();
+    if(!mounted)return;
+    if(platforms.isEmpty){_notice('ابتدا یک پلتفرم اعتباری تعریف کنید.');return;}
+    if(categories.isEmpty){_notice('ابتدا حساب تفصیلی هزینه تعریف کنید.');return;}
+    final title=TextEditingController(text:item?['title']?.toString()??'');
+    final amount=TextEditingController(text:item==null?'':formatPersianNumber(item['purchase_amount']));
+    final count=TextEditingController(text:item?['installment_count']?.toString()??'4');
+    int platformId=item?['platform_id'] as int? ?? platforms.first['id'] as int;
+    int categoryId=item?['category_account_id'] as int? ?? categories.first['id'] as int;
+    String period=item?['period']?.toString()??'monthly';
+    DateTime purchased=DateTime.tryParse(item?['purchased_at']?.toString()??'')??DateTime.now();
+    DateTime firstDue=DateTime.tryParse(item?['first_due_date']?.toString()??'')??DateTime.now().add(const Duration(days:30));
+    final save=await showModalBottomSheet<bool>(context:context,isScrollControlled:true,showDragHandle:true,builder:(s)=>StatefulBuilder(builder:(s,setS)=>Directionality(
+      textDirection:TextDirection.rtl,
+      child:Padding(
+        padding:EdgeInsets.fromLTRB(18,12,18,MediaQuery.of(s).viewInsets.bottom+22),
+        child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Text(item==null?'ثبت خرید اعتباری':'ویرایش خرید اعتباری',style:const TextStyle(fontSize:18,fontWeight:FontWeight.w900)),
+          TextField(controller:title,decoration:const InputDecoration(labelText:'شرح خرید')),
+          TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ خرید (ریال)')),
+          DropdownButtonFormField<int>(value:platformId,decoration:const InputDecoration(labelText:'پلتفرم'),items:platforms.map((p)=>DropdownMenuItem(value:p['id'] as int,child:Text(p['name'].toString()))).toList(),onChanged:(v){if(v!=null)setS(()=>platformId=v);}),
+          DropdownButtonFormField<int>(value:categoryId,decoration:const InputDecoration(labelText:'دسته هزینه'),items:categories.map((p)=>DropdownMenuItem(value:p['id'] as int,child:Text(p['name'].toString()))).toList(),onChanged:(v){if(v!=null)setS(()=>categoryId=v);}),
+          TextField(controller:count,keyboardType:TextInputType.number,inputFormatters:[PersianDigitsInputFormatter()],decoration:const InputDecoration(labelText:'تعداد اقساط')),
+          DropdownButtonFormField<String>(value:period,decoration:const InputDecoration(labelText:'فاصله اقساط'),items:const[
+            DropdownMenuItem(value:'monthly',child:Text('ماهانه')),DropdownMenuItem(value:'weekly',child:Text('هفتگی')),
+          ],onChanged:(v){if(v!=null)setS(()=>period=v);}),
+          _dateTile('تاریخ خرید',purchased,s,(d)=>setS(()=>purchased=d)),
+          _dateTile('اولین سررسید',firstDue,s,(d)=>setS(()=>firstDue=d)),
+          const SizedBox(height:10),FilledButton(onPressed:()=>Navigator.pop(s,true),child:const Text('ذخیره و ایجاد اقساط')),
+        ])),
+      ),
+    )));
+    if(save!=true)return;
+    try{
+      final value=parseLocalizedInteger(amount.text);final n=parseLocalizedInteger(count.text);
+      if(title.text.trim().isEmpty||value<=0||n<=0)throw ArgumentError('شرح، مبلغ و تعداد اقساط را وارد کنید.');
+      if(item==null){
+        await _db.createCreditPurchase(platformId:platformId,title:title.text,purchaseAmount:value,categoryAccountId:categoryId,installmentCount:n,period:period,purchasedAt:purchased,firstDueDate:firstDue);
+      }else{
+        if(platformId!=item['platform_id']){_notice('تغییر پلتفرم خرید پس از ثبت امکان‌پذیر نیست.');return;}
+        await _db.updateCreditPurchase(purchaseId:item['id'] as int,title:title.text,purchaseAmount:value,categoryAccountId:categoryId,installmentCount:n,period:period,purchasedAt:purchased,firstDueDate:firstDue);
+      }
+      await _load();
+    }catch(e){_notice(e.toString());}
+  }
+
+  Widget _dateTile(String label,DateTime value,BuildContext sheet,ValueChanged<DateTime> onChanged)=>ListTile(
+    contentPadding:EdgeInsets.zero,title:Text(label),subtitle:Text(_date(value)),trailing:const Icon(Icons.calendar_month_outlined),
+    onTap:()async{final v=await showDarmaJalaliDatePicker(sheet,initialDate:value);if(v!=null)onChanged(v);},
+  );
+
+  Future<void> _paymentForm(Map<String,Object?> purchase) async {
+    final accounts=(await _db.getTransactionAccounts('asset')).where((a)=>(a['child_count'] as int? ?? 0)==0&&((a['account_kind']!=null)||a['name']=='کیف پول نقدی')).toList();
+    if(!mounted)return;
+    if(accounts.isEmpty){_notice('حساب بانکی یا نقدی برای پرداخت پیدا نشد.');return;}
+    final remaining=purchase['remaining_amount'] as int? ?? 0;
+    final amount=TextEditingController(text:formatPersianNumber(remaining));final fee=TextEditingController();
+    int account=accounts.first['id'] as int;DateTime date=DateTime.now();
+    final save=await showModalBottomSheet<bool>(context:context,isScrollControlled:true,showDragHandle:true,builder:(s)=>StatefulBuilder(builder:(s,setS)=>Directionality(
+      textDirection:TextDirection.rtl,
+      child:Padding(padding:EdgeInsets.fromLTRB(18,12,18,MediaQuery.of(s).viewInsets.bottom+22),
+        child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Text('پرداخت اقساط '+purchase['title'].toString(),style:const TextStyle(fontSize:17,fontWeight:FontWeight.w900)),
+          Text('مانده کل: '+_money(remaining)+' • پرداخت به ترتیب سررسید بین اقساط تخصیص می‌یابد.',style:const TextStyle(fontSize:11)),
+          TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ پرداخت (ریال)')),
+          TextField(controller:fee,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'کارمزد (اختیاری، ریال)')),
+          DropdownButtonFormField<int>(value:account,decoration:const InputDecoration(labelText:'پرداخت از حساب'),items:accounts.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v){if(v!=null)setS(()=>account=v);}),
+          _dateTile('تاریخ پرداخت',date,s,(d)=>setS(()=>date=d)),
+          const SizedBox(height:10),FilledButton(onPressed:()=>Navigator.pop(s,true),child:const Text('ثبت پرداخت')),
+        ])),
+      ),
+    )));
+    if(save!=true)return;
+    try{
+      await _db.payCreditPurchase(purchaseId:purchase['id'] as int,amount:parseLocalizedInteger(amount.text),financialAccountId:account,feeAmount:parseLocalizedInteger(fee.text),paidAt:date);
+      await _load();_notice('پرداخت ثبت و بین اقساط تخصیص داده شد.');
+    }catch(e){_notice(e.toString());}
+  }
+
+  Future<void> _paymentHistory(Map<String,Object?> purchase) async {
+    final list=await _db.getCreditPurchasePayments(purchase['id'] as int);if(!mounted)return;
+    await showModalBottomSheet<void>(context:context,showDragHandle:true,builder:(s)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(
+      child:Padding(padding:const EdgeInsets.all(16),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Text('سوابق پرداخت • '+purchase['title'].toString(),style:const TextStyle(fontWeight:FontWeight.w900,fontSize:16)),
+        if(list.isEmpty)const Text('هنوز پرداختی ثبت نشده است.'),
+        for(final p in list)ListTile(leading:const Icon(Icons.payments_outlined),title:Text(_money(p['amount'])),subtitle:Text(_date(p['paid_at'])+' • کارمزد '+_money(p['fee_amount'])),trailing:Text(p['allocated_installment_count'].toString()+' قسط')),
+      ])),
+    )));
+  }
+
+  Future<void> _deletePurchase(Map<String,Object?> p) async {
+    final yes=await showDialog<bool>(context:context,builder:(s)=>AlertDialog(
+      title:const Text('حذف خرید اعتباری'),
+      content:Text('خرید «'+p['title'].toString()+'» و سند اولیه آن حذف شود؟ فقط خرید بدون سابقه پرداخت قابل حذف است.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(s,false),child:const Text('انصراف')),FilledButton.tonal(onPressed:()=>Navigator.pop(s,true),child:const Text('حذف'))],
+    ));
+    if(yes!=true)return;
+    try{await _db.deleteCreditPurchase(p['id'] as int);await _load();}catch(e){_notice(e.toString());}
+  }
+}
