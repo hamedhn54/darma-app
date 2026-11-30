@@ -22,7 +22,7 @@ class _LoansPageState extends State<LoansPage>{
  Widget dashboard(){final n=summary['next_installment'] as Map<String,Object?>?;return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[metric('مجموع بدهی باقی‌مانده',money(summary['remaining_total'])+' ریال',Icons.account_balance_wallet),Row(children:[Expanded(child:metric('وام فعال',fa((summary['active_count']??0).toString()),Icons.account_balance)),Expanded(child:metric('اقساط این ماه',money(summary['month_amount'])+' ریال',Icons.calendar_month))]),metric('تعداد اقساط باقی‌مانده ماه',fa((summary['month_count']??0).toString())+' قسط',Icons.event_repeat),
     Row(children:[
       Expanded(child:Card(child:ListTile(leading:const Icon(Icons.warning_amber_rounded,color:Colors.red),title:const Text('اقساط معوق'),subtitle:Text(fa((summary['overdue_count']??0).toString())+' قسط'),onTap:()async{setState(()=>tab=2);filter='overdue';await refresh();}))),
-      Expanded(child:Card(child:ListTile(leading:const Icon(Icons.notifications_active_outlined),title:const Text('سررسید ۷ روز آینده'),subtitle:Text(fa((summary['due_soon_count']??0).toString())+' قسط'),onTap:()async{setState(()=>tab=2);filter='upcoming';await refresh();}))),
+      Expanded(child:Card(child:ListTile(leading:const Icon(Icons.notifications_active_outlined),title:const Text('سررسید ۷ روز آینده'),subtitle:Text(fa((summary['due_soon_count']??0).toString())+' قسط'),onTap:()async{setState(()=>tab=2);filter='due_soon';await refresh();}))),
     ]),
     Card(child:ListTile(title:const Text('اولین قسط پرداخت‌نشده'),subtitle:Text(n==null?'قسط پرداخت‌نشده‌ای وجود ندارد':(n['loan_title'] as String)+' • '+date(n['due_date'])),trailing:n==null?null:Text(money(n['remaining_amount'])+' ریال'))),const Text('خلاصه وام‌ها',style:TextStyle(fontWeight:FontWeight.w900)),if(loans.isEmpty)const Text('هنوز وامی ثبت نشده است')else ...loans.take(5).map(loanTile),TextButton(onPressed:()=>setState(()=>tab=1),child:const Text('مشاهده همه وام‌ها'))]);}
  Widget loanTile(Map<String,Object?> l)=>Card(child:ListTile(
@@ -42,7 +42,7 @@ class _LoansPageState extends State<LoansPage>{
   final grouped=<int,List<Map<String,Object?>>>{};
   for(final item in installments){final id=item['loan_id'] as int;grouped.putIfAbsent(id,()=>[]).add(item);}
   return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-    Wrap(spacing:4,runSpacing:4,children:[chip('همه','all'),chip('سررسید امروز','due'),chip('معوق','overdue'),chip('آینده','upcoming'),chip('پرداخت ناقص','partial')]),
+    Wrap(spacing:4,runSpacing:4,children:[chip('همه','all'),chip('سررسید امروز','due'),chip('معوق','overdue'),chip('۷ روز آینده','due_soon'),chip('آینده','upcoming'),chip('پرداخت ناقص','partial')]),
     const SizedBox(height:8),
     if(installments.isEmpty)const Center(child:Padding(padding:EdgeInsets.all(24),child:Text('برای این فیلتر قسطی پیدا نشد'))),
     ...grouped.entries.map((entry){
