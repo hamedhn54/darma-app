@@ -1700,7 +1700,13 @@ class DarmaDatabase {
     final summary=(await db.rawQuery("SELECT COUNT(DISTINCT l.id) AS active_count,COALESCE(SUM(i.principal_due-i.paid_principal+i.interest_due-i.paid_interest),0) AS remaining_total FROM loans l JOIN loan_installments i ON i.loan_id=l.id WHERE l.status='active'")).first;
     final month=(await db.rawQuery("SELECT COALESCE(SUM(i.principal_due-i.paid_principal+i.interest_due-i.paid_interest),0) AS amount,COUNT(*) AS installment_count FROM loan_installments i JOIN loans l ON l.id=i.loan_id WHERE l.status='active' AND i.status!='paid' AND i.due_date>=? AND i.due_date<?",[from,to])).first;
     final next=await db.rawQuery("SELECT i.id AS installment_id,i.due_date,i.installment_no,i.principal_due-i.paid_principal+i.interest_due-i.paid_interest AS remaining_amount,l.id AS loan_id,l.title AS loan_title FROM loan_installments i JOIN loans l ON l.id=i.loan_id WHERE l.status='active' AND i.status!='paid' ORDER BY i.due_date,i.installment_no LIMIT 1");
-    return {'active_count':(summary['active_count'] as num?)?.toInt()??0,'remaining_total':(summary['remaining_total'] as num?)?.toInt()??0,'month_amount':(month['amount'] as num?)?.toInt()??0,'month_count':(month['installment_count'] as num?)?.toInt()??0,'next_installment':next.isEmpty?null:next.first};
+    final dueCounts = (await db.rawQuery("""
+      SELECT COUNT(CASE WHEN date(i.due_date)<date('now','localtime') THEN 1 END) AS overdue_count,
+        COUNT(CASE WHEN date(i.due_date)>=date('now','localtime') AND date(i.due_date)<=date('now','localtime','+7 days') THEN 1 END) AS due_soon_count
+      FROM loan_installments i JOIN loans l ON l.id=i.loan_id
+      WHERE l.status='active' AND i.status!='paid'
+    """)).first;
+    return {'active_count':(summary['active_count'] as num?)?.toInt()??0,'remaining_total':(summary['remaining_total'] as num?)?.toInt()??0,'month_amount':(month['amount'] as num?)?.toInt()??0,'month_count':(month['installment_count'] as num?)?.toInt()??0,'overdue_count':(dueCounts['overdue_count'] as num?)?.toInt()??0,'due_soon_count':(dueCounts['due_soon_count'] as num?)?.toInt()??0,'next_installment':next.isEmpty?null:next.first};
   }
 
   Future<List<Map<String,Object?>>> getLoanInstallmentsOverview({String status='all',int? loanId}) async {
