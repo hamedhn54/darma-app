@@ -5,6 +5,7 @@ import 'widgets/darma_formatters.dart';
 import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
+import '../services/loan_notification_service.dart';
 
 class PeoplePage extends StatefulWidget {
   const PeoplePage({super.key});
@@ -36,6 +37,7 @@ class _PeoplePageState extends State<PeoplePage> {
   Future<void> _load() async {
     final rows = await DarmaDatabase.instance
         .getPeople(includeInactive: _includeInactive);
+    await LoanNotificationService.instance.syncAllReminders();
     if (!mounted) return;
     setState(() {
       _people = rows;
