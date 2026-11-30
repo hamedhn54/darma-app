@@ -136,4 +136,54 @@ void main() {
     expect(report['payment_count'],1);
   });
 
+  test('early payment of a future installment and atomic full settlement close the loan', () async {
+    final loanId = await db.createLoan(
+      title: 'وام تسویه زودهنگام', loanKind: 'current',
+      principalAmount: 100000, totalInterest: 10000,
+      installmentAmount: 11000, installmentCount: 10,
+      period: 'monthly', receivedAt: DateTime(2026, 1, 1),
+      firstDueDate: DateTime(2026, 2, 1), paidInstallments: 0,
+      receivingAccountId: bankId,
+    );
+    final installments = await db.getLoanInstallments(loanId);
+    // Paying installment 3 before installments 1 and 2 is a valid early payment.
+    await db.payLoanInstallment(
+      installmentId: installments[2]['id'] as int,
+      financialAccountId: bankId, principalAmount: 10000,
+      interestAmount: 1000, paidAt: DateTime(2026, 1, 15),
+    );
+    var loan = (await db.getLoans()).single;
+    expect(loan['remaining_amount'], 99000);
+    await db.settleLoanFull(
+      loanId: loanId, financialAccountId: bankId,
+      feeAmount: 200, paidAt: DateTime(2026, 1, 16),
+    );
+    loan = (await db.getLoans()).single;
+    expect(loan['status'], 'closed');
+    expect(loan['remaining_amount'], 0);
+    expect(loan['remaining_installments'], 0);
+    final payments = await db.getLoanPayments(loanId);
+    expect(payments, hasLength(10));
+    expect(payments.fold<int>(0, (sum, row) =>
+      sum + (row['principal_amount'] as int)), 100000);
+    expect(payments.fold<int>(0, (sum, row) =>
+      sum + (row['interest_amount'] as int)), 10000);
+    expect(payments.fold<int>(0, (sum, row) =>
+      sum + (row['fee_amount'] as int)), 200);
+    final accounts = await db.getAccountSummaries();
+    expect(accounts.singleWhere((a) => a['id'] == bankId)['balance'], 989800);
+    final docs = await (await db.database).rawQuery(
+      "SELECT t.id, SUM(e.debit) AS debit_total, SUM(e.credit) AS credit_total " +
+      "FROM journal_transactions t JOIN journal_entries e ON e.transaction_id=t.id " +
+      "WHERE t.transaction_type='loan_installment_payment' GROUP BY t.id");
+    expect(docs, hasLength(10));
+    for (final doc in docs) {
+      expect(doc['debit_total'], doc['credit_total']);
+    }
+    await expectLater(
+      db.settleLoanFull(loanId: loanId, financialAccountId: bankId),
+      throwsStateError,
+    );
+  });
+
 }
