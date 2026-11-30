@@ -1229,8 +1229,7 @@ class _DarmaHomeState extends State<DarmaHome> {
 
   Future<void> _openBalanceReconciliation() async {
     final banks = _cashAccounts.where((account) =>
-      account['account_kind'] == 'bank' ||
-      account['bank_name'] != null
+      account['account_kind'] == 'bank'
     ).toList();
     if (banks.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
