@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import 'data/darma_database.dart';
 import 'presentation/accounts_page.dart';
+import 'presentation/bank_reconciliation_page.dart';
 import 'presentation/reports_page.dart';
 import 'presentation/people_page.dart';
 import 'presentation/loans_page.dart';
@@ -1226,15 +1227,89 @@ class _DarmaHomeState extends State<DarmaHome> {
         ),
       );
 
+  Future<void> _openBalanceReconciliation() async {
+    final banks = _cashAccounts.where((account) =>
+      account['account_kind'] == 'bank' ||
+      account['bank_name'] != null
+    ).toList();
+    if (banks.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ابتدا یک حساب بانکی در تب حساب‌ها تعریف کنید.')),
+      );
+      return;
+    }
+    final selected = await showModalBottomSheet<Map<String, Object?>>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Directionality(
+          textDirection: ui.TextDirection.rtl,
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(8, 8, 8, 12),
+                child: Text('انتخاب حساب بانکی',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+              ),
+              for (final bank in banks)
+                ListTile(
+                  leading: const CircleAvatar(child: Icon(Icons.account_balance_rounded)),
+                  title: Text(bank['name'] as String),
+                  subtitle: Text(_moneyText((bank['raw_balance'] as num?)?.toInt() ?? 0) + ' ریال'),
+                  trailing: const Icon(Icons.chevron_left_rounded),
+                  onTap: () => Navigator.pop(sheetContext, bank),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (selected == null || !mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => BankReconciliationPage(
+        accountId: selected['id'] as int,
+        accountName: selected['name'] as String,
+      ),
+    ));
+    if (mounted) await _refresh();
+  }
+
   Widget _transactionsPage() => RefreshIndicator(
         onRefresh: _refresh,
         child: ListView.builder(
           padding: const EdgeInsets.fromLTRB(12, 9, 12, 112),
           itemCount: _visibleTransactions.isEmpty
-              ? 2
-              : _visibleTransactions.length + 1,
+              ? 3
+              : _visibleTransactions.length + 2,
           itemBuilder: (context, index) {
             if (index == 0) {
+              return Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  dense: true,
+                  visualDensity: const VisualDensity(vertical: -1),
+                  leading: Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.primary.withValues(alpha: .12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(Icons.compare_arrows_rounded,
+                      color: Theme.of(context).colorScheme.primary),
+                  ),
+                  title: const Text('مغایرت موجودی',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900)),
+                  subtitle: const Text('ثبت افزایش یا کاهش موجودی حساب بانکی',
+                    style: TextStyle(fontSize: 10)),
+                  trailing: const Icon(Icons.chevron_left_rounded, size: 19),
+                  onTap: _openBalanceReconciliation,
+                ),
+              );
+            }
+            if (index == 1) {
               final base = Jalali.now();
               final monthDate = base.addMonths(_transactionMonthOffset);
               const monthNames = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
@@ -1342,12 +1417,16 @@ class _DarmaHomeState extends State<DarmaHome> {
                 ),
               );
             }
-            final transaction = _visibleTransactions[index - 1];
+            final transaction = _visibleTransactions[index - 2];
             final kind = transaction['kind'] as String;
             final special = (transaction['transaction_type'] as String? ?? 'standard') != 'standard';
             final income = kind == 'income';
             final transfer = kind == 'transfer';
-            final specialLabel = kind == 'receivable' ? 'ثبت طلب' :
+            final specialLabel = kind == 'bank_reconciliation'
+                ? ((transaction['bank_difference'] as num?)?.toInt() ?? 0) > 0
+                    ? 'افزایش موجودی'
+                    : 'کاهش موجودی'
+                : kind == 'receivable' ? 'ثبت طلب' :
                 kind == 'payable' ? 'ثبت بدهی' :
                 kind == 'receivable_settlement' ? 'دریافت طلب' :
                 kind == 'payable_settlement' ? 'پرداخت بدهی' :
@@ -1359,9 +1438,13 @@ class _DarmaHomeState extends State<DarmaHome> {
             final fee = (transaction['fee'] as num?)?.toInt() ?? 0;
             final date = _transactionDateText(transaction['created_at']);
             final dateLabel = date.isNotEmpty ? ' • $date' : '';
-            final subtitle = special
-                ? '$specialLabel$dateLabel\n${_moneyText((transaction['amount'] as num).toInt())} ریال'
-                : transfer
+            final subtitle = kind == 'bank_reconciliation'
+                ? '$specialLabel$dateLabel • ${transaction['bank_account_name'] ?? 'حساب بانکی'}\n'
+                    'اختلاف: ${_moneyText((transaction['amount'] as num).toInt())} ریال • '
+                    'موجودی واقعی: ${_moneyText((transaction['bank_actual_balance'] as num?)?.toInt() ?? 0)} ریال'
+                : special
+                    ? '$specialLabel$dateLabel\n${_moneyText((transaction['amount'] as num).toInt())} ریال'
+                    : transfer
                     ? 'انتقال وجه$dateLabel\n'
                         '${transaction['from_account_name'] ?? 'مبدأ'} ← ${transaction['to_account_name'] ?? 'مقصد'}\n'
                         '${_moneyText((transaction['amount'] as num).toInt())} ریال'
@@ -1371,8 +1454,12 @@ class _DarmaHomeState extends State<DarmaHome> {
                         'حساب: ${transaction['financial_account_name'] ?? 'کیف پول نقدی'}\n'
                         '${_moneyText((transaction['amount'] as num).toInt())} ریال'
                         '${fee > 0 ? ' • کارمزد: ${_moneyText(fee)} ریال' : ''}';
-            final transactionColor = special || transfer
-                ? const Color(0xFFD69B45)
+            final transactionColor = kind == 'bank_reconciliation'
+                ? ((transaction['bank_difference'] as num?)?.toInt() ?? 0) > 0
+                    ? const Color(0xFF35B78A)
+                    : const Color(0xFFE16B70)
+                : special || transfer
+                    ? const Color(0xFFD69B45)
                 : income
                     ? const Color(0xFF35B78A)
                     : const Color(0xFFE16B70);
@@ -1399,7 +1486,8 @@ class _DarmaHomeState extends State<DarmaHome> {
                     radius: 17,
                     backgroundColor: transactionColor.withValues(alpha: 0.14),
                     child: Icon(
-                      special ? Icons.receipt_long_rounded : transfer
+                      kind == 'bank_reconciliation' ? Icons.compare_arrows_rounded
+                          : special ? Icons.receipt_long_rounded : transfer
                           ? Icons.sync_alt
                           : income
                               ? Icons.south_west
