@@ -244,7 +244,7 @@ class _BankReconciliationPageState extends State<BankReconciliationPage> {
                             style: const TextStyle(fontWeight: FontWeight.w800)),
                         subtitle: Text(
                           'قبل: ${_money(item['book_balance_before'] as int)} • واقعی: ${_money(item['actual_balance'] as int)}\n'
-                          '${(item['created_at'] as String).replaceFirst('T', ' ').split('.').first}'
+                          '${_jalaliDate(item['created_at'] as String)}'
                           '${(item['note'] as String?)?.isNotEmpty == true ? '\n${item['note']}' : ''}',
                         ),
                         isThreeLine: true,
