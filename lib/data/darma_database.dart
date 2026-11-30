@@ -1755,6 +1755,96 @@ class DarmaDatabase {
     });
   }
 
+  /// Settles all remaining installments atomically. Remaining contractual
+  /// interest is included; no unconfigured early-settlement discount is assumed.
+  Future<int> settleLoanFull({
+    required int loanId,
+    required int financialAccountId,
+    int feeAmount = 0,
+    DateTime? paidAt,
+  }) async {
+    if (feeAmount < 0) throw ArgumentError('کارمزد نمی‌تواند منفی باشد');
+    final db = await database;
+    return db.transaction((txn) async {
+      await _validateAssetAccounts(txn, [financialAccountId]);
+      final financial = await txn.query('accounts',
+        columns: ['name', 'account_kind'], where: 'id = ?',
+        whereArgs: [financialAccountId], limit: 1);
+      if (financial.isEmpty ||
+          (financial.first['account_kind'] == null &&
+           financial.first['name'] != 'کیف پول نقدی')) {
+        throw StateError('حساب پرداخت‌کننده باید بانکی، نقدی یا کیف پول باشد');
+      }
+      final loans = await txn.query('loans',
+        where: "id = ? AND status = 'active'", whereArgs: [loanId], limit: 1);
+      if (loans.isEmpty) throw StateError('وام فعال موردنظر پیدا نشد');
+      final loan = loans.first;
+      final installments = await txn.query('loan_installments',
+        where: "loan_id = ? AND status != 'paid'", whereArgs: [loanId],
+        orderBy: 'installment_no');
+      if (installments.isEmpty) throw StateError('این وام قبلاً تسویه شده است');
+
+      final date = (paidAt ?? DateTime.now()).toIso8601String();
+      final totalPrincipal = installments.fold<int>(0, (sum, row) =>
+        sum + (row['principal_due'] as int) - (row['paid_principal'] as int));
+      final totalInterest = installments.fold<int>(0, (sum, row) =>
+        sum + (row['interest_due'] as int) - (row['paid_interest'] as int));
+      if (totalPrincipal + totalInterest <= 0) {
+        throw StateError('مانده قابل پرداختی برای این وام وجود ندارد');
+      }
+      int? feeId;
+      if (feeAmount > 0) feeId = await _bankFeeAccountId(txn);
+      int? interestId;
+      if (totalInterest > 0) {
+        final root = Sqflite.firstIntValue(await txn.rawQuery(
+          "SELECT id FROM accounts WHERE type='expense' AND parent_id IS NULL LIMIT 1"));
+        if (root == null) throw StateError('سرفصل هزینه‌ها یافت نشد');
+        interestId = Sqflite.firstIntValue(await txn.rawQuery(
+          "SELECT id FROM accounts WHERE name='سود تسهیلات' AND type='expense' AND parent_id=? LIMIT 1",
+          [root]));
+        interestId ??= await txn.insert('accounts', {
+          'name': 'سود تسهیلات', 'type': 'expense', 'parent_id': root,
+          'is_system': 1, 'created_at': date,
+        });
+      }
+      var firstPaymentId = 0;
+      for (var index = 0; index < installments.length; index++) {
+        final row = installments[index];
+        final principal = (row['principal_due'] as int) - (row['paid_principal'] as int);
+        final interest = (row['interest_due'] as int) - (row['paid_interest'] as int);
+        final fee = index == 0 ? feeAmount : 0;
+        final no = row['installment_no'] as int;
+        final amount = principal + interest;
+        final tx = await txn.insert('journal_transactions', {
+          'title': 'تسویه زودهنگام وام ${loan['title']} - قسط $no',
+          'amount': amount, 'fee': fee, 'kind': 'expense',
+          'transaction_type': 'loan_installment_payment', 'created_at': date,
+        });
+        await _insertJournalEntries(txn, tx, [
+          if (principal > 0) LedgerEntry(accountId: loan['account_id'] as int, debit: principal),
+          if (interest > 0) LedgerEntry(accountId: interestId!, debit: interest),
+          if (fee > 0) LedgerEntry(accountId: feeId!, debit: fee),
+          LedgerEntry(accountId: financialAccountId, credit: amount + fee),
+        ]);
+        await _assertBalanced(txn, tx);
+        await txn.update('loan_installments', {
+          'paid_principal': row['principal_due'],
+          'paid_interest': row['interest_due'], 'status': 'paid',
+        }, where: 'id = ?', whereArgs: [row['id']]);
+        final paymentId = await txn.insert('loan_payments', {
+          'loan_id': loanId, 'installment_id': row['id'], 'transaction_id': tx,
+          'principal_amount': principal, 'interest_amount': interest,
+          'fee_amount': fee, 'paid_at': date,
+        });
+        if (firstPaymentId == 0) firstPaymentId = paymentId;
+      }
+      await txn.update('loans', {
+        'last_payment_date': date, 'status': 'closed',
+      }, where: 'id = ?', whereArgs: [loanId]);
+      return firstPaymentId;
+    });
+  }
+
   Future<void> addLoanPaymentAttachment({required int paymentId,required String fileName,required String filePath,String? mimeType}) async {
     if(fileName.trim().isEmpty||filePath.trim().isEmpty) throw ArgumentError('مشخصات پیوست نامعتبر است');
     final db=await database;
