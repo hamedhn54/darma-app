@@ -161,6 +161,7 @@ class BackupRestoreService {
 
   Future<Uint8List> createBackup() async {
     final dbPath = await DarmaDatabase.instance.prepareForBackup();
+    try {
     final databaseFile = File(dbPath);
     if (!await databaseFile.exists()) {
       throw StateError('فایل پایگاه داده دارما پیدا نشد');
@@ -191,6 +192,9 @@ class BackupRestoreService {
     }
     files['settings/preferences.json'] = Uint8List.fromList(utf8.encode(jsonEncode(settings)));
     return BackupArchiveCodec.encode(files);
+    } finally {
+      await DarmaDatabase.instance.reopenAfterMaintenance();
+    }
   }
 
   Future<Map<String, Object?>> inspectBackup(Uint8List bytes) async {
@@ -335,6 +339,14 @@ class BackupRestoreService {
         final integrity = await db.rawQuery('PRAGMA integrity_check');
         if (integrity.isEmpty || integrity.first.values.first != 'ok') {
           throw const FormatException('سلامت پایگاه داده پشتیبان تأیید نشد');
+        }
+        final foreignKeyErrors = await db.rawQuery('PRAGMA foreign_key_check');
+        if (foreignKeyErrors.isNotEmpty) {
+          throw const FormatException('ارتباط‌های داخلی پایگاه داده پشتیبان معتبر نیستند');
+        }
+        final requiredTables = await db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('accounts', 'journal_transactions', 'journal_entries')");
+        if (requiredTables.length != 3) {
+          throw const FormatException('ساختار اصلی پایگاه داده پشتیبان ناقص است');
         }
         final version = Sqflite.firstIntValue(await db.rawQuery('PRAGMA user_version'));
         if (version != BackupArchiveCodec.databaseVersion) {
