@@ -2295,9 +2295,9 @@ class DarmaDatabase {
         'SELECT COUNT(*) FROM credit_purchase_payments WHERE purchase_id=?',[purchaseId])) ?? 0;
       if (payments>0) throw StateError('این خرید سابقه پرداخت دارد و برای حفظ اسناد حسابداری قابل حذف نیست');
       final txId = rows.first['transaction_id'] as int;
+      await txn.delete('credit_purchases',where:'id=?',whereArgs:[purchaseId]);
       await txn.delete('journal_entries',where:'transaction_id=?',whereArgs:[txId]);
       await txn.delete('journal_transactions',where:'id=?',whereArgs:[txId]);
-      await txn.delete('credit_purchases',where:'id=?',whereArgs:[purchaseId]);
     });
   }
 
