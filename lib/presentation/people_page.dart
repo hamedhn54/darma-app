@@ -579,16 +579,141 @@ class _PeoplePageState extends State<PeoplePage> {
                         contentPadding: EdgeInsets.zero,
                         title: Text(item['title'] as String),
                         subtitle: Text(label + ' • ' + status),
-                        trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                          Text(_amount((item['remaining_amount'] as num).toInt()) + ' ریال', style: const TextStyle(fontWeight: FontWeight.w800)),                          if (!settled) TextButton(
-                            onPressed: () { Navigator.pop(sheet); _settleCounterpartyItem(item); },                            child: Text(item['direction'] == 'receivable' ? 'ثبت دریافت' : 'ثبت پرداخت'),
-                          ),
-                        ]),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(_amount((item['remaining_amount'] as num).toInt()) + ' ریال',
+                                    style: const TextStyle(fontWeight: FontWeight.w800)),
+                                if (!settled)
+                                  TextButton(
+                                    onPressed: () { Navigator.pop(sheet); _settleCounterpartyItem(item); },
+                                    child: Text(item['direction'] == 'receivable' ? 'ثبت دریافت' : 'ثبت پرداخت'),
+                                  ),
+                              ],
+                            ),
+                            if ((item['settled_amount'] as num?)?.toInt() == 0)
+                              IconButton(
+                                tooltip: 'حذف پرونده',
+                                icon: const Icon(Icons.delete_outline_rounded),
+                                onPressed: () => _deleteCounterpartyItem(item, person, sheet),
+                              )
+                            else
+                              IconButton(
+                                tooltip: 'تاریخچه تسویه‌ها',
+                                icon: const Icon(Icons.history_rounded),
+                                onPressed: () => _showCounterpartySettlementHistory(item, person, sheet),
+                              ),
+                          ],
+                        ),
+                        onTap: (item['settled_amount'] as num?)?.toInt() == 0
+                            ? null
+                            : () => _showCounterpartySettlementHistory(item, person, sheet),
                       );
                     },
                   )),
               ]),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _deleteCounterpartyItem(
+    Map<String, Object?> item,
+    Map<String, Object?> person,
+    BuildContext parentSheet,
+  ) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('حذف پرونده طلب/بدهی'),
+        content: Text('پرونده «${item['title']}» و سند اولیه آن حذف شود؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('انصراف')),
+          FilledButton.tonal(onPressed: () => Navigator.pop(dialog, true), child: const Text('حذف پرونده')),
+        ],
+      ),
+    );
+    if (yes != true) return;
+    try {
+      await DarmaDatabase.instance.deleteCounterpartyItem(item['id'] as int);
+      if (parentSheet.mounted) Navigator.pop(parentSheet);
+      await _load();
+      await _showCounterpartyItems(person);
+    } catch (error) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
+  }
+
+  Future<void> _showCounterpartySettlementHistory(
+    Map<String, Object?> item,
+    Map<String, Object?> person,
+    BuildContext parentSheet,
+  ) async {
+    final settlements = await DarmaDatabase.instance
+        .getCounterpartySettlements(item['id'] as int);
+    if (!mounted) return;
+    if (settlements.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('برای این پرونده سابقه تسویه‌ای ثبت نشده است.')),
+      );
+      return;
+    }
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (historySheet) => Directionality(
+        textDirection: ui.TextDirection.rtl,
+        child: SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text('تاریخچه تسویه • ${item['title']}',
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+              for (final settlement in settlements)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(_amount(settlement['amount']) + ' ریال'),
+                  subtitle: Text(_dateTimeLabel(settlement['settled_at'])),
+                  trailing: IconButton(
+                    tooltip: 'حذف تسویه',
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    onPressed: () async {
+                      final yes = await showDialog<bool>(
+                        context: context,
+                        builder: (dialog) => AlertDialog(
+                          title: const Text('حذف تسویه'),
+                          content: Text('تسویه به مبلغ ${_amount(settlement['amount'])} ریال حذف شود؟ مبلغ به مانده پرونده بازمی‌گردد.'),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('انصراف')),
+                            FilledButton.tonal(onPressed: () => Navigator.pop(dialog, true), child: const Text('حذف تسویه')),
+                          ],
+                        ),
+                      );
+                      if (yes != true) return;
+                      try {
+                        await DarmaDatabase.instance.deleteCounterpartySettlement(settlement['id'] as int);
+                        if (historySheet.mounted) Navigator.pop(historySheet);
+                        if (parentSheet.mounted) Navigator.pop(parentSheet);
+                        await _load();
+                        await _showCounterpartyItems(person);
+                      } catch (error) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+                        );
+                      }
+                    },
+                  ),
+                ),
+            ],
           ),
         ),
       ),
