@@ -2233,6 +2233,12 @@ class DarmaDatabase {
     });
   }
 
+  Future<List<Map<String,Object?>>> getCreditPurchasePaymentAttachments(int paymentId) async {
+    final db=await database;
+    return db.query('credit_purchase_payment_attachments',
+      where:'payment_id=?',whereArgs:[paymentId],orderBy:'id');
+  }
+
   Future<void> updateCreditPurchase({
     required int purchaseId, required int platformId, required String title, required int purchaseAmount,
     required int categoryAccountId, required int installmentCount,
