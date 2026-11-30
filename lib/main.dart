@@ -11,6 +11,7 @@ import 'presentation/reports_page.dart';
 import 'presentation/people_page.dart';
 import 'presentation/loans_page.dart';
 import 'presentation/credit_purchases_page.dart';
+import 'presentation/budgets_page.dart';
 import 'presentation/widgets/amount_calculator.dart';
 import 'presentation/notification_settings_page.dart';
 import 'services/loan_notification_service.dart';
@@ -957,6 +958,11 @@ class _DarmaHomeState extends State<DarmaHome> {
     await _refresh();
   }
 
+  Future<void> _openBudgets() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BudgetsPage()));
+    await _refresh();
+  }
+
   Widget _loanHomeCard() {
     final next = _loanSummary['next_installment'] as Map<String, Object?>?;
     final scheme = Theme.of(context).colorScheme;
@@ -1743,20 +1749,20 @@ class _DarmaHomeState extends State<DarmaHome> {
           color: const Color(0xFF36A99B),
           title: 'بودجه‌بندی',
           subtitle: 'تعیین سقف هزینه برای سرفصل‌ها',
-          count: 'در حال توسعه',
+          count: 'فعال',
           children: [
             _moreMenuItem(
                 'بودجه ماهانه',
                 'تخصیص بودجه در سطح کل، معین و تفصیلی',
                 Icons.calendar_view_month_rounded,
-                false,
-                () => _comingSoon('بودجه ماهانه')),
+                true,
+                _openBudgets),
             _moreMenuItem(
                 'عملکرد بودجه',
                 'مقایسه هزینه واقعی با بودجه',
                 Icons.query_stats_rounded,
-                false,
-                () => _comingSoon('عملکرد بودجه')),
+                true,
+                _openBudgets),
           ],
         ),
         _moreMenuGroup(
