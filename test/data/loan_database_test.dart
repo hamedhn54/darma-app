@@ -186,4 +186,70 @@ void main() {
     );
   });
 
+  test('manual early settlement interest discount reduces interest expense and remains balanced', () async {
+    final loanId = await db.createLoan(
+      title: 'وام با تخفیف دستی', loanKind: 'current',
+      principalAmount: 100000, totalInterest: 10000,
+      installmentAmount: 11000, installmentCount: 10,
+      period: 'monthly', receivedAt: DateTime(2026, 1, 1),
+      firstDueDate: DateTime(2026, 2, 1), paidInstallments: 0,
+      receivingAccountId: bankId,
+    );
+    await db.settleLoanFull(
+      loanId: loanId, financialAccountId: bankId,
+      feeAmount: 200, interestDiscountAmount: 5000,
+      paidAt: DateTime(2026, 1, 20),
+    );
+    final loan = (await db.getLoans()).single;
+    expect(loan['status'], 'closed');
+    expect(loan['remaining_amount'], 0);
+    final payments = await db.getLoanPayments(loanId);
+    expect(payments.fold<int>(0, (sum, row) =>
+      sum + (row['interest_amount'] as int)), 5000);
+    expect(payments.fold<int>(0, (sum, row) =>
+      sum + ((row['interest_discount_amount'] as int?) ?? 0)), 5000);
+    expect(payments.fold<int>(0, (sum, row) =>
+      sum + (row['fee_amount'] as int)), 200);
+    final accounts = await db.getAccountSummaries();
+    expect(accounts.singleWhere((a) => a['id'] == bankId)['balance'], 994800);
+    final docs = await (await db.database).rawQuery(
+      "SELECT SUM(e.debit) AS debit_total, SUM(e.credit) AS credit_total " +
+      "FROM journal_transactions t JOIN journal_entries e ON e.transaction_id=t.id " +
+      "WHERE t.transaction_type='loan_installment_payment' GROUP BY t.id");
+    expect(docs, hasLength(10));
+    for (final doc in docs) {
+      expect(doc['debit_total'], doc['credit_total']);
+    }
+    await expectLater(
+      db.settleLoanFull(loanId: loanId, financialAccountId: bankId),
+      throwsStateError,
+    );
+  });
+
+  test('installment plan can vary amounts while preserving total principal and interest', () async {
+    final loanId = await db.createLoan(
+      title: 'وام اقساط منعطف', loanKind: 'current',
+      principalAmount: 100000, totalInterest: 10000,
+      installmentAmount: 11000, installmentCount: 10,
+      period: 'monthly', receivedAt: DateTime(2026, 1, 1),
+      firstDueDate: DateTime(2026, 2, 1), paidInstallments: 0,
+      receivingAccountId: bankId,
+    );
+    final rows = await db.getLoanInstallments(loanId);
+    await db.updateLoanInstallmentPlan(
+      installmentId: rows.first['id'] as int,
+      principalAmount: 15000,
+      interestAmount: 500,
+      dueDate: DateTime(2026, 2, 10),
+    );
+    final updated = await db.getLoanInstallments(loanId);
+    expect(updated.first['principal_due'], 15000);
+    expect(updated.first['interest_due'], 500);
+    expect(updated.first['due_date'], DateTime(2026, 2, 10, 12).toIso8601String());
+    expect(updated.fold<int>(0, (sum, row) => sum + (row['principal_due'] as int)), 100000);
+    expect(updated.fold<int>(0, (sum, row) => sum + (row['interest_due'] as int)), 10000);
+    expect(updated.last['principal_due'], 5000);
+    expect(updated.last['interest_due'], 1500);
+  });
+
 }
