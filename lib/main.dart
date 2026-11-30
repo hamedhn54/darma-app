@@ -9,6 +9,7 @@ import 'presentation/accounts_page.dart';
 import 'presentation/reports_page.dart';
 import 'presentation/people_page.dart';
 import 'presentation/loans_page.dart';
+import 'presentation/credit_purchases_page.dart';
 import 'presentation/widgets/amount_calculator.dart';
 import 'presentation/notification_settings_page.dart';
 import 'services/loan_notification_service.dart';
@@ -945,6 +946,11 @@ class _DarmaHomeState extends State<DarmaHome> {
     await _refresh();
   }
 
+  Future<void> _openCreditPurchases() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CreditPurchasesPage()));
+    await _refresh();
+  }
+
   Widget _loanHomeCard() {
     final next = _loanSummary['next_installment'] as Map<String, Object?>?;
     final scheme = Theme.of(context).colorScheme;
@@ -1549,20 +1555,26 @@ class _DarmaHomeState extends State<DarmaHome> {
           color: const Color(0xFF8D79C7),
           title: 'خریدهای اعتباری',
           subtitle: 'خرید اقساطی و بدهی پلتفرم‌ها',
-          count: 'در حال توسعه',
+          count: 'فعال',
           children: [
+            _moreMenuItem(
+                'ثبت و مدیریت خریدها',
+                'ثبت خرید، مبلغ، دسته هزینه و برنامه اقساط',
+                Icons.add_shopping_cart_outlined,
+                true,
+                _openCreditPurchases),
             _moreMenuItem(
                 'پلتفرم‌های اعتباری',
                 'تارا، دیجی‌پی و سایر سرویس‌ها',
                 Icons.credit_score_outlined,
-                false,
-                () => _comingSoon('پلتفرم‌های اعتباری')),
+                true,
+                _openCreditPurchases),
             _moreMenuItem(
                 'اقساط خریدها',
-                'مبالغ پرداخت‌شده و مانده بدهی',
+                'مبالغ پرداخت‌شده، مانده و سررسیدها',
                 Icons.receipt_long_outlined,
-                false,
-                () => _comingSoon('اقساط خریدها')),
+                true,
+                _openCreditPurchases),
           ],
         ),
         _moreMenuGroup(
