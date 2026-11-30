@@ -2095,7 +2095,7 @@ class DarmaDatabase {
   }) async {
     final name = title.trim();
     if (name.isEmpty) throw ArgumentError('شرح خرید الزامی است');
-    if (purchaseAmount <= 0 || installmentCount <= 0) throw ArgumentError('مبلغ و تعداد اقساط باید بیشتر از صفر باشند');
+    if (purchaseAmount <= 0 || installmentCount <= 0 || purchaseAmount < installmentCount) throw ArgumentError('مبلغ و تعداد اقساط باید معتبر باشند');
     if (period != 'monthly' && period != 'weekly') throw ArgumentError('دوره اقساط نامعتبر است');
     final db = await database;
     return db.transaction((txn) async {
@@ -2239,7 +2239,7 @@ class DarmaDatabase {
     required String period, required DateTime purchasedAt, required DateTime firstDueDate,
   }) async {
     final name=title.trim();
-    if(name.isEmpty || purchaseAmount<=0 || installmentCount<=0 || (period!='monthly' && period!='weekly')) {
+    if(name.isEmpty || purchaseAmount<=0 || installmentCount<=0 || purchaseAmount<installmentCount || (period!='monthly' && period!='weekly')) {
       throw ArgumentError('اطلاعات خرید معتبر نیست');
     }
     final db=await database;
