@@ -98,7 +98,8 @@ class _BudgetReportsSectionState extends State<BudgetReportsSection> {
           ...item,
           // Positive variance is always an unfavorable deviation.
           'variance': _type == 'expense' ? actual - budget : budget - actual,
-          'rate': budget == 0 ? 0.0 : (_type == 'expense' ? actual : actual) * 100 / budget,
+          'rate': budget == 0 ? 0.0 : actual * 100 / budget,
+          'varianceRate': budget == 0 ? 0.0 : (_type == 'expense' ? actual - budget : budget - actual) * 100 / budget,
         };
       }).toList()
         ..sort((a, b) => _int(b['variance']).compareTo(_int(a['variance'])));
@@ -131,7 +132,7 @@ class _BudgetReportsSectionState extends State<BudgetReportsSection> {
     _load();
   }
 
-  Widget _metric(String label, int value, IconData icon, Color color) {
+  Widget _metric(String label, String value, IconData icon, Color color) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -141,7 +142,7 @@ class _BudgetReportsSectionState extends State<BudgetReportsSection> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Icon(icon, color: color, size: 19),
         const SizedBox(height: 8),
-        Text(_money(value), maxLines: 1, overflow: TextOverflow.ellipsis,
+        Text(value, maxLines: 1, overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
         const SizedBox(height: 3),
         Text(label, style: const TextStyle(fontSize: 10, color: Colors.grey)),
@@ -220,10 +221,10 @@ class _BudgetReportsSectionState extends State<BudgetReportsSection> {
               crossAxisSpacing: 8,
               childAspectRatio: 1.65,
               children: [
-                _metric('بودجه مصوب (ریال)', _budget, Icons.flag_outlined, Theme.of(context).colorScheme.primary),
-                _metric('عملکرد واقعی (ریال)', _actual, Icons.query_stats, Colors.blue),
-                _metric('انحراف نامطلوب (ریال)', _variance, Icons.trending_up, color),
-                _metric('درصد تحقق / مصرف', rate.round(), Icons.speed, rate > 100 ? Colors.red : Colors.green),
+                _metric('بودجه مصوب (ریال)', _money(_budget), Icons.flag_outlined, Theme.of(context).colorScheme.primary),
+                _metric('عملکرد واقعی (ریال)', _money(_actual), Icons.query_stats, Colors.blue),
+                _metric('انحراف نامطلوب (ریال)', _money(_variance), Icons.trending_up, color),
+                _metric('درصد تحقق / مصرف', '${_fa(rate.toStringAsFixed(1))}٪', Icons.speed, rate > 100 ? Colors.red : Colors.green),
               ],
             ),
             const SizedBox(height: 8),
@@ -299,7 +300,7 @@ class _BudgetReportsSectionState extends State<BudgetReportsSection> {
                     Text('${variance > 0 ? '+' : ''}${_money(variance)}', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: itemColor)),
                   ]),
                   const SizedBox(height: 4),
-                  Text('مصوب ${_money(_int(item['budget']))} • عملکرد ${_money(_int(item['actual']))} ریال • ${_fa(itemRate.toStringAsFixed(1))}٪', style: const TextStyle(fontSize: 10, color: Colors.grey)),
+                  Text('مصوب ${_money(_int(item['budget']))} • عملکرد ${_money(_int(item['actual']))} ریال • مصرف/تحقق ${_fa(itemRate.toStringAsFixed(1))}٪ • انحراف ${_fa(((item['varianceRate'] as num?)?.toDouble() ?? 0).toStringAsFixed(1))}٪', style: const TextStyle(fontSize: 10, color: Colors.grey)),
                   const Divider(height: 12),
                 ]),
               );
