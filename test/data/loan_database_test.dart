@@ -28,7 +28,13 @@ void main() {
     var installments=await db.getLoanInstallments(loanId);
     expect(installments.first['status'],'partial');
     expect(installments.first['remaining_amount'],5500);
-    await db.payLoanInstallment(installmentId:installment['id'] as int,financialAccountId:bankId,principalAmount:5000,interestAmount:500,feeAmount:100,paidAt:DateTime(2026,2,3));
+    final secondPaymentId=await db.payLoanInstallment(installmentId:installment['id'] as int,financialAccountId:bankId,principalAmount:5000,interestAmount:500,feeAmount:100,paidAt:DateTime(2026,2,3));
+    await db.addLoanPaymentAttachment(paymentId:secondPaymentId,fileName:'رسید-قسط-۲.jpg',filePath:'/test/receipt.jpg',mimeType:'image/jpeg');
+    final paymentHistory=await db.getLoanPayments(loanId);
+    expect(paymentHistory,hasLength(2));
+    expect(paymentHistory.first['paid_at'],DateTime(2026,2,3).toIso8601String());
+    expect(paymentHistory.first['fee_amount'],100);
+    expect(await db.getLoanPaymentAttachments(secondPaymentId),hasLength(1));
     installments=await db.getLoanInstallments(loanId);
     expect(installments.first['status'],'paid');
     loans=await db.getLoans();
