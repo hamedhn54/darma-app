@@ -1867,18 +1867,6 @@ class DarmaDatabase {
         throw StateError('تخفیف سود نمی‌تواند از سود باقیمانده بیشتر باشد');
       }
       final netInterest = totalInterest - interestDiscountAmount;
-      int? discountIncomeId;
-      if (interestDiscountAmount > 0) {
-        final root = Sqflite.firstIntValue(await txn.rawQuery(
-          "SELECT id FROM accounts WHERE type='income' AND parent_id IS NULL LIMIT 1"));
-        if (root == null) throw StateError('سرفصل درآمدها یافت نشد');
-        discountIncomeId = Sqflite.firstIntValue(await txn.rawQuery(
-          "SELECT id FROM accounts WHERE name='تخفیف سود تسویه وام' AND type='income' AND parent_id=? LIMIT 1", [root]));
-        discountIncomeId ??= await txn.insert('accounts', {
-          'name': 'تخفیف سود تسویه وام', 'type': 'income', 'parent_id': root,
-          'is_system': 1, 'created_at': date,
-        });
-      }
       int? feeId;
       if (feeAmount > 0) feeId = await _bankFeeAccountId(txn);
       int? interestId;
@@ -1913,7 +1901,6 @@ class DarmaDatabase {
           if (principal > 0) LedgerEntry(accountId: loan['account_id'] as int, debit: principal),
           if (interest > 0) LedgerEntry(accountId: interestId!, debit: interest),
           if (fee > 0) LedgerEntry(accountId: feeId!, debit: fee),
-          if (discount > 0) LedgerEntry(accountId: discountIncomeId!, credit: discount),
           LedgerEntry(accountId: financialAccountId, credit: amount + fee),
         ]);
         await _assertBalanced(txn, tx);
