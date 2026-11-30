@@ -857,8 +857,9 @@ class DarmaDatabase {
                (SELECT COUNT(*) FROM loan_payments WHERE transaction_id = ?) +
                (SELECT COUNT(*) FROM credit_purchases WHERE transaction_id = ?) +
                (SELECT COUNT(*) FROM credit_purchase_payments WHERE transaction_id = ?) +
+               (SELECT COUNT(*) FROM bank_reconciliations WHERE transaction_id = ?) +
                (SELECT COUNT(*) FROM journal_transactions WHERE id = ? AND transaction_type = 'loan_received')
-      ''', [transactionId, transactionId, transactionId, transactionId, transactionId, transactionId])) ?? 0;
+      ''', [transactionId, transactionId, transactionId, transactionId, transactionId, transactionId, transactionId])) ?? 0;
       if (linked > 0) throw StateError('این تراکنش به پرونده طلب، بدهی یا وام متصل است و فقط از بخش مربوط قابل اصلاح است');
       await txn.delete('journal_entries',
           where: 'transaction_id = ?', whereArgs: [transactionId]);
