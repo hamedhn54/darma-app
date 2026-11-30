@@ -10,10 +10,14 @@ import 'presentation/reports_page.dart';
 import 'presentation/people_page.dart';
 import 'presentation/loans_page.dart';
 import 'presentation/widgets/amount_calculator.dart';
+import 'presentation/notification_settings_page.dart';
+import 'services/loan_notification_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await DarmaDatabase.instance.database;
+  await LoanNotificationService.instance.initialize();
+  await LoanNotificationService.instance.syncAllReminders();
   runApp(const DarmaApp());
 }
 
@@ -1651,6 +1655,13 @@ class _DarmaHomeState extends State<DarmaHome> {
           children: [
             _moreMenuItem('انتخاب پوسته', 'تم‌های روشن، تیره و رنگی دارما',
                 Icons.color_lens_outlined, true, _showThemes),
+            _moreMenuItem(
+                'اعلان‌ها و یادآوری‌ها',
+                'تنظیم یادآوری اقساط و سررسیدهای مالی',
+                Icons.notifications_active_outlined,
+                true,
+                () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const NotificationSettingsPage()))),
           ],
         ),
         const SizedBox(height: 18),
