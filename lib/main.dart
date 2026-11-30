@@ -1311,7 +1311,9 @@ class _DarmaHomeState extends State<DarmaHome> {
                 kind == 'payable_settlement' ? 'پرداخت بدهی' :
                 kind == 'person_receipt' ? 'دریافت از شخص' :
                 kind == 'person_payment' ? 'پرداخت به شخص' :
-                kind == 'person_opening' ? 'مانده افتتاحیه شخص' : 'عملیات طرف‌حساب';
+                kind == 'person_opening' ? 'مانده افتتاحیه شخص' :
+        kind == 'credit_purchase' ? 'ثبت خرید اعتباری' :
+        kind == 'credit_purchase_payment' ? 'پرداخت خرید اعتباری' : 'عملیات طرف‌حساب';
             final fee = (transaction['fee'] as num?)?.toInt() ?? 0;
             final date = _transactionDateText(transaction['created_at']);
             final dateLabel = date.isNotEmpty ? ' • $date' : '';
