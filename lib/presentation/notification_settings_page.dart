@@ -75,7 +75,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
     setState(() => _saving = true);
     await LoanNotificationService.instance.saveSettings(_settings);
     bool permissionGranted = true;
-    if (_settings.enabled && _settings.dailyActivityReminder) {
+    if (_settings.enabled) {
       permissionGranted = await LoanNotificationService.instance.requestPermission();
     }
     if (!mounted) return;
