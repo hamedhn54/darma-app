@@ -2088,10 +2088,40 @@ class DarmaDatabase {
     return DateTime(year,month,date.day > lastDay ? lastDay : date.day,date.hour,date.minute,date.second);
   }
 
+  List<Map<String, Object?>> _validateCreditInstallmentPlan(
+    int purchaseAmount, int installmentCount, DateTime firstDueDate, String period,
+    List<Map<String, Object?>>? requestedPlan,
+  ) {
+    final plan = requestedPlan ?? (() {
+      final base = purchaseAmount ~/ installmentCount;
+      var due = firstDueDate;
+      return List.generate(installmentCount, (i) {
+        final amount = i == installmentCount - 1 ? purchaseAmount - base * (installmentCount - 1) : base;
+        final row = <String, Object?>{'amount': amount, 'due_date': due};
+        due = _creditPurchaseNextDate(due, period);
+        return row;
+      });
+    })();
+    if (plan.length != installmentCount) throw ArgumentError('تعداد ردیف‌های برنامه اقساط با تعداد اقساط برابر نیست');
+    var total = 0;
+    final normalized = <Map<String, Object?>>[];
+    for (final row in plan) {
+      final amount = (row['amount'] as num?)?.toInt() ?? 0;
+      final rawDate = row['due_date'];
+      final due = rawDate is DateTime ? rawDate : DateTime.tryParse(rawDate?.toString() ?? '');
+      if (amount <= 0 || due == null) throw ArgumentError('مبلغ و تاریخ هر قسط باید معتبر باشد');
+      total += amount;
+      normalized.add({'amount': amount, 'due_date': due});
+    }
+    if (total != purchaseAmount) throw ArgumentError('مجموع اقساط باید دقیقاً برابر مبلغ خرید باشد');
+    return normalized;
+  }
+
   Future<int> createCreditPurchase({
     required int platformId, required String title, required int purchaseAmount,
     required int categoryAccountId, required int installmentCount,
     required String period, required DateTime purchasedAt, required DateTime firstDueDate,
+    List<Map<String, Object?>>? installmentPlan,
   }) async {
     final name = title.trim();
     if (name.isEmpty) throw ArgumentError('شرح خرید الزامی است');
@@ -2124,15 +2154,12 @@ class DarmaDatabase {
         'purchased_at':date,'transaction_id':txId,'status':'active',
         'created_at':now,'updated_at':now,
       });
-      final base = purchaseAmount ~/ installmentCount;
-      var due = firstDueDate;
-      for (var i=1;i<=installmentCount;i++) {
-        final installmentAmount = i==installmentCount ? purchaseAmount-base*(installmentCount-1) : base;
+      final plan = _validateCreditInstallmentPlan(purchaseAmount, installmentCount, firstDueDate, period, installmentPlan);
+      for (var i=0;i<plan.length;i++) {
         await txn.insert('credit_purchase_installments',{
-          'purchase_id':purchaseId,'installment_no':i,'due_date':due.toIso8601String(),
-          'amount':installmentAmount,'paid_amount':0,'status':'pending',
+          'purchase_id':purchaseId,'installment_no':i+1,'due_date':(plan[i]['due_date'] as DateTime).toIso8601String(),
+          'amount':plan[i]['amount'],'paid_amount':0,'status':'pending',
         });
-        due = _creditPurchaseNextDate(due,period);
       }
       return purchaseId;
     });
@@ -2243,6 +2270,7 @@ class DarmaDatabase {
     required int purchaseId, required int platformId, required String title, required int purchaseAmount,
     required int categoryAccountId, required int installmentCount,
     required String period, required DateTime purchasedAt, required DateTime firstDueDate,
+    List<Map<String, Object?>>? installmentPlan,
   }) async {
     final name=title.trim();
     if(name.isEmpty || purchaseAmount<=0 || installmentCount<=0 || purchaseAmount<installmentCount || (period!='monthly' && period!='weekly')) {
@@ -2273,15 +2301,12 @@ class DarmaDatabase {
       ]);
       await _assertBalanced(txn,txId);
       await txn.delete('credit_purchase_installments',where:'purchase_id=?',whereArgs:[purchaseId]);
-      final base=purchaseAmount~/installmentCount;
-      var due=firstDueDate;
-      for(var i=1;i<=installmentCount;i++){
-        final installmentAmount=i==installmentCount?purchaseAmount-base*(installmentCount-1):base;
+      final plan = _validateCreditInstallmentPlan(purchaseAmount, installmentCount, firstDueDate, period, installmentPlan);
+      for (var i=0;i<plan.length;i++){
         await txn.insert('credit_purchase_installments',{
-          'purchase_id':purchaseId,'installment_no':i,'due_date':due.toIso8601String(),
-          'amount':installmentAmount,'paid_amount':0,'status':'pending',
+          'purchase_id':purchaseId,'installment_no':i+1,'due_date':(plan[i]['due_date'] as DateTime).toIso8601String(),
+          'amount':plan[i]['amount'],'paid_amount':0,'status':'pending',
         });
-        due=_creditPurchaseNextDate(due,period);
       }
       await txn.update('credit_purchases',{
         'title':name,'purchase_amount':purchaseAmount,'category_account_id':categoryAccountId,
