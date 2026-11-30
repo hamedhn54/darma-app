@@ -623,4 +623,42 @@ void main() {
     });
 
   });
+    test('deleting counterparty settlement restores the item and deleting the unpaid item reverses its source document', () async {
+      final personId = await database.createPerson(fullName: 'طرف حساب برای حذف');
+      final itemId = await database.createCounterpartyItem(
+        personId: personId,
+        direction: 'receivable',
+        title: 'طلب آزمایشی',
+        amount: 10000,
+        categoryAccountId: incomeId,
+        dueDate: DateTime(2026, 4, 1),
+        transactionDate: DateTime(2026, 3, 1),
+      );
+      await database.settleCounterpartyItem(
+        itemId: itemId,
+        amount: 4000,
+        financialAccountId: bankOneId,
+        settlementDate: DateTime(2026, 3, 5),
+      );
+      var item = (await database.getCounterpartyItems(personId)).single;
+      expect(item['remaining_amount'], 6000);
+      expect(item['status'], 'partial');
+      expect(await balanceOf(bankOneId), 1004000);
+
+      final settlements = await database.getCounterpartySettlements(itemId);
+      expect(settlements, hasLength(1));
+      await database.deleteCounterpartySettlement(settlements.single['id'] as int);
+      item = (await database.getCounterpartyItems(personId)).single;
+      expect(item['remaining_amount'], 10000);
+      expect(item['status'], 'open');
+      expect(await balanceOf(bankOneId), 1000000);
+      expect(await database.getCounterpartySettlements(itemId), isEmpty);
+
+      await database.deleteCounterpartyItem(itemId);
+      expect(await database.getCounterpartyItems(personId), isEmpty);
+      final person = (await database.getPeople()).single;
+      expect(person['receivable_balance'], 0);
+      expect(person['net_balance'], 0);
+    });
+
 }
