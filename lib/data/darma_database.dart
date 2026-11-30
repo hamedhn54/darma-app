@@ -2028,4 +2028,233 @@ class DarmaDatabase {
     }
     await db.delete('accounts', where: 'id = ?', whereArgs: [id]);
   }
+
+  Future<int> createCreditPlatform({required String name}) async {
+    final normalized = name.trim();
+    if (normalized.isEmpty) throw ArgumentError('نام پلتفرم الزامی است');
+    final db = await database;
+    return db.transaction((txn) async {
+      final duplicate = Sqflite.firstIntValue(await txn.rawQuery(
+        'SELECT COUNT(*) FROM credit_platforms WHERE name = ?', [normalized])) ?? 0;
+      if (duplicate > 0) throw StateError('این پلتفرم قبلاً ثبت شده است');
+      var parentId = Sqflite.firstIntValue(await txn.rawQuery(
+        "SELECT id FROM accounts WHERE type='liability' AND name='خرید اعتباری' AND parent_id IS NOT NULL LIMIT 1"));
+      if (parentId == null) {
+        final rootId = Sqflite.firstIntValue(await txn.rawQuery(
+          "SELECT id FROM accounts WHERE type='liability' AND parent_id IS NULL LIMIT 1"));
+        if (rootId == null) throw StateError('سرفصل بدهی‌ها پیدا نشد');
+        parentId = await txn.insert('accounts', {'name':'خرید اعتباری','type':'liability','parent_id':rootId,'created_at':DateTime.now().toIso8601String()});
+      }
+      final now = DateTime.now().toIso8601String();
+      final accountId = await txn.insert('accounts', {'name':normalized,'type':'liability','parent_id':parentId,'created_at':now});
+      return txn.insert('credit_platforms', {'name':normalized,'liability_account_id':accountId,'is_active':1,'created_at':now,'updated_at':now});
+    });
+  }
+
+  Future<List<Map<String,Object?>>> getCreditPlatforms({bool activeOnly = false}) async {
+    final db = await database;
+    final where = activeOnly ? 'WHERE p.is_active=1' : '';
+    return db.rawQuery('''SELECT p.id,p.name,p.is_active,p.liability_account_id,
+      COALESCE((SELECT SUM(i.amount-i.paid_amount) FROM credit_purchase_installments i JOIN credit_purchases c ON c.id=i.purchase_id WHERE c.platform_id=p.id),0) AS remaining_amount,
+      (SELECT COUNT(*) FROM credit_purchases c WHERE c.platform_id=p.id AND c.status!='settled') AS open_purchase_count
+      FROM credit_platforms p $where ORDER BY p.is_active DESC,p.name COLLATE NOCASE''');
+  }
+
+  Future<void> updateCreditPlatform({required int platformId, required String name, required bool isActive}) async {
+    final normalized = name.trim();
+    if (normalized.isEmpty) throw ArgumentError('نام پلتفرم الزامی است');
+    final db = await database;
+    await db.transaction((txn) async {
+      final rows = await txn.query('credit_platforms',where:'id=?',whereArgs:[platformId],limit:1);
+      if (rows.isEmpty) throw StateError('پلتفرم پیدا نشد');
+      final duplicate = Sqflite.firstIntValue(await txn.rawQuery(
+        'SELECT COUNT(*) FROM credit_platforms WHERE name=? AND id<>?', [normalized,platformId])) ?? 0;
+      if (duplicate > 0) throw StateError('نام این پلتفرم قبلاً استفاده شده است');
+      final now = DateTime.now().toIso8601String();
+      await txn.update('credit_platforms',{'name':normalized,'is_active':isActive?1:0,'updated_at':now},where:'id=?',whereArgs:[platformId]);
+      await txn.update('accounts',{'name':normalized},where:'id=?',whereArgs:[rows.first['liability_account_id']]);
+    });
+  }
+
+  DateTime _creditPurchaseNextDate(DateTime date, String period) {
+    if (period == 'weekly') return date.add(const Duration(days:7));
+    final index = date.year * 12 + date.month;
+    final year = index ~/ 12;
+    final month = index % 12 + 1;
+    final nextMonth = month == 12 ? DateTime(year+1,1,1) : DateTime(year,month+1,1);
+    final lastDay = nextMonth.subtract(const Duration(days:1)).day;
+    return DateTime(year,month,date.day > lastDay ? lastDay : date.day,date.hour,date.minute,date.second);
+  }
+
+  Future<int> createCreditPurchase({
+    required int platformId, required String title, required int purchaseAmount,
+    required int categoryAccountId, required int installmentCount,
+    required String period, required DateTime purchasedAt, required DateTime firstDueDate,
+  }) async {
+    final name = title.trim();
+    if (name.isEmpty) throw ArgumentError('شرح خرید الزامی است');
+    if (purchaseAmount <= 0 || installmentCount <= 0) throw ArgumentError('مبلغ و تعداد اقساط باید بیشتر از صفر باشند');
+    if (period != 'monthly' && period != 'weekly') throw ArgumentError('دوره اقساط نامعتبر است');
+    final db = await database;
+    return db.transaction((txn) async {
+      final platforms = await txn.query('credit_platforms',where:'id=? AND is_active=1',whereArgs:[platformId],limit:1);
+      if (platforms.isEmpty) throw StateError('پلتفرم فعال پیدا نشد');
+      final categories = await txn.query('accounts',where:"id=? AND type='expense' AND parent_id IS NOT NULL",whereArgs:[categoryAccountId],limit:1);
+      if (categories.isEmpty) throw StateError('دسته هزینه معتبر نیست');
+      final children = Sqflite.firstIntValue(await txn.rawQuery('SELECT COUNT(*) FROM accounts WHERE parent_id=?',[categoryAccountId])) ?? 0;
+      if (children > 0) throw StateError('برای خرید، حساب تفصیلی هزینه را انتخاب کنید');
+      final platform = platforms.first;
+      final date = purchasedAt.toIso8601String();
+      final txId = await txn.insert('journal_transactions',{
+        'title':'خرید اعتباری: $name','amount':purchaseAmount,'fee':0,
+        'kind':'expense','transaction_type':'credit_purchase','created_at':date,
+      });
+      await _insertJournalEntries(txn,txId,[
+        LedgerEntry(accountId:categoryAccountId,debit:purchaseAmount),
+        LedgerEntry(accountId:platform['liability_account_id'] as int,credit:purchaseAmount),
+      ]);
+      await _assertBalanced(txn,txId);
+      final now = DateTime.now().toIso8601String();
+      final purchaseId = await txn.insert('credit_purchases',{
+        'platform_id':platformId,'title':name,'purchase_amount':purchaseAmount,
+        'category_account_id':categoryAccountId,'installment_count':installmentCount,
+        'period':period,'first_due_date':firstDueDate.toIso8601String(),
+        'purchased_at':date,'transaction_id':txId,'status':'active',
+        'created_at':now,'updated_at':now,
+      });
+      final base = purchaseAmount ~/ installmentCount;
+      var due = firstDueDate;
+      for (var i=1;i<=installmentCount;i++) {
+        final installmentAmount = i==installmentCount ? purchaseAmount-base*(installmentCount-1) : base;
+        await txn.insert('credit_purchase_installments',{
+          'purchase_id':purchaseId,'installment_no':i,'due_date':due.toIso8601String(),
+          'amount':installmentAmount,'paid_amount':0,'status':'pending',
+        });
+        due = _creditPurchaseNextDate(due,period);
+      }
+      return purchaseId;
+    });
+  }
+
+  Future<List<Map<String,Object?>>> getCreditPurchases({String status='all',int? platformId}) async {
+    final db = await database;
+    return db.rawQuery('''SELECT c.*,p.name AS platform_name,p.liability_account_id,
+      COALESCE((SELECT SUM(i.paid_amount) FROM credit_purchase_installments i WHERE i.purchase_id=c.id),0) AS paid_amount,
+      COALESCE((SELECT SUM(i.amount-i.paid_amount) FROM credit_purchase_installments i WHERE i.purchase_id=c.id),0) AS remaining_amount,
+      (SELECT COUNT(*) FROM credit_purchase_installments i WHERE i.purchase_id=c.id AND i.paid_amount<i.amount) AS remaining_installments
+      FROM credit_purchases c JOIN credit_platforms p ON p.id=c.platform_id
+      WHERE (?='all' OR c.status=?) AND (? IS NULL OR c.platform_id=?)
+      ORDER BY c.purchased_at DESC,c.id DESC''',[status,status,platformId,platformId]);
+  }
+
+  Future<List<Map<String,Object?>>> getCreditPurchaseInstallments({String status='all',int? purchaseId,int? platformId}) async {
+    final db = await database;
+    return db.rawQuery('''SELECT i.*,c.title AS purchase_title,c.platform_id,p.name AS platform_name,
+      c.purchase_amount,c.status AS purchase_status,(i.amount-i.paid_amount) AS remaining_amount
+      FROM credit_purchase_installments i JOIN credit_purchases c ON c.id=i.purchase_id
+      JOIN credit_platforms p ON p.id=c.platform_id
+      WHERE (?='all' OR i.status=?) AND (? IS NULL OR c.id=?) AND (? IS NULL OR c.platform_id=?)
+      ORDER BY i.due_date,p.name,c.title,i.installment_no''',[status,status,purchaseId,purchaseId,platformId,platformId]);
+  }
+
+  Future<int> payCreditPurchase({
+    required int purchaseId, required int amount, required int financialAccountId,
+    int feeAmount=0, DateTime? paidAt,
+  }) async {
+    if (amount<=0 || feeAmount<0) throw ArgumentError('مبلغ پرداخت یا کارمزد نامعتبر است');
+    final db = await database;
+    return db.transaction((txn) async {
+      await _validateAssetAccounts(txn,[financialAccountId]);
+      final purchases = await txn.rawQuery('''SELECT c.*,p.liability_account_id
+        FROM credit_purchases c JOIN credit_platforms p ON p.id=c.platform_id WHERE c.id=?''',[purchaseId]);
+      if (purchases.isEmpty) throw StateError('خرید اعتباری پیدا نشد');
+      final purchase = purchases.first;
+      final installments = await txn.query('credit_purchase_installments',
+        where:'purchase_id=? AND paid_amount<amount',whereArgs:[purchaseId],orderBy:'due_date,installment_no');
+      final remaining = installments.fold<int>(0,(sum,row)=>sum+(row['amount'] as int)-(row['paid_amount'] as int));
+      if (amount>remaining) throw StateError('مبلغ پرداخت از مانده خرید بیشتر است');
+      final financial = await txn.query('accounts',columns:['id','name','account_kind'],where:'id=?',whereArgs:[financialAccountId],limit:1);
+      if (financial.isEmpty || (financial.first['account_kind']==null && financial.first['name']!='کیف پول نقدی')) {
+        throw StateError('حساب انتخابی باید بانکی، نقدی یا کیف پول باشد');
+      }
+      final date = (paidAt ?? DateTime.now()).toIso8601String();
+      final txId = await txn.insert('journal_transactions',{
+        'title':'پرداخت خرید اعتباری: \${purchase['title']}','amount':amount,
+        'fee':feeAmount,'kind':'transfer','transaction_type':'credit_purchase_payment','created_at':date,
+      });
+      final entries = <LedgerEntry>[
+        LedgerEntry(accountId:purchase['liability_account_id'] as int,debit:amount),
+        if (feeAmount>0) LedgerEntry(accountId:await _bankFeeAccountId(txn),debit:feeAmount),
+        LedgerEntry(accountId:financialAccountId,credit:amount+feeAmount),
+      ];
+      await _insertJournalEntries(txn,txId,entries);
+      await _assertBalanced(txn,txId);
+      final paymentId = await txn.insert('credit_purchase_payments',{
+        'purchase_id':purchaseId,'transaction_id':txId,'amount':amount,
+        'fee_amount':feeAmount,'paid_at':date,
+      });
+      var left = amount;
+      for (final installment in installments) {
+        if (left<=0) break;
+        final due = (installment['amount'] as int)-(installment['paid_amount'] as int);
+        final allocated = left<due ? left : due;
+        await txn.insert('credit_purchase_payment_allocations',{
+          'payment_id':paymentId,'installment_id':installment['id'],'amount':allocated,
+        });
+        final newPaid = (installment['paid_amount'] as int)+allocated;
+        await txn.update('credit_purchase_installments',{
+          'paid_amount':newPaid,'status':newPaid==(installment['amount'] as int)?'paid':'partial',
+        },where:'id=?',whereArgs:[installment['id']]);
+        left -= allocated;
+      }
+      await txn.update('credit_purchases',{
+        'status':remaining-amount==0?'settled':'partial','updated_at':date,
+      },where:'id=?',whereArgs:[purchaseId]);
+      return paymentId;
+    });
+  }
+
+  Future<List<Map<String,Object?>>> getCreditPurchasePayments(int purchaseId) async {
+    final db = await database;
+    return db.rawQuery('''SELECT p.*,t.title AS transaction_title,
+      (SELECT COUNT(*) FROM credit_purchase_payment_allocations a WHERE a.payment_id=p.id) AS allocated_installment_count
+      FROM credit_purchase_payments p JOIN journal_transactions t ON t.id=p.transaction_id
+      WHERE p.purchase_id=? ORDER BY p.paid_at DESC,p.id DESC''',[purchaseId]);
+  }
+
+  Future<void> addCreditPurchasePaymentAttachment({required int paymentId,required String fileName,required String filePath,String? mimeType}) async {
+    if(fileName.trim().isEmpty || filePath.trim().isEmpty) throw ArgumentError('مشخصات پیوست نامعتبر است');
+    final db = await database;
+    await db.insert('credit_purchase_payment_attachments',{
+      'payment_id':paymentId,'file_name':fileName.trim(),'file_path':filePath.trim(),
+      'mime_type':mimeType,'created_at':DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<void> deleteCreditPurchase(int purchaseId) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final rows = await txn.query('credit_purchases',where:'id=?',whereArgs:[purchaseId],limit:1);
+      if (rows.isEmpty) throw StateError('خرید اعتباری پیدا نشد');
+      final payments = Sqflite.firstIntValue(await txn.rawQuery(
+        'SELECT COUNT(*) FROM credit_purchase_payments WHERE purchase_id=?',[purchaseId])) ?? 0;
+      if (payments>0) throw StateError('این خرید سابقه پرداخت دارد و برای حفظ اسناد حسابداری قابل حذف نیست');
+      final txId = rows.first['transaction_id'] as int;
+      await txn.delete('journal_entries',where:'transaction_id=?',whereArgs:[txId]);
+      await txn.delete('journal_transactions',where:'id=?',whereArgs:[txId]);
+      await txn.delete('credit_purchases',where:'id=?',whereArgs:[purchaseId]);
+    });
+  }
+
+  Future<Map<String,Object?>> getCreditPurchaseSummary() async {
+    final db = await database;
+    final rows = await db.rawQuery('''SELECT
+      COALESCE(SUM(i.amount-i.paid_amount),0) AS remaining_amount,
+      COALESCE(SUM(i.paid_amount),0) AS paid_amount,
+      COALESCE(SUM(CASE WHEN i.paid_amount<i.amount AND date(i.due_date)<date('now','localtime') THEN 1 ELSE 0 END),0) AS overdue_count,
+      COALESCE(SUM(CASE WHEN i.paid_amount<i.amount AND date(i.due_date)>=date('now','localtime') AND date(i.due_date)<=date('now','localtime','+7 day') THEN 1 ELSE 0 END),0) AS due_soon_count
+      FROM credit_purchase_installments i JOIN credit_purchases c ON c.id=i.purchase_id WHERE c.status!='cancelled' ''');
+    return rows.isEmpty ? <String,Object?>{} : rows.first;
+  }
+
 }
