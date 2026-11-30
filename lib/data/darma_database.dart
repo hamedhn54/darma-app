@@ -2840,6 +2840,19 @@ class DarmaDatabase {
     await db.transaction((txn) async {
       final account = await txn.query('accounts', where: "id=? AND type IN ('expense','income')", whereArgs: [accountId], limit: 1);
       if (account.isEmpty) throw StateError('سرفصل انتخاب‌شده معتبر نیست');
+      final overlap = Sqflite.firstIntValue(await txn.rawQuery('''
+        WITH RECURSIVE descendants(id) AS (
+          SELECT id FROM accounts WHERE id = ?
+          UNION ALL SELECT a.id FROM accounts a JOIN descendants d ON a.parent_id = d.id
+        ), ancestors(id) AS (
+          SELECT parent_id FROM accounts WHERE id = ?
+          UNION ALL SELECT a.parent_id FROM accounts a JOIN ancestors p ON a.id = p.id WHERE a.parent_id IS NOT NULL
+        )
+        SELECT COUNT(*) FROM budgets b
+        WHERE b.month_key = ? AND b.account_id != ?
+          AND b.account_id IN (SELECT id FROM descendants UNION SELECT id FROM ancestors WHERE id IS NOT NULL)
+      ''', [accountId, accountId, monthKey, accountId])) ?? 0;
+      if (overlap > 0) throw StateError('برای جلوگیری از دوباره‌شماری، بودجه سرفصل والد و زیرمجموعه آن را هم‌زمان ثبت نکنید');
       final rows = await txn.query('budgets', where: 'month_key=? AND account_id=?', whereArgs: [monthKey, accountId], limit: 1);
       final now = DateTime.now().toIso8601String();
       if (rows.isEmpty) {
@@ -2877,6 +2890,19 @@ class DarmaDatabase {
       if (amount > sourceAmount) throw StateError('مبلغ انتقال از بودجه مبدأ بیشتر است');
       final accounts = await txn.query('accounts', where:'id IN (?,?)', whereArgs:[fromAccountId,toAccountId]);
       if (accounts.length != 2 || accounts[0]['type'] != accounts[1]['type']) throw StateError('انتقال فقط بین سرفصل‌های هم‌نوع مجاز است');
+      final hierarchyOverlap = Sqflite.firstIntValue(await txn.rawQuery('''
+        WITH RECURSIVE descendants(id) AS (
+          SELECT id FROM accounts WHERE id = ?
+          UNION ALL SELECT a.id FROM accounts a JOIN descendants d ON a.parent_id = d.id
+        ), ancestors(id) AS (
+          SELECT parent_id FROM accounts WHERE id = ?
+          UNION ALL SELECT a.parent_id FROM accounts a JOIN ancestors p ON a.id = p.id WHERE a.parent_id IS NOT NULL
+        )
+        SELECT COUNT(*) FROM (
+          SELECT id FROM descendants UNION SELECT id FROM ancestors WHERE id IS NOT NULL
+        ) WHERE id = ?
+      ''', [fromAccountId, fromAccountId, toAccountId])) ?? 0;
+      if (hierarchyOverlap > 0) throw StateError('انتقال بین سرفصل والد و زیرمجموعه مجاز نیست');
       final targets = await txn.query('budgets', where:'month_key=? AND account_id=?', whereArgs:[monthKey,toAccountId], limit:1);
       final targetOld = targets.isEmpty ? 0 : targets.first['amount'] as int;
       final sourceNew = sourceAmount - amount, now = DateTime.now().toIso8601String();
