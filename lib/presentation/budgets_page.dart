@@ -114,7 +114,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
         const Padding(padding:EdgeInsets.all(16),child:Text('تاریخچه تغییرات بودجه',style:TextStyle(fontSize:16,fontWeight:FontWeight.w900))),
         Expanded(child:rows.isEmpty?const Center(child:Text('سابقه‌ای ثبت نشده است')):ListView.builder(itemCount:rows.length,
           itemBuilder:(c,i){final r=rows[i]; const labels={'create':'ثبت بودجه','update':'اصلاح بودجه','delete':'حذف بودجه','transfer_in':'دریافت انتقال','transfer_out':'انتقال به سرفصل دیگر'};
-            return ListTile(title:Text(r['account_name'] as String? ?? 'سرفصل'),subtitle:Text(labels[r['action']] ?? ''),
+            return ListTile(title:Text(r['account_name'] as String? ?? 'سرفصل'),subtitle:Text(labels[r['action'] as String] ?? ''),
               trailing:Text(money.format(r['amount'])+' ریال'));})),
       ]))));
   }
@@ -148,7 +148,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
             Expanded(child:Text('بودجه مصوب\n'+money.format(totalBudget)+' ریال',style:const TextStyle(height:1.8))),
             Expanded(child:Text((type=='expense'?'عملکرد واقعی\n':'درآمد واقعی\n')+money.format(totalActual)+' ریال',style:const TextStyle(height:1.8))),
           ]),
-          LinearProgressIndicator(value:ratio.clamp(0.0,1.0),minHeight:7,color:ratio>1?scheme.error:scheme.primary),
+          LinearProgressIndicator(value:ratio.clamp(0.0,1.0).toDouble(),minHeight:7,color:ratio>1?scheme.error:scheme.primary),
           const SizedBox(height:7),
           Text((remaining>=0?'مانده: ':'انحراف: ')+money.format(remaining.abs())+' ریال  •  '+(ratio*100).round().toString()+'٪',
             style:TextStyle(fontWeight:FontWeight.w800,color:remaining<0?scheme.error:scheme.onSurface)),
