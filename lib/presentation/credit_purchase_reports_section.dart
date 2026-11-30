@@ -1,4 +1,3 @@
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
@@ -12,7 +11,7 @@ class CreditPurchaseReportsSection extends StatefulWidget {
 }
 
 class _CreditPurchaseReportsSectionState extends State<CreditPurchaseReportsSection> {
-  DateTime _start = Jalali.now().withDay(1).toDateTime();
+  DateTime _start = DateTime(Jalali.now().year, Jalali.now().month, 1);
   late DateTime _end = DateTime(Jalali.now().year, Jalali.now().month + 1, 1);
   bool _loading = true;
   String? _error;
@@ -122,7 +121,6 @@ class _CreditPurchaseReportsSectionState extends State<CreditPurchaseReportsSect
   @override
   Widget build(BuildContext context) {
     final total = _purchases.fold<int>(0, (s,p) => s + _int(p['purchase_amount']));
-    final paidAtPurchase = _purchases.fold<int>(0, (s,p) => s + _int(p['paid_amount']));
     final remaining = _purchases.fold<int>(0, (s,p) => s + _int(p['remaining_amount']));
     final deltaPurchase = total - _previousPurchases;
     final deltaPayment = _payments - _previousPayments;
