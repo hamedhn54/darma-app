@@ -189,6 +189,7 @@ class _DarmaHomeState extends State<DarmaHome> {
   List<Map<String, Object?>> _recent = [];
   List<Map<String, Object?>> _transactions = [];
   Map<String, Object?> _loanSummary = {};
+  Map<String, Object?> _creditPurchaseSummary = {};
   final _money = NumberFormat('#,###', 'en_US');
 
   @override
@@ -226,6 +227,7 @@ class _DarmaHomeState extends State<DarmaHome> {
     final transactions = await DarmaDatabase.instance.getTransactions();
     await LoanNotificationService.instance.syncDailyActivityReminder();
     final loanSummary = await DarmaDatabase.instance.getLoanDashboard();
+    final creditPurchaseSummary = await DarmaDatabase.instance.getCreditPurchaseSummary();
     if (mounted) {
       setState(() {
         _cashAccounts = rows;
@@ -237,6 +239,7 @@ class _DarmaHomeState extends State<DarmaHome> {
         _recent = recent;
         _transactions = transactions;
         _loanSummary = loanSummary;
+        _creditPurchaseSummary = creditPurchaseSummary;
       });
     }
   }
@@ -873,6 +876,8 @@ class _DarmaHomeState extends State<DarmaHome> {
           ),
           const SizedBox(height: 14),
           _loanHomeCard(),
+          const SizedBox(height: 12),
+          _creditPurchaseHomeCard(),
           const SizedBox(height: 18),
           Row(
             children: [
@@ -988,6 +993,43 @@ class _DarmaHomeState extends State<DarmaHome> {
               ]),
             const SizedBox(height: 8),
             Align(alignment: Alignment.centerLeft, child: Text('مشاهده جزئیات و مدیریت وام‌ها', style: TextStyle(color: scheme.primary, fontSize: 11, fontWeight: FontWeight.w800))),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _creditPurchaseHomeCard() {
+    final scheme = Theme.of(context).colorScheme;
+    final remaining = (_creditPurchaseSummary['remaining_amount'] as num?)?.toInt() ?? 0;
+    final paid = (_creditPurchaseSummary['paid_amount'] as num?)?.toInt() ?? 0;
+    final overdue = (_creditPurchaseSummary['overdue_count'] as num?)?.toInt() ?? 0;
+    final dueSoon = (_creditPurchaseSummary['due_soon_count'] as num?)?.toInt() ?? 0;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: _openCreditPurchases,
+        child: Padding(
+          padding: const EdgeInsets.all(13),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Icon(Icons.credit_score_rounded, color: scheme.primary),
+              const SizedBox(width: 8),
+              const Expanded(child: Text('خریدهای اعتباری', style: TextStyle(fontWeight: FontWeight.w900))),
+              Icon(Icons.chevron_left, color: scheme.onSurfaceVariant),
+            ]),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(child: _loanCardMetric('مانده بدهی', _moneyText(remaining) + ' ریال')),
+              Expanded(child: _loanCardMetric('پرداخت‌شده', _moneyText(paid) + ' ریال')),
+            ]),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: _loanCardMetric('اقساط معوق', _digits(overdue.toString()))),
+              Expanded(child: _loanCardMetric('سررسید ۷ روز آینده', _digits(dueSoon.toString()))),
+            ]),
+            const Divider(height: 18),
+            Align(alignment: Alignment.centerLeft, child: Text('مشاهده خریدها، اقساط و پرداخت‌ها', style: TextStyle(color: scheme.primary, fontSize: 11, fontWeight: FontWeight.w800))),
           ]),
         ),
       ),
