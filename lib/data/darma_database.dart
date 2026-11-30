@@ -74,6 +74,7 @@ class DarmaDatabase {
         if (oldVersion < 10) {
           await db.execute('ALTER TABLE loan_payments ADD COLUMN interest_discount_amount INTEGER NOT NULL DEFAULT 0');
         }
+        if (oldVersion < 12) await _createCreditPurchaseSchema(db);
         if (oldVersion < 11) {
           await db.execute("ALTER TABLE journal_transactions ADD COLUMN recorded_at TEXT NOT NULL DEFAULT ''");
           await db.execute("UPDATE journal_transactions SET recorded_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE recorded_at = ''");
@@ -228,6 +229,20 @@ class DarmaDatabase {
         'CREATE INDEX idx_people_name ON people(full_name COLLATE NOCASE)');
     await _createCounterpartySchema(db);
     await _createLoanSchema(db);
+    await _createCreditPurchaseSchema(db);
+  }
+
+  Future<void> _createCreditPurchaseSchema(DatabaseExecutor db) async {
+    await db.execute('''CREATE TABLE credit_platforms (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL COLLATE NOCASE UNIQUE, liability_account_id INTEGER NOT NULL UNIQUE, is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, FOREIGN KEY(liability_account_id) REFERENCES accounts(id) ON DELETE RESTRICT)''');
+    await db.execute('''CREATE TABLE credit_purchases (id INTEGER PRIMARY KEY AUTOINCREMENT, platform_id INTEGER NOT NULL, title TEXT NOT NULL, purchase_amount INTEGER NOT NULL CHECK(purchase_amount > 0), category_account_id INTEGER NOT NULL, installment_count INTEGER NOT NULL CHECK(installment_count > 0), period TEXT NOT NULL CHECK(period IN ('monthly','weekly')), first_due_date TEXT NOT NULL, purchased_at TEXT NOT NULL, transaction_id INTEGER NOT NULL UNIQUE, status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, FOREIGN KEY(platform_id) REFERENCES credit_platforms(id) ON DELETE RESTRICT, FOREIGN KEY(category_account_id) REFERENCES accounts(id) ON DELETE RESTRICT, FOREIGN KEY(transaction_id) REFERENCES journal_transactions(id) ON DELETE RESTRICT)''');
+    await db.execute('''CREATE TABLE credit_purchase_installments (id INTEGER PRIMARY KEY AUTOINCREMENT, purchase_id INTEGER NOT NULL, installment_no INTEGER NOT NULL, due_date TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount > 0), paid_amount INTEGER NOT NULL DEFAULT 0 CHECK(paid_amount >= 0), status TEXT NOT NULL DEFAULT 'pending', FOREIGN KEY(purchase_id) REFERENCES credit_purchases(id) ON DELETE CASCADE, UNIQUE(purchase_id, installment_no), CHECK(paid_amount <= amount))''');
+    await db.execute('''CREATE TABLE credit_purchase_payments (id INTEGER PRIMARY KEY AUTOINCREMENT, purchase_id INTEGER NOT NULL, transaction_id INTEGER NOT NULL UNIQUE, amount INTEGER NOT NULL CHECK(amount > 0), fee_amount INTEGER NOT NULL DEFAULT 0 CHECK(fee_amount >= 0), paid_at TEXT NOT NULL, FOREIGN KEY(purchase_id) REFERENCES credit_purchases(id) ON DELETE RESTRICT, FOREIGN KEY(transaction_id) REFERENCES journal_transactions(id) ON DELETE RESTRICT)''');
+    await db.execute('''CREATE TABLE credit_purchase_payment_allocations (id INTEGER PRIMARY KEY AUTOINCREMENT, payment_id INTEGER NOT NULL, installment_id INTEGER NOT NULL, amount INTEGER NOT NULL CHECK(amount > 0), FOREIGN KEY(payment_id) REFERENCES credit_purchase_payments(id) ON DELETE CASCADE, FOREIGN KEY(installment_id) REFERENCES credit_purchase_installments(id) ON DELETE RESTRICT, UNIQUE(payment_id, installment_id))''');
+    await db.execute('''CREATE TABLE credit_purchase_payment_attachments (id INTEGER PRIMARY KEY AUTOINCREMENT, payment_id INTEGER NOT NULL, file_name TEXT NOT NULL, file_path TEXT NOT NULL, mime_type TEXT, created_at TEXT NOT NULL, FOREIGN KEY(payment_id) REFERENCES credit_purchase_payments(id) ON DELETE CASCADE)''');
+    await db.execute('CREATE INDEX idx_credit_purchase_platform ON credit_purchases(platform_id, status)');
+    await db.execute('CREATE INDEX idx_credit_installment_due ON credit_purchase_installments(due_date, status)');
+    await db.execute('CREATE INDEX idx_credit_installment_purchase ON credit_purchase_installments(purchase_id, installment_no)');
+    await db.execute('CREATE INDEX idx_credit_payment_purchase ON credit_purchase_payments(purchase_id, paid_at)');
   }
 
   Future<void> _createLoanSchema(DatabaseExecutor db) async {
