@@ -717,8 +717,10 @@ class DarmaDatabase {
         SELECT (SELECT COUNT(*) FROM counterparty_items WHERE created_transaction_id = ?) +
                (SELECT COUNT(*) FROM counterparty_settlements WHERE transaction_id = ?) +
                (SELECT COUNT(*) FROM loan_payments WHERE transaction_id = ?) +
+               (SELECT COUNT(*) FROM credit_purchases WHERE transaction_id = ?) +
+               (SELECT COUNT(*) FROM credit_purchase_payments WHERE transaction_id = ?) +
                (SELECT COUNT(*) FROM journal_transactions WHERE id = ? AND transaction_type = 'loan_received')
-      ''', [transactionId, transactionId, transactionId, transactionId])) ?? 0;
+      ''', [transactionId, transactionId, transactionId, transactionId, transactionId, transactionId])) ?? 0;
       if (linked > 0) throw StateError('این تراکنش به پرونده طلب، بدهی یا وام متصل است و فقط از بخش مربوط قابل اصلاح است');
       await txn.delete('journal_entries',
           where: 'transaction_id = ?', whereArgs: [transactionId]);
@@ -2228,6 +2230,59 @@ class DarmaDatabase {
     await db.insert('credit_purchase_payment_attachments',{
       'payment_id':paymentId,'file_name':fileName.trim(),'file_path':filePath.trim(),
       'mime_type':mimeType,'created_at':DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<void> updateCreditPurchase({
+    required int purchaseId, required String title, required int purchaseAmount,
+    required int categoryAccountId, required int installmentCount,
+    required String period, required DateTime purchasedAt, required DateTime firstDueDate,
+  }) async {
+    final name=title.trim();
+    if(name.isEmpty || purchaseAmount<=0 || installmentCount<=0 || (period!='monthly' && period!='weekly')) {
+      throw ArgumentError('اطلاعات خرید معتبر نیست');
+    }
+    final db=await database;
+    await db.transaction((txn) async {
+      final rows=await txn.query('credit_purchases',where:'id=?',whereArgs:[purchaseId],limit:1);
+      if(rows.isEmpty) throw StateError('خرید اعتباری پیدا نشد');
+      final purchase=rows.first;
+      final paymentCount=Sqflite.firstIntValue(await txn.rawQuery(
+        'SELECT COUNT(*) FROM credit_purchase_payments WHERE purchase_id=?',[purchaseId]))??0;
+      if(paymentCount>0) throw StateError('خرید دارای سابقه پرداخت است؛ تغییر مبلغ یا برنامه اقساط مجاز نیست');
+      final category=await txn.query('accounts',where:"id=? AND type='expense' AND parent_id IS NOT NULL",whereArgs:[categoryAccountId],limit:1);
+      if(category.isEmpty) throw StateError('دسته هزینه معتبر نیست');
+      final childCount=Sqflite.firstIntValue(await txn.rawQuery('SELECT COUNT(*) FROM accounts WHERE parent_id=?',[categoryAccountId]))??0;
+      if(childCount>0) throw StateError('حساب تفصیلی هزینه را انتخاب کنید');
+      final platform=await txn.query('credit_platforms',where:'id=?',whereArgs:[purchase['platform_id']],limit:1);
+      if(platform.isEmpty) throw StateError('پلتفرم خرید پیدا نشد');
+      final txId=purchase['transaction_id'] as int;
+      await txn.update('journal_transactions',{
+        'title':'خرید اعتباری: $name','amount':purchaseAmount,'created_at':purchasedAt.toIso8601String(),
+      },where:'id=?',whereArgs:[txId]);
+      await txn.delete('journal_entries',where:'transaction_id=?',whereArgs:[txId]);
+      await _insertJournalEntries(txn,txId,[
+        LedgerEntry(accountId:categoryAccountId,debit:purchaseAmount),
+        LedgerEntry(accountId:platform.first['liability_account_id'] as int,credit:purchaseAmount),
+      ]);
+      await _assertBalanced(txn,txId);
+      await txn.delete('credit_purchase_installments',where:'purchase_id=?',whereArgs:[purchaseId]);
+      final base=purchaseAmount~/installmentCount;
+      var due=firstDueDate;
+      for(var i=1;i<=installmentCount;i++){
+        final installmentAmount=i==installmentCount?purchaseAmount-base*(installmentCount-1):base;
+        await txn.insert('credit_purchase_installments',{
+          'purchase_id':purchaseId,'installment_no':i,'due_date':due.toIso8601String(),
+          'amount':installmentAmount,'paid_amount':0,'status':'pending',
+        });
+        due=_creditPurchaseNextDate(due,period);
+      }
+      await txn.update('credit_purchases',{
+        'title':name,'purchase_amount':purchaseAmount,'category_account_id':categoryAccountId,
+        'installment_count':installmentCount,'period':period,
+        'first_due_date':firstDueDate.toIso8601String(),'purchased_at':purchasedAt.toIso8601String(),
+        'status':'active','updated_at':DateTime.now().toIso8601String(),
+      },where:'id=?',whereArgs:[purchaseId]);
     });
   }
 
