@@ -32,7 +32,34 @@ class _LoansPageState extends State<LoansPage>{
   ]),
   ));
  Widget loanList()=>Column(children:[const Text('فهرست وام‌ها',style:TextStyle(fontWeight:FontWeight.w900)),if(loans.isEmpty)const Text('برای شروع وام جدید ثبت کنید')else ...loans.map(loanTile)]);
- Widget installmentList()=>Column(children:[Wrap(spacing:4,children:[chip('همه','all'),chip('سررسید','due'),chip('معوق','overdue'),chip('آینده','upcoming'),chip('ناقص','partial')]),if(installments.isEmpty)const Text('قسطی پیدا نشد')else ...installments.map((i)=>Card(child:ListTile(title:Text((i['loan_title'] as String)+' • قسط '+fa(i['installment_no'].toString())),subtitle:Text(date(i['due_date'])+' • اصل '+money(i['remaining_principal'])+' • سود '+money(i['remaining_interest'])),trailing:Text(money(i['remaining_amount'])+' ریال'),onTap:()=>pay(i))))]);
+ Widget installmentList(){
+  final grouped=<int,List<Map<String,Object?>>>{};
+  for(final item in installments){final id=item['loan_id'] as int;grouped.putIfAbsent(id,()=>[]).add(item);}
+  return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    Wrap(spacing:4,runSpacing:4,children:[chip('همه','all'),chip('سررسید امروز','due'),chip('معوق','overdue'),chip('آینده','upcoming'),chip('پرداخت ناقص','partial')]),
+    const SizedBox(height:8),
+    if(installments.isEmpty)const Center(child:Padding(padding:EdgeInsets.all(24),child:Text('برای این فیلتر قسطی پیدا نشد'))),
+    ...grouped.entries.map((entry){
+      final rows=entry.value;
+      final total=rows.fold<int>(0,(sum,row)=>sum+(row['remaining_amount'] as num).toInt());
+      return Card(clipBehavior:Clip.antiAlias,child:ExpansionTile(
+        tilePadding:const EdgeInsets.symmetric(horizontal:14,vertical:2),
+        childrenPadding:const EdgeInsets.fromLTRB(10,0,10,10),
+        title:Text(rows.first['loan_title'] as String,style:const TextStyle(fontWeight:FontWeight.w800)),
+        subtitle:Text(fa(rows.length.toString())+' قسط در این فیلتر • مانده '+money(total)+' ریال',style:const TextStyle(fontSize:11)),
+        leading:const CircleAvatar(child:Icon(Icons.account_balance_wallet_outlined,size:18)),
+        children:rows.map((i)=>ListTile(
+          dense:true,
+          contentPadding:const EdgeInsets.symmetric(horizontal:8),
+          title:Text('قسط '+fa(i['installment_no'].toString())+' • '+date(i['due_date'])),
+          subtitle:Text('اصل '+money(i['remaining_principal'])+' • سود '+money(i['remaining_interest'])),
+          trailing:Text(money(i['remaining_amount'])+' ریال',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:12)),
+          onTap:()=>pay(i),
+        )).toList(),
+      ));
+    }),
+  ]);
+}
  Widget chip(String t,String v)=>ChoiceChip(label:Text(t),selected:filter==v,onSelected:(_)async{setState(()=>filter=v);await refresh();});
  Future<void> addLoan()async{
   final title=TextEditingController(),p=TextEditingController(),interest=TextEditingController(text:'0'),inst=TextEditingController(),count=TextEditingController(),paid=TextEditingController(text:'0');
