@@ -101,8 +101,25 @@ class _LoansPageState extends State<LoansPage>{
           Text('مانده بدهی: '+money(remaining)+' ریال',style:const TextStyle(fontWeight:FontWeight.bold)),
           Text('اقساط پرداخت‌شده: '+fa((l['paid_installment_count']??0).toString())+' • باقی‌مانده: '+fa((l['remaining_installments']??0).toString())),
           Text('آخرین پرداخت: '+date(l['last_payment_date'])+' • پایان برنامه: '+date(l['final_due_date'])),
+          if ((l['status'] as String?) == 'active' && remaining > 0)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: FilledButton.icon(
+                onPressed: () {
+                  Navigator.pop(d);
+                  _settleLoan(l);
+                },
+                icon: const Icon(Icons.done_all),
+                label: Text('تسویه کامل • '+money(remaining)+' ریال'),
+              ),
+            ),
           const Divider(height:24),
           const Text('برنامه اقساط',style:TextStyle(fontWeight:FontWeight.w900)),
+          const Padding(
+            padding: EdgeInsets.only(top: 4, bottom: 8),
+            child: Text('برای پرداخت زودتر از موعد، هر قسط پرداخت‌نشده را از فهرست زیر انتخاب کنید.',
+              style: TextStyle(fontSize: 11, color: Colors.grey)),
+          ),
           if(s.connectionState==ConnectionState.waiting)const Center(child:CircularProgressIndicator()),
           ...rows.map((i)=>Card(child:ListTile(
             title:Text('قسط '+i['installment_no'].toString()+' • '+date(i['due_date'])),
@@ -134,6 +151,51 @@ class _LoansPageState extends State<LoansPage>{
     ),
   );
  }
+ Future<void> _settleLoan(Map<String,Object?> loan) async {
+  final loanId = loan['id'] as int;
+  final remaining = (loan['remaining_amount'] as num?)?.toInt() ?? 0;
+  if (remaining <= 0) { message('مانده‌ای برای تسویه وجود ندارد'); return; }
+  final accounts = await DarmaDatabase.instance.getTransactionAccounts('asset');
+  final usable = accounts.where((x) => x['child_count'] == 0).toList();
+  if (usable.isEmpty) { message('حساب بانکی یا نقدی معتبری برای پرداخت وجود ندارد'); return; }
+  int? cash = usable.first['id'] as int;
+  final fee = TextEditingController(text: '0');
+  final ok = await showDialog<bool>(context: context, builder: (d) =>
+    StatefulBuilder(builder: (c, set) => AlertDialog(
+      title: const Text('تسویه کامل وام'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('مانده اصل و سود قراردادی: '+money(remaining)+' ریال'),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<int>(
+          value: cash, decoration: const InputDecoration(labelText: 'حساب پرداخت‌کننده'),
+          items: usable.map((x) => DropdownMenuItem<int>(
+            value: x['id'] as int, child: Text(x['name'] as String))).toList(),
+          onChanged: (v) => set(() => cash = v),
+        ),
+        TextField(controller: fee, keyboardType: TextInputType.number,
+          inputFormatters: [PersianAmountInputFormatter()],
+          decoration: const InputDecoration(labelText: 'کارمزد تسویه (ریال)')),
+        const SizedBox(height: 8),
+        const Text('تمام اقساط باقی‌مانده در یک عملیات ثبت می‌شوند. سود باقیمانده طبق قرارداد محاسبه شده و تخفیف سود زودپرداخت اعمال نمی‌شود.',
+          style: TextStyle(fontSize: 11, color: Colors.grey)),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('انصراف')),
+        FilledButton(onPressed: cash == null ? null : () => Navigator.pop(d, true),
+          child: const Text('ثبت تسویه')),
+      ],
+    )));
+  if (ok != true || cash == null) { fee.dispose(); return; }
+  try {
+    await DarmaDatabase.instance.settleLoanFull(
+      loanId: loanId, financialAccountId: cash!,
+      feeAmount: parseLocalizedInteger(fee.text));
+    await refresh();
+    message('وام به‌طور کامل تسویه شد');
+  } catch (e) { message(e.toString()); }
+  finally { fee.dispose(); }
+ }
+
  Future<void> _deleteLoan(Map<String,Object?> loan) async {
   final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(
     title:const Text('حذف وام'),
