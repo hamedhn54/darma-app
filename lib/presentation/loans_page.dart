@@ -135,7 +135,7 @@ class _LoansPageState extends State<LoansPage>{
               contentPadding:EdgeInsets.zero,
               leading:const Icon(Icons.receipt_long_outlined),
               title:Text('قسط '+fa(p['installment_no'].toString())+' • '+date(p['paid_at'])),
-              subtitle:Text('اصل '+money(p['principal_amount'])+' • سود '+money(p['interest_amount'])+' • کارمزد '+money(p['fee_amount'])),
+              subtitle:Text('اصل '+money(p['principal_amount'])+' • سود '+money(p['interest_amount'])+' • تخفیف سود '+money(p['interest_discount_amount']??0)+' • کارمزد '+money(p['fee_amount'])),
               trailing:Text(money((p['principal_amount'] as int)+(p['interest_amount'] as int)+(p['fee_amount'] as int))+' ریال'),
             ),
             FutureBuilder<List<Map<String,Object?>>>(
@@ -160,6 +160,8 @@ class _LoansPageState extends State<LoansPage>{
   if (usable.isEmpty) { message('حساب بانکی یا نقدی معتبری برای پرداخت وجود ندارد'); return; }
   int? cash = usable.first['id'] as int;
   final fee = TextEditingController(text: '0');
+  final discount = TextEditingController(text: '0');
+  DateTime paidAt = DateTime.now();
   final ok = await showDialog<bool>(context: context, builder: (d) =>
     StatefulBuilder(builder: (c, set) => AlertDialog(
       title: const Text('تسویه کامل وام'),
@@ -175,8 +177,16 @@ class _LoansPageState extends State<LoansPage>{
         TextField(controller: fee, keyboardType: TextInputType.number,
           inputFormatters: [PersianAmountInputFormatter()],
           decoration: const InputDecoration(labelText: 'کارمزد تسویه (ریال)')),
+        TextField(controller: discount, keyboardType: TextInputType.number,
+          inputFormatters: [PersianAmountInputFormatter()],
+          decoration: const InputDecoration(labelText: 'تخفیف سود زودهنگام (اختیاری، ریال)'),
+          onChanged: (_) => set(() {})),
+        ListTile(contentPadding: EdgeInsets.zero, title: const Text('تاریخ تسویه'),
+          subtitle: Text(date(paidAt.toIso8601String())),
+          onTap: () async { final picked = await showDarmaJalaliDatePicker(c, initialDate: paidAt); if (picked != null) set(() => paidAt = picked); }),
+        Text('مبلغ نهایی: '+money(remaining - parseLocalizedInteger(discount.text) + parseLocalizedInteger(fee.text))+' ریال', style: const TextStyle(fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
-        const Text('تمام اقساط باقی‌مانده در یک عملیات ثبت می‌شوند. سود باقیمانده طبق قرارداد محاسبه شده و تخفیف سود زودپرداخت اعمال نمی‌شود.',
+        const Text('تخفیف فقط از سود باقیمانده کسر می‌شود؛ مبلغ آن را مطابق قرارداد دستی وارد کنید. اگر تخفیفی ندارید صفر بگذارید.',
           style: TextStyle(fontSize: 11, color: Colors.grey)),
       ]),
       actions: [
@@ -185,15 +195,16 @@ class _LoansPageState extends State<LoansPage>{
           child: const Text('ثبت تسویه')),
       ],
     )));
-  if (ok != true || cash == null) { fee.dispose(); return; }
+  if (ok != true || cash == null) { fee.dispose(); discount.dispose(); return; }
   try {
     await DarmaDatabase.instance.settleLoanFull(
       loanId: loanId, financialAccountId: cash!,
-      feeAmount: parseLocalizedInteger(fee.text));
+      feeAmount: parseLocalizedInteger(fee.text),
+      interestDiscountAmount: parseLocalizedInteger(discount.text), paidAt: paidAt);
     await refresh();
     message('وام به‌طور کامل تسویه شد');
   } catch (e) { message(e.toString()); }
-  finally { fee.dispose(); }
+  finally { fee.dispose(); discount.dispose(); }
  }
 
  Future<void> _deleteLoan(Map<String,Object?> loan) async {
