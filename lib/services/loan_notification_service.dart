@@ -153,7 +153,7 @@ class LoanNotificationService {
     } catch (_) {
       // Keep the timezone database default if the device does not expose an ID.
     }
-    const android = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const android = AndroidInitializationSettings('@drawable/ic_stat_darma');
     await _plugin.initialize(
       const InitializationSettings(android: android),
     );
