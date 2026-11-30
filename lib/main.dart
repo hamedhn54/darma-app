@@ -223,6 +223,7 @@ class _DarmaHomeState extends State<DarmaHome> {
       FROM journal_transactions ORDER BY id DESC LIMIT 5''',
     );
     final transactions = await DarmaDatabase.instance.getTransactions();
+    await LoanNotificationService.instance.syncDailyActivityReminder();
     final loanSummary = await DarmaDatabase.instance.getLoanDashboard();
     if (mounted) {
       setState(() {
