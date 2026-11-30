@@ -279,6 +279,16 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
     String period=item?['period']?.toString()??'monthly';
     DateTime purchased=DateTime.tryParse(item?['purchased_at']?.toString()??'')??DateTime.now();
     DateTime firstDue=DateTime.tryParse(item?['first_due_date']?.toString()??'')??DateTime.now().add(const Duration(days:30));
+    final existingPlan = item == null ? <Map<String,Object?>>[] :
+      (await _db.getCreditPurchaseInstallments(purchaseId:item['id'] as int))
+        .map((e) => <String,Object?>{'amount':e['amount'],'due_date':DateTime.parse(e['due_date'].toString())}).toList();
+    var planCount = int.tryParse(count.text) ?? 4;
+    List<int> planAmounts = existingPlan.isNotEmpty
+      ? existingPlan.map((e)=>(e['amount'] as num).toInt()).toList()
+      : _equalPlan(parseLocalizedInteger(amount.text), planCount);
+    List<DateTime> planDates = existingPlan.isNotEmpty
+      ? existingPlan.map((e)=>e['due_date'] as DateTime).toList()
+      : _planDates(firstDue, planCount, period);
     final save=await showModalBottomSheet<bool>(context:context,isScrollControlled:true,showDragHandle:true,builder:(s)=>StatefulBuilder(builder:(s,setS)=>Directionality(
       textDirection:TextDirection.rtl,
       child:Padding(
@@ -289,12 +299,59 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
           TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ خرید (ریال)')),
           DropdownButtonFormField<int>(value:platformId,decoration:const InputDecoration(labelText:'پلتفرم'),items:platforms.map((p)=>DropdownMenuItem(value:p['id'] as int,child:Text(p['name'].toString()))).toList(),onChanged:(v){if(v!=null)setS(()=>platformId=v);}),
           DropdownButtonFormField<int>(value:categoryId,decoration:const InputDecoration(labelText:'دسته هزینه'),items:categories.map((p)=>DropdownMenuItem(value:p['id'] as int,child:Text(p['name'].toString()))).toList(),onChanged:(v){if(v!=null)setS(()=>categoryId=v);}),
-          TextField(controller:count,keyboardType:TextInputType.number,inputFormatters:[PersianDigitsInputFormatter()],decoration:const InputDecoration(labelText:'تعداد اقساط')),
+          TextField(controller:count,keyboardType:TextInputType.number,inputFormatters:[PersianDigitsInputFormatter()],decoration:const InputDecoration(labelText:'تعداد اقساط'),
+            onChanged:(v)=>setS((){
+              final n=int.tryParse(v.replaceAll(RegExp(r'[^0-9۰-۹٠-٩]'),'').replaceAllMapped(RegExp(r'[۰-۹٠-٩]'),(m)=>String.fromCharCode(m[0]!.codeUnitAt(0)>=0x6f0&&m[0]!.codeUnitAt(0)<=0x6f9?m[0]!.codeUnitAt(0)-0x6f0+48:m[0]!.codeUnitAt(0)-0x660+48)))??0;
+              if(n>0&&n<=60&&n!=planCount){planCount=n;planAmounts=_equalPlan(parseLocalizedInteger(amount.text),n);planDates=_planDates(firstDue,n,period);}
+            })),
+
           DropdownButtonFormField<String>(value:period,decoration:const InputDecoration(labelText:'فاصله اقساط'),items:const[
             DropdownMenuItem(value:'monthly',child:Text('ماهانه')),DropdownMenuItem(value:'weekly',child:Text('هفتگی')),
-          ],onChanged:(v){if(v!=null)setS(()=>period=v);}),
+          ],onChanged:(v){if(v!=null)setS((){
+            period=v;
+            if(item==null){planDates=_planDates(firstDue,planCount,period);}
+          });}),
           _dateTile('تاریخ خرید',purchased,s,(d)=>setS(()=>purchased=d)),
-          _dateTile('اولین سررسید',firstDue,s,(d)=>setS(()=>firstDue=d)),
+          _dateTile('اولین سررسید',firstDue,s,(d)=>setS((){
+            firstDue=d;
+            if(item==null)planDates=_planDates(d,planCount,period);
+          })),
+          const SizedBox(height:8),
+          Row(children:[
+            const Expanded(child:Text('برنامه اقساط قابل ویرایش',style:TextStyle(fontWeight:FontWeight.w800))),
+            TextButton.icon(onPressed:()=>setS((){
+              planAmounts=_equalPlan(parseLocalizedInteger(amount.text),planCount);
+              planDates=_planDates(firstDue,planCount,period);
+            }),icon:const Icon(Icons.restart_alt,size:17),label:const Text('تقسیم مساوی')),
+          ]),
+          Text('مجموع اقساط: ${formatPersianNumber(planAmounts.fold<int>(0,(a,b)=>a+b))} از ${formatPersianNumber(parseLocalizedInteger(amount.text))} ریال',
+            style:TextStyle(fontSize:11,color:planAmounts.fold<int>(0,(a,b)=>a+b)==parseLocalizedInteger(amount.text)?Colors.green:Theme.of(s).colorScheme.error)),
+          ...List.generate(planCount,(i)=>Card(
+            elevation:0,color:Theme.of(s).colorScheme.surfaceContainerHighest.withValues(alpha:.45),
+            child:Padding(padding:const EdgeInsets.all(9),child:Column(children:[
+              Row(children:[
+                Expanded(child:Text('قسط ${i+1}',style:const TextStyle(fontWeight:FontWeight.w700))),
+                SizedBox(width:130,child:TextFormField(
+                  key:ValueKey('credit-plan-amount-$i-${planCount}'),
+                  initialValue:i<planAmounts.length?planAmounts[i].toString():'',
+                  keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],
+                  decoration:const InputDecoration(labelText:'مبلغ (ریال)',isDense:true),
+                  onChanged:(v){
+                    final parsed=parseLocalizedInteger(v);
+                    setS((){
+                      if(i<planAmounts.length)planAmounts[i]=parsed;
+                      else planAmounts.add(parsed);
+                      if(i<planCount-1){
+                        final remainder=parseLocalizedInteger(amount.text)-planAmounts.take(planCount-1).fold<int>(0,(a,b)=>a+b);
+                        planAmounts[planCount-1]=remainder;
+                      }
+                    });
+                  },
+                )),
+              ]),
+              _dateTile('سررسید قسط ${i+1}',planDates[i],s,(d)=>setS(()=>planDates[i]=d)),
+            ])),
+          )),
           const SizedBox(height:10),FilledButton(onPressed:()=>Navigator.pop(s,true),child:const Text('ذخیره و ایجاد اقساط')),
         ])),
       ),
@@ -303,13 +360,35 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
     try{
       final value=parseLocalizedInteger(amount.text);final n=parseLocalizedInteger(count.text);
       if(title.text.trim().isEmpty||value<=0||n<=0)throw ArgumentError('شرح، مبلغ و تعداد اقساط را وارد کنید.');
+      if(planAmounts.length!=n||planDates.length!=n||planAmounts.any((v)=>v<=0)||planAmounts.fold<int>(0,(a,b)=>a+b)!=value)throw ArgumentError('مجموع مبالغ اقساط باید دقیقاً برابر مبلغ خرید باشد و همه اقساط مبلغ مثبت داشته باشند.');
+      final installmentPlan=List.generate(n,(i)=><String,Object?>{'amount':planAmounts[i],'due_date':planDates[i]});
       if(item==null){
-        await _db.createCreditPurchase(platformId:platformId,title:title.text,purchaseAmount:value,categoryAccountId:categoryId,installmentCount:n,period:period,purchasedAt:purchased,firstDueDate:firstDue);
+        await _db.createCreditPurchase(platformId:platformId,title:title.text,purchaseAmount:value,categoryAccountId:categoryId,installmentCount:n,period:period,purchasedAt:purchased,firstDueDate:firstDue,installmentPlan:installmentPlan);
       }else{
-        await _db.updateCreditPurchase(purchaseId:item['id'] as int,platformId:platformId,title:title.text,purchaseAmount:value,categoryAccountId:categoryId,installmentCount:n,period:period,purchasedAt:purchased,firstDueDate:firstDue);
+        await _db.updateCreditPurchase(purchaseId:item['id'] as int,platformId:platformId,title:title.text,purchaseAmount:value,categoryAccountId:categoryId,installmentCount:n,period:period,purchasedAt:purchased,firstDueDate:firstDue,installmentPlan:installmentPlan);
       }
       await _load();
     }catch(e){_notice(e.toString());}
+  }
+
+  List<int> _equalPlan(int total,int count){
+    if(count<=0)return [];
+    final base=total~/count;
+    return List.generate(count,(i)=>i==count-1?total-base*(count-1):base);
+  }
+
+  List<DateTime> _planDates(DateTime first,int count,String period){
+    var date=first;
+    return List.generate(count,(i){
+      final current=date;
+      if(period=='weekly')date=date.add(const Duration(days:7));
+      else {
+        final month=date.month==12?DateTime(date.year+1,1,1):DateTime(date.year,date.month+1,1);
+        final last=month.subtract(const Duration(days:1)).day;
+        date=DateTime(month.year,month.month,date.day>last?last:date.day);
+      }
+      return current;
+    });
   }
 
   Widget _dateTile(String label,DateTime value,BuildContext sheet,ValueChanged<DateTime> onChanged)=>ListTile(
