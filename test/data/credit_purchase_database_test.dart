@@ -1,0 +1,141 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:darma/data/darma_database.dart';
+
+void main() {
+  late DarmaDatabase db;
+  late int bankId;
+  late int expenseId;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
+  setUp(() async {
+    db = DarmaDatabase.forTesting(
+      databasePath: 'credit_purchase_test_' + DateTime.now().microsecondsSinceEpoch.toString() + '.db',
+    );
+    final raw = await db.database;
+    final bankGroup = Sqflite.firstIntValue(await raw.rawQuery(
+      "SELECT id FROM accounts WHERE name='حساب بانکی' AND type='asset'"));
+    bankId = await db.createAccount(
+      name: 'بانک خرید اعتباری', type: 'asset', parentId: bankGroup!,
+      accountKind: 'bank', bankName: 'بانک آزمایش', openingBalance: 1000000,
+    );
+    expenseId = Sqflite.firstIntValue(await raw.rawQuery(
+      "SELECT id FROM accounts WHERE name='خوراک و مواد غذایی' AND type='expense'"))!;
+  });
+
+  tearDown(() async => db.close());
+
+  test('credit purchase recognizes expense immediately and creates platform liability and installments', () async {
+    final platformId = await db.createCreditPlatform(name: 'تارا');
+    final purchaseId = await db.createCreditPurchase(
+      platformId: platformId, title: 'خرید آزمایشی', purchaseAmount: 100000,
+      categoryAccountId: expenseId, installmentCount: 3, period: 'monthly',
+      purchasedAt: DateTime(2026, 1, 10), firstDueDate: DateTime(2026, 2, 10),
+    );
+    final purchases = await db.getCreditPurchases();
+    expect(purchases.single['id'], purchaseId);
+    expect(purchases.single['remaining_amount'], 100000);
+    expect(purchases.single['paid_amount'], 0);
+    final installments = await db.getCreditPurchaseInstallments();
+    expect(installments, hasLength(3));
+    expect(installments.map((e) => e['amount']).toList(), [33333, 33333, 33334]);
+    final platforms = await db.getCreditPlatforms();
+    expect(platforms.single['name'], 'تارا');
+    expect(platforms.single['remaining_amount'], 100000);
+    final raw = await db.database;
+    final document = await raw.rawQuery('''
+      SELECT t.id, SUM(e.debit) AS debits, SUM(e.credit) AS credits
+      FROM journal_transactions t JOIN journal_entries e ON e.transaction_id=t.id
+      WHERE t.transaction_type='credit_purchase' GROUP BY t.id
+    ''');
+    expect(document, hasLength(1));
+    expect(document.single['debits'], 100000);
+    expect(document.single['credits'], 100000);
+    final bank = (await db.getAccountSummaries()).singleWhere((a) => a['id'] == bankId);
+    expect(bank['balance'], 1000000);
+  });
+
+  test('one payment can settle multiple installments and partial payments preserve balances', () async {
+    final platformId = await db.createCreditPlatform(name: 'دیجی‌پی');
+    final purchaseId = await db.createCreditPurchase(
+      platformId: platformId, title: 'خرید چند قسطی', purchaseAmount: 100000,
+      categoryAccountId: expenseId, installmentCount: 3, period: 'monthly',
+      purchasedAt: DateTime(2026, 1, 1), firstDueDate: DateTime(2026, 2, 1),
+    );
+    await db.payCreditPurchase(
+      purchaseId: purchaseId, amount: 70000, financialAccountId: bankId,
+      feeAmount: 500, paidAt: DateTime(2026, 2, 2),
+    );
+    var installments = await db.getCreditPurchaseInstallments();
+    expect(installments.where((e) => e['status'] == 'paid'), hasLength(2));
+    expect(installments.where((e) => e['status'] == 'partial'), hasLength(1));
+    var purchases = await db.getCreditPurchases();
+    expect(purchases.single['remaining_amount'], 30000);
+    expect(purchases.single['status'], 'partial');
+    final paymentHistory = await db.getCreditPurchasePayments(purchaseId);
+    expect(paymentHistory, hasLength(1));
+    expect(paymentHistory.single['amount'], 70000);
+    expect(paymentHistory.single['fee_amount'], 500);
+    await db.payCreditPurchase(
+      purchaseId: purchaseId, amount: 30000, financialAccountId: bankId,
+      paidAt: DateTime(2026, 3, 2),
+    );
+    purchases = await db.getCreditPurchases();
+    expect(purchases.single['remaining_amount'], 0);
+    expect(purchases.single['status'], 'settled');
+    installments = await db.getCreditPurchaseInstallments();
+    expect(installments.every((e) => e['status'] == 'paid'), isTrue);
+    final bank = (await db.getAccountSummaries()).singleWhere((a) => a['id'] == bankId);
+    expect(bank['balance'], 929500);
+    final raw = await db.database;
+    final docs = await raw.rawQuery('''
+      SELECT t.id, SUM(e.debit) AS debits, SUM(e.credit) AS credits
+      FROM journal_transactions t JOIN journal_entries e ON e.transaction_id=t.id
+      WHERE t.transaction_type IN ('credit_purchase','credit_purchase_payment')
+      GROUP BY t.id
+    ''');
+    expect(docs, hasLength(3));
+    for (final doc in docs) {
+      expect(doc['debits'], doc['credits']);
+    }
+  });
+
+  test('purchase edit and delete are blocked after a payment; unpaid purchase can be removed', () async {
+    final platformId = await db.createCreditPlatform(name: 'اسنپ‌پی');
+    final purchaseId = await db.createCreditPurchase(
+      platformId: platformId, title: 'خرید بدون پرداخت', purchaseAmount: 50000,
+      categoryAccountId: expenseId, installmentCount: 2, period: 'monthly',
+      purchasedAt: DateTime(2026, 1, 1), firstDueDate: DateTime(2026, 2, 1),
+    );
+    await db.updateCreditPurchase(
+      purchaseId: purchaseId, title: 'خرید ویرایش‌شده', purchaseAmount: 60000,
+      categoryAccountId: expenseId, installmentCount: 3, period: 'weekly',
+      purchasedAt: DateTime(2026, 1, 2), firstDueDate: DateTime(2026, 2, 2),
+    );
+    expect((await db.getCreditPurchaseInstallments()), hasLength(3));
+    await db.deleteCreditPurchase(purchaseId);
+    expect(await db.getCreditPurchases(), isEmpty);
+
+    final secondId = await db.createCreditPurchase(
+      platformId: platformId, title: 'خرید پرداخت‌شده', purchaseAmount: 40000,
+      categoryAccountId: expenseId, installmentCount: 2, period: 'monthly',
+      purchasedAt: DateTime(2026, 1, 1), firstDueDate: DateTime(2026, 2, 1),
+    );
+    await db.payCreditPurchase(
+      purchaseId: secondId, amount: 10000, financialAccountId: bankId,
+    );
+    await expectLater(db.deleteCreditPurchase(secondId), throwsStateError);
+    await expectLater(
+      db.updateCreditPurchase(
+        purchaseId: secondId, title: 'ویرایش غیرمجاز', purchaseAmount: 50000,
+        categoryAccountId: expenseId, installmentCount: 2, period: 'monthly',
+        purchasedAt: DateTime(2026, 1, 1), firstDueDate: DateTime(2026, 2, 1),
+      ),
+      throwsStateError,
+    );
+  });
+}
