@@ -340,7 +340,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
               Row(children:[
                 Expanded(child:Text('قسط ${i+1}',style:const TextStyle(fontWeight:FontWeight.w700))),
                 SizedBox(width:130,child:TextFormField(
-                  key:ValueKey('credit-plan-amount-$i-${planCount}'),
+                  key:ValueKey('credit-plan-amount-$i-${planCount}-${i == planCount - 1 ? planAmounts[i] : 0}'),
                   initialValue:i<planAmounts.length?planAmounts[i].toString():'',
                   keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],
                   decoration:const InputDecoration(labelText:'مبلغ (ریال)',isDense:true),
