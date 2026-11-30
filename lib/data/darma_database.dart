@@ -1778,8 +1778,14 @@ class DarmaDatabase {
       i.interest_due-i.paid_interest AS remaining_interest,
       i.principal_due-i.paid_principal+i.interest_due-i.paid_interest AS remaining_amount
       FROM loan_installments i JOIN loans l ON l.id=i.loan_id
-      WHERE l.status='active' AND ((?='all' AND i.status!='paid') OR (?='partial' AND i.status='partial') OR (?='due' AND i.status!='paid' AND date(i.due_date)=date('now','localtime')) OR (?='overdue' AND i.status!='paid' AND date(i.due_date)<date('now','localtime')) OR (?='upcoming' AND i.status!='paid' AND date(i.due_date)>date('now','localtime')))
-      OR (?='due_soon' AND i.status!='paid' AND date(i.due_date)>=date('now','localtime') AND date(i.due_date)<=date('now','localtime','+7 days')))
+      WHERE l.status='active' AND (
+        (?='all' AND i.status!='paid')
+        OR (?='partial' AND i.status='partial')
+        OR (?='due' AND i.status!='paid' AND date(i.due_date)=date('now','localtime'))
+        OR (?='overdue' AND i.status!='paid' AND date(i.due_date)<date('now','localtime'))
+        OR (?='upcoming' AND i.status!='paid' AND date(i.due_date)>date('now','localtime'))
+        OR (?='due_soon' AND i.status!='paid' AND date(i.due_date)>=date('now','localtime') AND date(i.due_date)<=date('now','localtime','+7 days'))
+      )
       AND (? IS NULL OR l.id=?) ORDER BY i.due_date,l.title,i.installment_no
     ''',[status,status,status,status,status,status,loanId,loanId]);
     return rows;
