@@ -82,4 +82,20 @@ void main() {
     expect(await db.getMonthlyBudgets('1405-09'), isEmpty);
     expect((await db.getBudgetHistory('1405-09')).last['action'], 'delete');
   });
+  test('monthly budget lookup is isolated to the exact Jalali month across year boundary', () async {
+    await db.saveMonthlyBudget(monthKey: '1405-11', accountId: expenseId, amount: 110000);
+    await db.saveMonthlyBudget(monthKey: '1405-12', accountId: expenseId, amount: 120000);
+    await db.saveMonthlyBudget(monthKey: '1406-01', accountId: expenseId, amount: 130000);
+
+    final esfand = await db.getMonthlyBudgets('1405-12');
+    final farvardin = await db.getMonthlyBudgets('1406-01');
+    final nextMonthWithoutBudget = await db.getMonthlyBudgets('1406-02');
+
+    expect(esfand, hasLength(1));
+    expect(esfand.single['amount'], 120000);
+    expect(farvardin, hasLength(1));
+    expect(farvardin.single['amount'], 130000);
+    expect(nextMonthWithoutBudget, isEmpty);
+  });
+
 }
