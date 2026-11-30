@@ -16,8 +16,12 @@ import 'services/loan_notification_service.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await DarmaDatabase.instance.database;
-  await LoanNotificationService.instance.initialize();
-  await LoanNotificationService.instance.syncAllReminders();
+  try {
+    await LoanNotificationService.instance.initialize();
+    await LoanNotificationService.instance.syncAllReminders();
+  } catch (_) {
+    // A reminder subsystem failure must not prevent access to financial data.
+  }
   runApp(const DarmaApp());
 }
 
