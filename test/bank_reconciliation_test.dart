@@ -67,6 +67,23 @@ void main() {
     }
   });
 
+  test('selected reconciliation date is preserved in history and accounting document', () async {
+    final selectedDate = DateTime(2026, 5, 12, 12);
+    await database.reconcileBankBalance(
+      accountId: bankAccountId,
+      actualBalance: 125000,
+      reconciledAt: selectedDate,
+    );
+
+    final history = await database.getBankReconciliations(bankAccountId);
+    expect(history, hasLength(1));
+    expect(history.single['created_at'], selectedDate.toIso8601String());
+
+    final feed = await database.getTransactions();
+    expect(feed.first['created_at'], selectedDate.toIso8601String());
+    expect(feed.first['recorded_at'], isNot(selectedDate.toIso8601String()));
+  });
+
   test('zero difference records a check without creating a journal document', () async {
     final difference = await database.reconcileBankBalance(
       accountId: bankAccountId,
