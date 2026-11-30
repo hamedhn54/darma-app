@@ -238,7 +238,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
   }
 
   Future<void> _purchaseForm({Map<String,Object?>? item}) async {
-    final platforms=await _db.getCreditPlatforms(activeOnly:true);
+    final platforms=await _db.getCreditPlatforms(activeOnly:item==null);
     final categories=(await _db.getTransactionAccounts('expense')).where((a)=>(a['child_count'] as int? ?? 0)==0).toList();
     if(!mounted)return;
     if(platforms.isEmpty){_notice('ابتدا یک پلتفرم اعتباری تعریف کنید.');return;}
