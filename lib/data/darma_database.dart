@@ -15,6 +15,23 @@ class DarmaDatabase {
   final String? _databasePath;
   Database? _db;
 
+  Future<String> prepareForBackup() async {
+    final db = await database;
+    await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+    return _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
+  }
+
+  Future<void> closeForMaintenance() async {
+    final current = _db;
+    _db = null;
+    if (current != null && current.isOpen) await current.close();
+  }
+
+  Future<void> reopenAfterMaintenance() async {
+    await closeForMaintenance();
+    await database;
+  }
+
   Future<Database> get database async {
     if (_db != null) return _db!;
     final path = _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');

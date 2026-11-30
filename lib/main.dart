@@ -14,6 +14,7 @@ import 'presentation/credit_purchases_page.dart';
 import 'presentation/budgets_page.dart';
 import 'presentation/widgets/amount_calculator.dart';
 import 'presentation/notification_settings_page.dart';
+import 'presentation/backup_restore_page.dart';
 import 'services/loan_notification_service.dart';
 
 void main() async {
@@ -1886,6 +1887,13 @@ class _DarmaHomeState extends State<DarmaHome> {
                 true,
                 () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => const NotificationSettingsPage()))),
+            _moreMenuItem(
+                'پشتیبان‌گیری و بازیابی',
+                'ذخیره امن اطلاعات و بازیابی نسخه پشتیبان',
+                Icons.backup_outlined,
+                true,
+                () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const BackupRestorePage()))),
           ],
         ),
         const SizedBox(height: 18),
