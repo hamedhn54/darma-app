@@ -1025,6 +1025,12 @@ class DarmaDatabase {
       if (hasEntries > 0 && rows.first['account_kind'] != accountKind) {
         throw StateError('نوع حسابی که گردش مالی دارد قابل تغییر نیست.');
       }
+      final reconciliationCount = Sqflite.firstIntValue(await txn.rawQuery(
+        'SELECT COUNT(*) FROM bank_reconciliations WHERE account_id = ?', [id],
+      )) ?? 0;
+      if (reconciliationCount > 0 && accountKind != 'bank') {
+        throw StateError('نوع حساب دارای سابقه مغایرت بانکی قابل تغییر نیست.');
+      }
       final duplicate = Sqflite.firstIntValue(await txn.rawQuery(
         'SELECT COUNT(*) FROM accounts WHERE name = ? AND type = ? AND parent_id = ? AND id != ?',
         [cleanName, 'asset', rows.first['parent_id'], id],
@@ -2349,8 +2355,12 @@ class DarmaDatabase {
       'SELECT COUNT(*) FROM accounts WHERE parent_id = ?',
       [id],
     ));
-    if ((used ?? 0) > 0 || (children ?? 0) > 0) {
-      throw StateError('این حساب سابقه مالی یا زیرحساب دارد و قابل حذف نیست');
+    final reconciliations = Sqflite.firstIntValue(await db.rawQuery(
+      'SELECT COUNT(*) FROM bank_reconciliations WHERE account_id = ?',
+      [id],
+    )) ?? 0;
+    if ((used ?? 0) > 0 || (children ?? 0) > 0 || reconciliations > 0) {
+      throw StateError('این حساب سابقه مالی، مغایرت یا زیرحساب دارد و قابل حذف نیست');
     }
     await db.delete('accounts', where: 'id = ?', whereArgs: [id]);
   }
