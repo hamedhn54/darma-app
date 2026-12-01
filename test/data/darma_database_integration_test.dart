@@ -131,12 +131,17 @@ void main() {
         options: OpenDatabaseOptions(
           version: 7,
           onCreate: (db, version) async {
-            await db.execute('CREATE TABLE accounts (id INTEGER PRIMARY KEY, name TEXT, type TEXT, parent_id INTEGER)');
+            await db.execute('CREATE TABLE accounts (id INTEGER PRIMARY KEY, name TEXT, type TEXT, parent_id INTEGER, is_system INTEGER NOT NULL DEFAULT 0, account_kind TEXT, bank_name TEXT, card_number TEXT, opening_balance INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT \'\')');
             await db.execute('CREATE TABLE people (id INTEGER PRIMARY KEY, full_name TEXT NOT NULL, phone TEXT, note TEXT, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)');
             await db.execute('CREATE TABLE journal_transactions (id INTEGER PRIMARY KEY, title TEXT NOT NULL, amount INTEGER NOT NULL, fee INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL, note TEXT, created_at TEXT NOT NULL)');
             await db.execute('CREATE TABLE journal_entries (id INTEGER PRIMARY KEY, transaction_id INTEGER NOT NULL, account_id INTEGER NOT NULL, debit INTEGER NOT NULL DEFAULT 0, credit INTEGER NOT NULL DEFAULT 0, person_id INTEGER)');
-            await db.insert('accounts', {'id': 1, 'name': 'طلب از اشخاص', 'type': 'asset', 'parent_id': 10});
-            await db.insert('accounts', {'id': 2, 'name': 'حقوق', 'type': 'income', 'parent_id': 11});
+            await db.insert('accounts', {'id': 10, 'name': 'دارایی‌ها', 'type': 'asset', 'is_system': 1, 'created_at': '2026-01-01'});
+            await db.insert('accounts', {'id': 11, 'name': 'درآمدها', 'type': 'income', 'is_system': 1, 'created_at': '2026-01-01'});
+            await db.insert('accounts', {'id': 12, 'name': 'بدهی‌ها', 'type': 'liability', 'is_system': 1, 'created_at': '2026-01-01'});
+            await db.insert('accounts', {'id': 13, 'name': 'هزینه‌ها', 'type': 'expense', 'is_system': 1, 'created_at': '2026-01-01'});
+            await db.insert('accounts', {'id': 1, 'name': 'طلب از اشخاص', 'type': 'asset', 'parent_id': 10, 'is_system': 1, 'created_at': '2026-01-01'});
+            await db.insert('accounts', {'id': 2, 'name': 'حقوق', 'type': 'income', 'parent_id': 11, 'created_at': '2026-01-01'});
+            await db.insert('accounts', {'id': 3, 'name': 'بدهی به اشخاص', 'type': 'liability', 'parent_id': 12, 'is_system': 1, 'created_at': '2026-01-01'});
             await db.insert('people', {'id': 5, 'full_name': 'شخص قدیمی', 'is_active': 1, 'created_at': '2026-01-01', 'updated_at': '2026-01-01'});
             await db.insert('journal_transactions', {'id': 9, 'title': 'سند قدیمی', 'amount': 5000, 'fee': 0, 'kind': 'income', 'created_at': '2026-01-02'});
             await db.insert('journal_entries', {'id': 12, 'transaction_id': 9, 'account_id': 2, 'debit': 0, 'credit': 5000, 'person_id': 5});
