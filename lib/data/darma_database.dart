@@ -3511,7 +3511,6 @@ class DarmaDatabase {
     int days = 30, DateTime? fromDate,
   }) async {
     if (days < 1 || days > 365) throw ArgumentError('بازه پیش‌بینی باید بین ۱ تا ۳۶۵ روز باشد');
-    final db = await database;
     final from = fromDate ?? DateTime.now();
     final start = DateTime(from.year,from.month,from.day);
     final end = start.add(Duration(days:days));
