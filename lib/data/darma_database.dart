@@ -3339,6 +3339,10 @@ class DarmaDatabase {
         [oldAccountId],
       ))??0;
       if(oldBalance!=0) throw StateError('ابتدا موجودی حساب قبلی هدف را به حساب دیگری منتقل کنید');
+      final oldEntries=Sqflite.firstIntValue(await db.rawQuery(
+        'SELECT COUNT(*) FROM journal_entries WHERE account_id=?',[oldAccountId],
+      ))??0;
+      if(oldEntries>0) throw StateError('پس از ثبت سابقه مالی، حساب اختصاصی هدف قابل تعویض نیست؛ برای حساب جدید هدف جداگانه بسازید');
     }
     final duplicate = Sqflite.firstIntValue(await db.rawQuery(
       'SELECT COUNT(*) FROM financial_goals WHERE account_id=? AND id!=?',
