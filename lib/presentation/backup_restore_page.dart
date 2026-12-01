@@ -136,6 +136,74 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
     }
   }
 
+  Future<void> _resetUserData() async {
+    final confirmation = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('بازنشانی کامل اطلاعات'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'تمام اطلاعاتی که در دارما وارد کرده‌اید حذف می‌شود؛ از جمله حساب‌های شخصی، تراکنش‌ها، اشخاص، وام‌ها، اقساط، خریدهای اعتباری، بودجه‌ها، اهداف، رویدادها و پیوست‌ها.',
+                style: TextStyle(height: 1.7),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'حساب‌ها و اطلاعات پیش‌فرض خود برنامه حفظ و دوباره ایجاد می‌شوند. این عملیات قابل بازگشت نیست؛ در صورت نیاز ابتدا پشتیبان بگیرید.',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: confirmation,
+                autofocus: true,
+                onChanged: (_) => setDialogState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'برای تأیید عبارت «حذف اطلاعات» را وارد کنید',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('انصراف'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(dialogContext).colorScheme.error,
+                foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+              ),
+              onPressed: confirmation.text.trim() == 'حذف اطلاعات'
+                  ? () => Navigator.pop(dialogContext, true)
+                  : null,
+              child: const Text('حذف کامل اطلاعات'),
+            ),
+          ],
+        ),
+      ),
+    );
+    confirmation.dispose();
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      await BackupRestoreService.instance.resetUserData();
+      if (mounted) {
+        setState(() => _lastBackup = null);
+        _notice('اطلاعات کاربر پاک شد و داده‌های پیش‌فرض دارما دوباره ایجاد شدند.');
+      }
+    } catch (error) {
+      _notice('بازنشانی کامل نشد: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Widget _detail(String label, String value) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
@@ -249,6 +317,42 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                         onPressed: _busy ? null : _restoreBackup,
                         icon: const Icon(Icons.settings_backup_restore_rounded),
                         label: const Text('انتخاب فایل و بازیابی'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Card(
+                color: scheme.errorContainer.withValues(alpha: .28),
+                child: Padding(
+                  padding: const EdgeInsets.all(17),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.delete_forever_outlined, color: scheme.error),
+                          const SizedBox(width: 9),
+                          const Expanded(
+                            child: Text('ریست کردن اطلاعات برنامه',
+                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 7),
+                      const Text(
+                        'تمام اطلاعات واردشده توسط شما پاک می‌شود و فقط حساب‌ها و اطلاعات پیش‌فرض دارما باقی می‌ماند.',
+                        style: TextStyle(fontSize: 12, height: 1.7),
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton.tonalIcon(
+                        onPressed: _busy ? null : _resetUserData,
+                        icon: const Icon(Icons.restart_alt_rounded),
+                        label: const Text('ریست کامل اطلاعات'),
+                        style: FilledButton.styleFrom(
+                          foregroundColor: scheme.error,
+                        ),
                       ),
                     ],
                   ),
