@@ -59,7 +59,7 @@ class DarmaDatabase {
     final path = _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
     _db = await openDatabase(
       path,
-      version: 20,
+      version: 21,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -212,6 +212,12 @@ class DarmaDatabase {
           await _seedDefaultAccounts(db);
           await _ensureBankAdjustmentAccount(db);
         }
+        if (oldVersion < 21) {
+          await db.execute('ALTER TABLE accounts ADD COLUMN person_id INTEGER REFERENCES people(id) ON DELETE CASCADE');
+          await db.execute("ALTER TABLE accounts ADD COLUMN person_balance_type TEXT");
+          await db.execute("CREATE UNIQUE INDEX idx_accounts_person_subledger ON accounts(person_id, person_balance_type) WHERE person_id IS NOT NULL");
+          await _migratePersonSubledgers(db);
+        }
       },
     );
     return _db!;
@@ -229,6 +235,8 @@ class DarmaDatabase {
         bank_name TEXT,
         card_number TEXT,
         opening_balance INTEGER NOT NULL DEFAULT 0,
+        person_id INTEGER REFERENCES people(id) ON DELETE CASCADE,
+        person_balance_type TEXT CHECK(person_balance_type IN ('receivable','payable')),
         created_at TEXT NOT NULL,
         FOREIGN KEY(parent_id) REFERENCES accounts(id)
       )
@@ -898,11 +906,74 @@ class DarmaDatabase {
     }
   }
 
+  Future<int> _personSubledgerAccountId(
+    DatabaseExecutor db,
+    int personId,
+    String side,
+  ) async {
+    if (side != 'receivable' && side != 'payable') {
+      throw ArgumentError('نوع حساب شخص نامعتبر است');
+    }
+    final existing = Sqflite.firstIntValue(await db.rawQuery(
+      'SELECT id FROM accounts WHERE person_id=? AND person_balance_type=? LIMIT 1',
+      [personId, side],
+    ));
+    if (existing != null) return existing;
+    final people = await db.query('people',
+      columns: ['full_name'], where: 'id=?', whereArgs: [personId], limit: 1);
+    if (people.isEmpty) throw StateError('شخص موردنظر پیدا نشد');
+    final type = side == 'receivable' ? 'asset' : 'liability';
+    final parentName = side == 'receivable' ? 'طلب از اشخاص' : 'بدهی به اشخاص';
+    final parentId = Sqflite.firstIntValue(await db.rawQuery(
+      'SELECT id FROM accounts WHERE name=? AND type=? AND parent_id IS NOT NULL LIMIT 1',
+      [parentName, type],
+    ));
+    if (parentId == null) throw StateError('حساب کنترلی اشخاص یافت نشد');
+    return db.insert('accounts', {
+      'name': people.first['full_name'],
+      'type': type,
+      'parent_id': parentId,
+      'is_system': 1,
+      'person_id': personId,
+      'person_balance_type': side,
+      'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<void> _migratePersonSubledgers(DatabaseExecutor db) async {
+    final people = await db.query('people', columns: ['id']);
+    for (final person in people) {
+      final personId = person['id'] as int;
+      final receivableId = await _personSubledgerAccountId(db, personId, 'receivable');
+      final payableId = await _personSubledgerAccountId(db, personId, 'payable');
+      final receivableControlId = Sqflite.firstIntValue(await db.rawQuery(
+        "SELECT id FROM accounts WHERE name='طلب از اشخاص' AND type='asset' AND person_id IS NULL LIMIT 1",
+      ));
+      final payableControlId = Sqflite.firstIntValue(await db.rawQuery(
+        "SELECT id FROM accounts WHERE name='بدهی به اشخاص' AND type='liability' AND person_id IS NULL LIMIT 1",
+      ));
+      if (receivableControlId != null) {
+        await db.update('journal_entries', {'account_id': receivableId},
+          where: 'person_id=? AND account_id=?',
+          whereArgs: [personId, receivableControlId]);
+      }
+      if (payableControlId != null) {
+        await db.update('journal_entries', {'account_id': payableId},
+          where: 'person_id=? AND account_id=?',
+          whereArgs: [personId, payableControlId]);
+      }
+      await db.update('counterparty_items', {'control_account_id': receivableId},
+        where: "person_id=? AND direction='receivable'", whereArgs: [personId]);
+      await db.update('counterparty_items', {'control_account_id': payableId},
+        where: "person_id=? AND direction='payable'", whereArgs: [personId]);
+    }
+  }
+
   Future<List<Map<String, Object?>>> getTransactionAccounts(String type) async {
     final db = await database;
     return db.rawQuery('''
       SELECT a.id, a.name, a.parent_id, a.account_kind, a.bank_name,
-        a.card_number, a.opening_balance,
+        a.card_number, a.opening_balance, a.person_id, a.person_balance_type,
         COALESCE(a.opening_balance, 0) + COALESCE((
           SELECT SUM(e.debit - e.credit) FROM journal_entries e
           WHERE e.account_id = a.id
@@ -910,7 +981,7 @@ class DarmaDatabase {
         (SELECT COUNT(*) FROM accounts child WHERE child.parent_id = a.id) AS child_count,
         (SELECT g.title FROM financial_goals g WHERE g.account_id=a.id LIMIT 1) AS linked_goal_title
       FROM accounts a
-      WHERE a.type = ? AND a.parent_id IS NOT NULL
+      WHERE a.type = ? AND a.parent_id IS NOT NULL AND a.person_id IS NULL
       ORDER BY a.parent_id, a.id
     ''', [type]);
   }
@@ -1379,6 +1450,7 @@ class DarmaDatabase {
     return db.rawQuery('''
       SELECT a.id, a.name, a.type, a.parent_id, a.is_system,
         a.account_kind, a.bank_name, a.card_number, a.opening_balance,
+        a.person_id, a.person_balance_type,
         (SELECT root.id FROM accounts root WHERE root.type = a.type AND root.parent_id IS NULL LIMIT 1) AS root_id,
         CASE WHEN a.type IN ('asset','expense')
           THEN COALESCE(a.opening_balance, 0) + COALESCE(SUM(e.debit - e.credit), 0)
@@ -1729,15 +1801,12 @@ class DarmaDatabase {
         'created_at': now,
         'updated_at': now,
       });
+      final receivableControlId = await _personSubledgerAccountId(txn, personId, 'receivable');
+      final payableControlId = await _personSubledgerAccountId(txn, personId, 'payable');
       if (openingBalance > 0) {
-        final controlName = openingDirection == 'receivable'
-            ? 'طلب از اشخاص' : 'بدهی به اشخاص';
-        final controlType = openingDirection == 'receivable' ? 'asset' : 'liability';
-        final controlId = Sqflite.firstIntValue(await txn.rawQuery(
-          'SELECT id FROM accounts WHERE name = ? AND type = ? AND parent_id IS NOT NULL LIMIT 1',
-          [controlName, controlType],
-        ));
-        if (controlId == null) throw StateError('حساب کنترلی اشخاص یافت نشد');
+        final controlId = openingDirection == 'receivable'
+            ? receivableControlId
+            : payableControlId;
         final liabilityRoot = Sqflite.firstIntValue(await txn.rawQuery(
           "SELECT id FROM accounts WHERE type = 'liability' AND parent_id IS NULL LIMIT 1",
         ));
@@ -1787,8 +1856,8 @@ class DarmaDatabase {
     return db.rawQuery('''
       SELECT p.id, p.full_name, p.phone, p.note, p.is_active,
         p.created_at, p.updated_at,
-        COALESCE((SELECT SUM(e.debit - e.credit) FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.person_id = p.id AND a.name = 'طلب از اشخاص'), 0) AS receivable_balance,
-        COALESCE((SELECT SUM(e.credit - e.debit) FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.person_id = p.id AND a.name = 'بدهی به اشخاص'), 0) AS payable_balance,
+        COALESCE((SELECT SUM(e.debit - e.credit) FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.person_id = p.id AND a.person_id = p.id AND a.person_balance_type = 'receivable'), 0) AS receivable_balance,
+        COALESCE((SELECT SUM(e.credit - e.debit) FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.person_id = p.id AND a.person_id = p.id AND a.person_balance_type = 'payable'), 0) AS payable_balance,
         COALESCE((SELECT SUM(e.credit) FROM journal_entries e JOIN accounts a ON a.id = e.account_id JOIN journal_transactions t ON t.id = e.transaction_id WHERE e.person_id = p.id AND a.name = 'بدهی به اشخاص' AND t.transaction_type = 'person_receipt'), 0) AS total_received,
         COALESCE((SELECT SUM(e.debit) FROM journal_entries e JOIN accounts a ON a.id = e.account_id JOIN journal_transactions t ON t.id = e.transaction_id WHERE e.person_id = p.id AND a.name = 'طلب از اشخاص' AND t.transaction_type = 'person_payment'), 0) AS total_paid,
         COALESCE((SELECT SUM(e.debit - e.credit) FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.person_id = p.id AND a.name = 'طلب از اشخاص'), 0) -
@@ -1804,12 +1873,12 @@ class DarmaDatabase {
     final cutoff = DateTime(asOf.year, asOf.month, asOf.day).add(const Duration(days: 1)).toIso8601String();
     final row = (await db.rawQuery('''
       SELECT
-        COALESCE(SUM(CASE WHEN a.name='طلب از اشخاص' THEN e.debit-e.credit ELSE 0 END),0) AS receivable,
-        COALESCE(SUM(CASE WHEN a.name='بدهی به اشخاص' THEN e.credit-e.debit ELSE 0 END),0) AS payable
+        COALESCE(SUM(CASE WHEN a.person_balance_type='receivable' THEN e.debit-e.credit ELSE 0 END),0) AS receivable,
+        COALESCE(SUM(CASE WHEN a.person_balance_type='payable' THEN e.credit-e.debit ELSE 0 END),0) AS payable
       FROM journal_entries e
       JOIN accounts a ON a.id=e.account_id
       JOIN journal_transactions t ON t.id=e.transaction_id
-      WHERE e.person_id IS NOT NULL AND t.created_at < ?
+      WHERE e.person_id IS NOT NULL AND a.person_id = e.person_id AND t.created_at < ?
     ''', [cutoff])).first;
     final receivable=(row['receivable'] as num).toInt();
     final payable=(row['payable'] as num).toInt();
@@ -1879,10 +1948,7 @@ class DarmaDatabase {
       if (category.isEmpty) throw StateError('حساب مقابل معتبر نیست');
       final childCount = Sqflite.firstIntValue(await txn.rawQuery('SELECT COUNT(*) FROM accounts WHERE parent_id = ?', [categoryAccountId])) ?? 0;
       if (childCount > 0) throw StateError('برای ثبت، حساب تفصیلی را انتخاب کنید');
-      final controlName = direction == 'receivable' ? 'طلب از اشخاص' : 'بدهی به اشخاص';
-      final controlRows = await txn.query('accounts', where: 'name = ? AND type = ? AND parent_id IS NOT NULL', whereArgs: [controlName, direction == 'receivable' ? 'asset' : 'liability'], limit: 1);
-      if (controlRows.isEmpty) throw StateError('حساب کنترلی ' + controlName + ' یافت نشد');
-      final controlId = controlRows.first['id'] as int;
+      final controlId = await _personSubledgerAccountId(txn, personId, direction);
       final date = (transactionDate ?? DateTime.now()).toIso8601String();
       final txId = await txn.insert('journal_transactions', {
         'title': title.trim(), 'amount': amount, 'fee': 0, 'kind': 'transfer',
@@ -1925,13 +1991,8 @@ class DarmaDatabase {
       if (people.isEmpty) throw StateError('شخص موردنظر پیدا نشد');
       if (people.first['is_active'] != 1) throw StateError('شخص غیرفعال است');
       await _validateAssetAccounts(txn, [financialAccountId]);
-      final controlName = direction == 'receipt' ? 'بدهی به اشخاص' : 'طلب از اشخاص';
-      final controlType = direction == 'receipt' ? 'liability' : 'asset';
-      final controlId = Sqflite.firstIntValue(await txn.rawQuery(
-        'SELECT id FROM accounts WHERE name = ? AND type = ? AND parent_id IS NOT NULL LIMIT 1',
-        [controlName, controlType],
-      ));
-      if (controlId == null) throw StateError('حساب کنترلی اشخاص یافت نشد');
+      final controlId = await _personSubledgerAccountId(
+        txn, personId, direction == 'receipt' ? 'payable' : 'receivable');
       final date = (transactionDate ?? DateTime.now()).toIso8601String();
       final personName = people.first['full_name'] as String;
       final title = note?.trim().isNotEmpty == true
@@ -2136,6 +2197,8 @@ class DarmaDatabase {
       where: 'id = ?',
       whereArgs: [personId],
     );
+    await db.update('accounts', {'name': name},
+      where: 'person_id = ?', whereArgs: [personId]);
   }
 
   Future<void> setPersonActive({
