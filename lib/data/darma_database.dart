@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'package:shamsi_date/shamsi_date.dart';
@@ -38,12 +39,25 @@ class DarmaDatabase {
     await database;
   }
 
+  /// Permanently removes user-entered records and rebuilds a clean default database.
+  Future<void> resetToDefaults() async {
+    final path = _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
+    await closeForMaintenance();
+    for (final suffix in ['', '-wal', '-shm', '-journal']) {
+      final file = File('$path$suffix');
+      if (await file.exists()) await file.delete();
+    }
+    final attachments = Directory(p.join(p.dirname(path), 'loan_attachments'));
+    if (await attachments.exists()) await attachments.delete(recursive: true);
+    await database;
+  }
+
   Future<Database> get database async {
     if (_db != null) return _db!;
     final path = _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
     _db = await openDatabase(
       path,
-      version: 19,
+      version: 20,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -190,6 +204,11 @@ class DarmaDatabase {
             "UPDATE accounts SET is_system = 1 WHERE type = 'expense' AND name = 'کارمزد بانکی' AND parent_id = ?",
             [expenseRootId],
           );
+        }
+        if (oldVersion < 20) {
+          await _ensureLoanLiabilityCategory(db);
+          await _seedDefaultAccounts(db);
+          await _ensureBankAdjustmentAccount(db);
         }
       },
     );
@@ -706,45 +725,31 @@ class DarmaDatabase {
   }
 
   Future<void> _seedDefaultAccounts(DatabaseExecutor db) async {
-    final defaults = <String, List<String>>{
-      'asset': [
-        'کیف پول نقدی',
-        'حساب بانکی',
-        'کیف پول الکترونیکی',
-        'پس‌انداز',
-        'سرمایه‌گذاری',
-        'طلب از اشخاص',
-      ],
-      'liability': [
-        'وام دریافتی',
-        'بدهی به اشخاص',
-        'خرید اعتباری',
-        'اقساط پرداختنی',
-        'بدهی کارت و تسهیلات',
-      ],
-      'income': [
-        'حقوق و دستمزد',
-        'درآمد شغلی',
-        'درآمد کسب‌وکار',
-        'درآمد سرمایه‌گذاری',
-        'سود سپرده بانکی',
-        'هدایا و دریافتی‌های متفرقه',
-      ],
-      'expense': [
-        'خوراک و مواد غذایی',
-        'مسکن و اجاره',
-        'قبوض و خدمات',
-        'حمل‌ونقل و خودرو',
-        'درمان و بهداشت',
-        'پوشاک و لوازم شخصی',
-        'آموزش و توسعه فردی',
-        'تفریح و سفر',
-        'خرید لوازم خانه',
-        'هزینه‌های خانواده',
-        'کارمزد بانکی',
-        'مالیات و عوارض',
-        'سایر هزینه‌ها',
-      ],
+    const defaults = <String, Map<String, List<String>>>{
+      'income': {
+        'اجاره ملک': ['اجاره مغازه', 'اجاره خانه', 'سایر'],
+        'حقوق': ['حقوق ماهیانه', 'پاداش', 'سایر'],
+        'سایر': [],
+        'سود بانکی': ['سود سپرده بانکی'],
+        'سود سرمایه‌گذاری': ['سود سهام', 'سود صندوق‌های سرمایه‌گذاری', 'سود اوراق و سایر سرمایه‌گذاری‌ها', 'سایر'],
+        'یارانه، کمک‌ها و هدایا': ['یارانه', 'هدیه', 'سایر'],
+        'درآمد خدمات و فعالیت‌های آزاد': ['اسنپ', 'تپسی', 'پیک موتوری', 'پیک خودرو', 'خدمات حمل‌ونقل', 'خدمات فریلنسری', 'خدمات فنی و تخصصی', 'سایر'],
+      },
+      'expense': {
+        'اغذیه و خوراک': ['سوپرمارکت', 'خواربار', 'نانوایی', 'میوه و تره‌بار', 'قصابی', 'مرغ‌فروشی', 'لبنیاتی', 'عطاری', 'خشکبار', 'نوشیدنی', 'رستوران', 'فست‌فود', 'کافی‌شاپ', 'شیرینی و آجیل', 'سفارش آنلاین غذا', 'سایر'],
+        'مسکن و محل سکونت': ['اجاره‌بها', 'شارژ ساختمان', 'تعمیرات منزل', 'لوازم منزل', 'مبلمان', 'لوازم آشپزخانه', 'نظافت', 'آب', 'برق', 'گاز', 'تلفن ثابت', 'اینترنت خانگی', 'سایر'],
+        'خودرو': ['بنزین و سوخت', 'تعویض روغن و فیلتر', 'لوازم مصرفی', 'مکانیکی', 'برق خودرو', 'باتری', 'لاستیک', 'پنچرگیری', 'جلوبندی', 'صافکاری و نقاشی', 'کارواش', 'بیمه شخص ثالث', 'بیمه بدنه', 'معاینه فنی', 'عوارض', 'پارکینگ', 'امداد خودرو', 'سایر'],
+        'حمل‌ونقل': ['تاکسی', 'تاکسی اینترنتی', 'مترو', 'اتوبوس', 'قطار', 'هواپیما', 'کرایه و اجاره خودرو', 'سایر'],
+        'پوشاک و ظاهر شخصی': ['لباس روزمره', 'لباس رسمی', 'کفش', 'کیف', 'لباس زیر', 'خیاطی', 'خشکشویی', 'آرایشگاه', 'مراقبت پوست و مو', 'لوازم آرایشی', 'عطر', 'سایر'],
+        'درمان و سلامت': ['پزشک', 'دندانپزشکی', 'داروخانه', 'آزمایشگاه', 'تصویربرداری', 'بیمارستان', 'فیزیوتراپی', 'عینک', 'بیمه درمانی', 'سایر'],
+        'ارتباطات و فناوری': ['شارژ تلفن', 'اینترنت موبایل', 'خرید و تعمیر گوشی', 'لوازم جانبی', 'کامپیوتر و لپ‌تاپ', 'نرم‌افزار', 'اشتراک دیجیتال', 'سایر'],
+        'خانواده و فرزندان': ['هزینه فرزند', 'پوشاک فرزند', 'تغذیه فرزند', 'لوازم کودک', 'مهدکودک', 'مدرسه', 'کلاس فوق‌برنامه', 'اسباب‌بازی', 'کمک‌هزینه خانواده', 'سایر'],
+        'آموزش و توسعه فردی': ['شهریه', 'دوره آموزشی', 'کلاس زبان', 'کتاب', 'لوازم‌التحریر', 'آزمون', 'آموزش آنلاین', 'مشاوره تحصیلی و شغلی', 'سایر'],
+        'فرهنگی و سرگرمی': ['سینما', 'تئاتر', 'کنسرت', 'رویدادها', 'سفر', 'هتل', 'تفریحات', 'شهربازی', 'باشگاه', 'استخر', 'بازی', 'اشتراک فیلم و موسیقی', 'هدایا و کادو', 'مراسم و مناسبت‌ها', 'سایر'],
+        'اجتماعی و خیریه': ['کمک به خانواده', 'کمک به دوستان', 'خیریه', 'صدقه', 'نذورات', 'کمک‌های اجتماعی', 'سایر'],
+        'هزینه‌های اداری و کارمزدها': ['کارمزد بانکی', 'کارمزد وام و تسهیلات', 'هزینه‌های اداری', 'صدور و تمدید مدارک', 'هزینه خدمات اداری', 'جریمه دیرکرد', 'سایر'],
+        'متفرقه': ['هزینه‌های پیش‌بینی‌نشده', 'سایر'],
+      },
     };
     final now = DateTime.now().toIso8601String();
     for (final group in defaults.entries) {
@@ -753,21 +758,84 @@ class DarmaDatabase {
         [group.key],
       ));
       if (rootId == null) continue;
-      for (final name in group.value) {
-        final existing = Sqflite.firstIntValue(await db.rawQuery(
-          'SELECT COUNT(*) FROM accounts WHERE type = ? AND name = ?',
-          [group.key, name],
+      for (final main in group.value.entries) {
+        var mainId = Sqflite.firstIntValue(await db.rawQuery(
+          'SELECT id FROM accounts WHERE type = ? AND name = ? AND parent_id = ? LIMIT 1',
+          [group.key, main.key, rootId],
         ));
-        if ((existing ?? 0) > 0) continue;
-        await db.insert('accounts', {
-          'name': name,
-          'type': group.key,
-          'parent_id': rootId,
-          'is_system':
-              (name == 'کیف پول نقدی' || name == 'کارمزد بانکی') ? 1 : 0,
-          'created_at': now,
-        });
+        if (mainId == null) {
+          mainId = await db.insert('accounts', {
+            'name': main.key, 'type': group.key, 'parent_id': rootId,
+            'is_system': 1, 'created_at': now,
+          });
+        } else {
+          await db.update('accounts', {'is_system': 1}, where: 'id = ?', whereArgs: [mainId]);
+        }
+        for (final detail in main.value) {
+          final detailId = Sqflite.firstIntValue(await db.rawQuery(
+            'SELECT id FROM accounts WHERE type = ? AND name = ? AND parent_id = ? LIMIT 1',
+            [group.key, detail, mainId],
+          ));
+          if (detailId == null) {
+            await db.insert('accounts', {
+              'name': detail, 'type': group.key, 'parent_id': mainId,
+              'is_system': 1, 'created_at': now,
+            });
+          } else {
+            await db.update('accounts', {'is_system': 1}, where: 'id = ?', whereArgs: [detailId]);
+          }
+        }
       }
+    }
+
+    // Person control accounts are shared by all movements, with person_id
+    // stored on journal entries to keep one identity and two gross balances.
+    for (final entry in const [('asset', 'طلب از اشخاص'), ('liability', 'بدهی به اشخاص')]) {
+      await db.execute(
+        'UPDATE accounts SET is_system = 1 WHERE type = ? AND name = ? AND parent_id = (SELECT id FROM accounts WHERE type = ? AND parent_id IS NULL LIMIT 1)',
+        [entry.$1, entry.$2, entry.$1],
+      );
+    }
+
+    // Re-parent the existing bank-fee ledger account instead of replacing it,
+    // preserving all historical journal-entry references.
+    final expenseRoot = Sqflite.firstIntValue(await db.rawQuery(
+      "SELECT id FROM accounts WHERE type='expense' AND parent_id IS NULL LIMIT 1",
+    ));
+    final adminMain = Sqflite.firstIntValue(await db.rawQuery(
+      "SELECT id FROM accounts WHERE type='expense' AND name='هزینه‌های اداری و کارمزدها' AND parent_id=? LIMIT 1",
+      [expenseRoot],
+    ));
+    if (adminMain != null && expenseRoot != null) {
+      final oldFee = await db.query('accounts',
+        where: "type='expense' AND name='کارمزد بانکی' AND parent_id=?",
+        whereArgs: [expenseRoot], limit: 1);
+      if (oldFee.isNotEmpty) {
+        await db.update('accounts', {'parent_id': adminMain, 'is_system': 1},
+          where: 'id = ?', whereArgs: [oldFee.first['id']]);
+      }
+    }
+  }
+
+  Future<void> _ensureLoanLiabilityCategory(DatabaseExecutor db) async {
+    final rootId = Sqflite.firstIntValue(await db.rawQuery(
+      "SELECT id FROM accounts WHERE type='liability' AND parent_id IS NULL LIMIT 1",
+    ));
+    if (rootId == null) return;
+    final targetId = Sqflite.firstIntValue(await db.rawQuery(
+      "SELECT id FROM accounts WHERE type='liability' AND name='وام‌ها و تسهیلات' AND parent_id=? LIMIT 1",
+      [rootId],
+    ));
+    final legacy = await db.query('accounts',
+      where: "type='liability' AND name='وام دریافتی' AND parent_id=?",
+      whereArgs: [rootId], limit: 1);
+    if (targetId == null && legacy.isNotEmpty) {
+      await db.update('accounts', {'name': 'وام‌ها و تسهیلات', 'is_system': 1},
+        where: 'id=?', whereArgs: [legacy.first['id']]);
+    } else if (targetId != null && legacy.isNotEmpty) {
+      await db.update('accounts', {'parent_id': targetId},
+        where: 'parent_id=?', whereArgs: [legacy.first['id']]);
+      await db.delete('accounts', where: 'id=?', whereArgs: [legacy.first['id']]);
     }
   }
 
@@ -885,7 +953,7 @@ class DarmaDatabase {
 
   Future<int> _bankFeeAccountId(DatabaseExecutor txn) async {
     final id = Sqflite.firstIntValue(await txn.rawQuery(
-      "SELECT id FROM accounts WHERE type = 'expense' AND is_system = 1 AND name = 'کارمزد بانکی' AND parent_id = (SELECT id FROM accounts WHERE type = 'expense' AND parent_id IS NULL LIMIT 1) LIMIT 1",
+      "SELECT id FROM accounts WHERE type = 'expense' AND is_system = 1 AND name = 'کارمزد بانکی' AND parent_id = (SELECT id FROM accounts WHERE name='هزینه‌های اداری و کارمزدها' AND type='expense' AND parent_id = (SELECT id FROM accounts WHERE type='expense' AND parent_id IS NULL LIMIT 1) LIMIT 1) LIMIT 1",
     ));
     if (id == null) throw StateError('حساب کارمزد بانکی یافت نشد');
     return id;
@@ -2090,8 +2158,8 @@ class DarmaDatabase {
     if (installmentAmount * installmentCount != principalAmount + totalInterest) throw ArgumentError('مبلغ هر قسط × تعداد اقساط باید برابر اصل و سود کل باشد');
     final db = await database;
     return db.transaction((txn) async {
-      final root = Sqflite.firstIntValue(await txn.rawQuery("SELECT id FROM accounts WHERE name='وام دریافتی' AND type='liability' AND parent_id IS NOT NULL LIMIT 1"));
-      if (root == null) throw StateError('حساب وام دریافتی یافت نشد');
+      final root = Sqflite.firstIntValue(await txn.rawQuery("SELECT id FROM accounts WHERE name='وام‌ها و تسهیلات' AND type='liability' AND parent_id IS NOT NULL LIMIT 1"));
+      if (root == null) throw StateError('حساب وام‌ها و تسهیلات یافت نشد');
       final exists = Sqflite.firstIntValue(await txn.rawQuery("SELECT COUNT(*) FROM accounts WHERE name=? AND type='liability' AND parent_id=?", [name,root])) ?? 0;
       final accountName = exists == 0 ? name : name + ' #' + DateTime.now().microsecondsSinceEpoch.toString();
       final pp = principalAmount ~/ installmentCount, pr = principalAmount % installmentCount;
