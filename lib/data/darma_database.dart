@@ -41,7 +41,8 @@ class DarmaDatabase {
 
   /// Permanently removes user-entered records and rebuilds a clean default database.
   Future<void> resetToDefaults() async {
-    final path = _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
+    // Use the resolved SQLite path; test databases may be opened from relative paths.
+    final path = (await database).path;
     await closeForMaintenance();
     for (final suffix in ['', '-wal', '-shm', '-journal']) {
       final file = File('$path$suffix');
@@ -237,9 +238,25 @@ class DarmaDatabase {
           await _ensureBankAdjustmentAccount(db);
         }
         if (oldVersion < 21) {
-          await db.execute('ALTER TABLE accounts ADD COLUMN person_id INTEGER REFERENCES people(id) ON DELETE CASCADE');
-          await db.execute("ALTER TABLE accounts ADD COLUMN person_balance_type TEXT");
-          await db.execute("CREATE UNIQUE INDEX idx_accounts_person_subledger ON accounts(person_id, person_balance_type) WHERE person_id IS NOT NULL");
+          // Some intermediate/test databases already contain one or both columns.
+          // Make the migration idempotent so upgrades never fail on duplicate columns.
+          final accountColumns = await db.rawQuery('PRAGMA table_info(accounts)');
+          final existingAccountColumns = accountColumns
+              .map((column) => column['name'] as String)
+              .toSet();
+          if (!existingAccountColumns.contains('person_id')) {
+            await db.execute(
+              'ALTER TABLE accounts ADD COLUMN person_id INTEGER REFERENCES people(id) ON DELETE CASCADE',
+            );
+          }
+          if (!existingAccountColumns.contains('person_balance_type')) {
+            await db.execute(
+              'ALTER TABLE accounts ADD COLUMN person_balance_type TEXT',
+            );
+          }
+          await db.execute(
+            'CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_person_subledger ON accounts(person_id, person_balance_type) WHERE person_id IS NOT NULL',
+          );
           await _migratePersonSubledgers(db);
         }
       },
@@ -3685,11 +3702,14 @@ class DarmaDatabase {
     events.addAll(counterparties);
     if (includeOverdue) {
       final startBoundary = DateTime(startDate.year, startDate.month, startDate.day);
-      for (final event in events) {
+      for (var index = 0; index < events.length; index++) {
+        // sqflite may return immutable QueryRow instances; normalize before editing.
+        final event = Map<String, Object?>.from(events[index]);
         final eventDate = DateTime.tryParse(event['event_date'] as String? ?? '');
         if (eventDate != null && eventDate.isBefore(startBoundary)) {
           event['event_date'] = from;
         }
+        events[index] = event;
       }
     }
     events.sort((a,b) => (a['event_date'] as String).compareTo(b['event_date'] as String));
