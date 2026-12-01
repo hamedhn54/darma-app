@@ -234,6 +234,13 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
   }
 
   Future<void> _addDetail(int parentId) async {
+    final parent = _accounts.where((account) => account['id'] == parentId);
+    if (parent.isNotEmpty &&
+        const {'طلب از اشخاص', 'بدهی به اشخاص', 'وام‌ها و تسهیلات'}
+            .contains(parent.first['name'])) {
+      _message('تفصیلی این سرفصل به‌صورت خودکار از ماژول مربوط ایجاد و مدیریت می‌شود.');
+      return;
+    }
     if (widget.type != 'asset') {
       final name = await _nameDialog(title: 'تفصیلی جدید');
       if (name == null) return;
