@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/darma_database.dart';
+import 'widgets/darma_formatters.dart';
 import '../services/bank_sms_service.dart';
 
 class BankSmsInboxPage extends StatefulWidget {
@@ -116,7 +117,7 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
       text: (sms['bank_name'] ?? 'تراکنش بانکی').toString() +
           (kind == 'income' ? ' - واریز' : ' - برداشت'),
     );
-    final amount = TextEditingController(text: (sms['amount'] as num).toInt().toString());
+    final amount = TextEditingController(text: formatPersianNumber(sms['amount']));
     final cash = _accounts.where((a) => a['name'] == 'کیف پول نقدی');
     int? accountId = (cash.isEmpty ? _accounts.first : cash.first)['id'] as int;
     int? categoryId = categories.first['id'] as int;
@@ -138,7 +139,7 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
                 const SizedBox(height: 14),
                 TextField(controller: title, decoration: const InputDecoration(labelText: 'شرح تراکنش')),
                 const SizedBox(height: 10),
-                TextField(controller: amount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ به ریال')),
+                TextField(controller: amount, keyboardType: TextInputType.number, inputFormatters: [PersianAmountInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ به ریال')),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<int>(
                   value: accountId,
@@ -163,13 +164,7 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   onPressed: () async {
-                    final normalized = amount.text
-                        .replaceAll(',', '').replaceAll('٬', '').replaceAll(' ', '')
-                        .replaceAll('۰','0').replaceAll('۱','1').replaceAll('۲','2')
-                        .replaceAll('۳','3').replaceAll('۴','4').replaceAll('۵','5')
-                        .replaceAll('۶','6').replaceAll('۷','7').replaceAll('۸','8')
-                        .replaceAll('۹','9');
-                    final parsed = int.tryParse(normalized);
+                    final parsed = parseLocalizedInteger(amount.text);
                     if (title.text.trim().isEmpty || parsed == null || parsed <= 0 || accountId == null || categoryId == null) {
                       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('شرح، مبلغ و حساب‌های معتبر را وارد کنید.')));
                       return;
