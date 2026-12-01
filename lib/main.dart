@@ -12,6 +12,7 @@ import 'presentation/people_page.dart';
 import 'presentation/loans_page.dart';
 import 'presentation/credit_purchases_page.dart';
 import 'presentation/budgets_page.dart';
+import 'presentation/financial_planning_page.dart';
 import 'presentation/widgets/amount_calculator.dart';
 import 'presentation/notification_settings_page.dart';
 import 'presentation/backup_restore_page.dart';
@@ -896,6 +897,16 @@ class _DarmaHomeState extends State<DarmaHome> {
     await _refresh();
   }
 
+  Future<void> _openFinancialCalendar() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FinancialCalendarPage()));
+    await _refresh();
+  }
+
+  Future<void> _openFinancialGoals() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FinancialGoalsPage()));
+    await _refresh();
+  }
+
   Widget _loanHomeCard() {
     final next = _loanSummary['next_installment'] as Map<String, Object?>?;
     final scheme = Theme.of(context).colorScheme;
@@ -1702,16 +1713,16 @@ class _DarmaHomeState extends State<DarmaHome> {
           color: const Color(0xFFD69B45),
           title: 'اهداف مالی',
           subtitle: 'پس‌انداز و پیگیری هدف‌های شخصی',
-          count: 'در حال توسعه',
+          count: 'فعال',
           children: [
-            _moreMenuItem('هدف جدید', 'تعریف مبلغ هدف و مهلت دستیابی',
-                Icons.add_task_rounded, false, () => _comingSoon('هدف جدید')),
+            _moreMenuItem('هدف جدید', 'تعریف مبلغ، مهلت و حساب پس‌انداز',
+                Icons.add_task_rounded, true, _openFinancialGoals),
             _moreMenuItem(
                 'پیشرفت اهداف',
-                'میزان تحقق واریزهای هدفمند',
+                'مشاهده درصد تحقق و مانده هر هدف',
                 Icons.track_changes_rounded,
-                false,
-                () => _comingSoon('پیشرفت اهداف')),
+                true,
+                _openFinancialGoals),
           ],
         ),
         const SizedBox(height: 20),
@@ -1722,20 +1733,20 @@ class _DarmaHomeState extends State<DarmaHome> {
           color: const Color(0xFF4D91C7),
           title: 'تقویم مالی',
           subtitle: 'نمایش رویدادها و تراکنش‌ها در تقویم شمسی',
-          count: 'در حال توسعه',
+          count: 'فعال',
           children: [
             _moreMenuItem(
                 'نمای ماهانه',
-                'مرور رویدادهای مالی هر ماه',
+                'مرور تراکنش‌ها و رویدادهای مالی در تقویم شمسی',
                 Icons.calendar_view_month_outlined,
-                false,
-                () => _comingSoon('تقویم مالی')),
+                true,
+                _openFinancialCalendar),
             _moreMenuItem(
                 'سررسیدهای پیش‌رو',
-                'مشاهده پرداخت‌های نزدیک',
+                'مشاهده اقساط و طلب‌ها و بدهی‌های سررسیدشده',
                 Icons.notifications_active_outlined,
-                false,
-                () => _comingSoon('سررسیدهای پیش‌رو')),
+                true,
+                _openFinancialCalendar),
           ],
         ),
         _moreMenuGroup(
