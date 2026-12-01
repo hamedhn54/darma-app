@@ -18,7 +18,7 @@ class BackupArchiveData {
 
 class BackupArchiveCodec {
   static const formatVersion = 1;
-  static const databaseVersion = 14;
+  static const databaseVersion = 15;
   static const _manifestPath = 'manifest.json';
 
   static Uint8List encode(Map<String, Uint8List> files) {
@@ -358,7 +358,9 @@ class BackupRestoreService {
           throw const FormatException('ساختار اصلی پایگاه داده پشتیبان ناقص است');
         }
         final version = Sqflite.firstIntValue(await db.rawQuery('PRAGMA user_version'));
-        if (version != BackupArchiveCodec.databaseVersion) {
+        if (version == null ||
+            version < 14 ||
+            version > BackupArchiveCodec.databaseVersion) {
           throw FormatException('نسخه پایگاه داده داخل فایل پشتیبان با نسخه برنامه سازگار نیست: $version');
         }
       } finally {
