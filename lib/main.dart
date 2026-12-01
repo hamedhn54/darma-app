@@ -1125,7 +1125,6 @@ class _DarmaHomeState extends State<DarmaHome> {
     required bool dark,
   }) {
     final surface = Theme.of(context).colorScheme.surface;
-    final outline = Theme.of(context).colorScheme.outline;
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
       decoration: BoxDecoration(
