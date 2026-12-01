@@ -5,6 +5,7 @@ import 'package:darma/data/darma_database.dart';
 
 void main() {
   late DarmaDatabase db;
+  late String databasePath;
   late int bankId;
   late int incomeId;
   late int expenseId;
@@ -15,9 +16,8 @@ void main() {
   });
 
   setUp(() async {
-    db = DarmaDatabase.forTesting(
-      databasePath: 'financial_planning_${DateTime.now().microsecondsSinceEpoch}.db',
-    );
+    databasePath = 'financial_planning_${DateTime.now().microsecondsSinceEpoch}.db';
+    db = DarmaDatabase.forTesting(databasePath: databasePath);
     final raw = await db.database;
     final assetRoot = Sqflite.firstIntValue(await raw.rawQuery(
       "SELECT id FROM accounts WHERE type='asset' AND parent_id IS NULL",
@@ -250,6 +250,29 @@ void main() {
     final raw = await db.database;
     expect(await raw.query('accounts', where: 'id=?', whereArgs: [bankId]),
         hasLength(1));
+  });
+
+
+  test('upgrades a v16 database by adding financial planning v2 tables', () async {
+    final raw = await db.database;
+    await raw.execute('DROP TABLE financial_goal_contributions');
+    await raw.execute('DROP TABLE planned_event_occurrences');
+    await raw.execute('DROP TABLE planned_financial_events');
+    await raw.execute('PRAGMA user_version = 16');
+    await db.close();
+
+    db = DarmaDatabase.forTesting(databasePath: databasePath);
+    final upgraded = await db.database;
+    final tables = await upgraded.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type='table'",
+    );
+    final names = tables.map((row) => row['name']).toSet();
+    expect(names, containsAll([
+      'planned_financial_events',
+      'planned_event_occurrences',
+      'financial_goal_contributions',
+    ]));
+    expect(Sqflite.firstIntValue(await upgraded.rawQuery('PRAGMA user_version')), 17);
   });
 
 }
