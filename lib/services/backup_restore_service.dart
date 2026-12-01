@@ -42,7 +42,7 @@ class BackupArchiveCodec {
       'format': 'DARMA_BACKUP',
       'format_version': formatVersion,
       'database_version': databaseVersion,
-      'app_version': '0.7.0+7',
+      'app_version': '0.8.0+8',
       'created_at': DateTime.now().toUtc().toIso8601String(),
       'files': entries,
     };
