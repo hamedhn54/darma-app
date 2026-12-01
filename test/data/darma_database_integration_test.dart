@@ -145,6 +145,9 @@ void main() {
             await db.insert('people', {'id': 5, 'full_name': 'شخص قدیمی', 'is_active': 1, 'created_at': '2026-01-01', 'updated_at': '2026-01-01'});
             await db.insert('journal_transactions', {'id': 9, 'title': 'سند قدیمی', 'amount': 5000, 'fee': 0, 'kind': 'income', 'created_at': '2026-01-02'});
             await db.insert('journal_entries', {'id': 12, 'transaction_id': 9, 'account_id': 2, 'debit': 0, 'credit': 5000, 'person_id': 5});
+            await db.insert('journal_transactions', {'id': 10, 'title': 'مانده دوطرفه شخص', 'amount': 1000, 'fee': 0, 'kind': 'transfer', 'created_at': '2026-01-03'});
+            await db.insert('journal_entries', {'id': 13, 'transaction_id': 10, 'account_id': 1, 'debit': 1000, 'credit': 0, 'person_id': 5});
+            await db.insert('journal_entries', {'id': 14, 'transaction_id': 10, 'account_id': 3, 'debit': 0, 'credit': 1000, 'person_id': 5});
           },
         ),
       );
@@ -157,6 +160,19 @@ void main() {
       expect(transaction['transaction_type'], 'standard');
       expect(await db.query('people', where: 'id = ?', whereArgs: [5]), hasLength(1));
       expect(await db.query('journal_entries', where: 'id = ?', whereArgs: [12]), hasLength(1));
+      final personAccounts = await db.query(
+        'accounts', where: 'person_id = ?', whereArgs: [5],
+      );
+      expect(personAccounts, hasLength(2));
+      final migratedEntries = await db.query(
+        'journal_entries', where: 'transaction_id = ?', whereArgs: [10],
+      );
+      expect(migratedEntries.map((row) => row['account_id']).toSet(),
+          personAccounts.map((row) => row['id']).toSet());
+      final migratedPerson = (await upgraded.getPeople()).single;
+      expect(migratedPerson['receivable_balance'], 1000);
+      expect(migratedPerson['payable_balance'], 1000);
+      expect(migratedPerson['net_balance'], 0);
       expect(await db.query('counterparty_items'), isEmpty);
       expect(await db.query('counterparty_settlements'), isEmpty);
       await upgraded.close();
