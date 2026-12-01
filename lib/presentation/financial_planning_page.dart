@@ -48,7 +48,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
       'base_event_date': e['event_date'],
       'event_date': e['occurrence_date'],
       'event_type': 'planned',
-      'event_status': e['status']=='completed' ? 'انجام‌شده' : 'برنامه‌ریزی‌شده',
+      'event_status': e['occurrence_status']=='completed' ? 'انجام‌شده' : e['occurrence_status']=='skipped' ? 'لغوشده' : 'برنامه‌ریزی‌شده',
       'source_id': e['id'],
     }).toList();
     setState(() { events = [...rows,...plannedRows]..sort((a,b)=>(a['event_date'] as String).compareTo(b['event_date'] as String)); plannedEvents=plannedRows; loading = false; });
@@ -126,7 +126,11 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
   }
 
   Future<void> _changePlannedStatus(Map<String,Object?> event,String status) async {
-    await DarmaDatabase.instance.setPlannedFinancialEventStatus(event['id'] as int,status);
+    await DarmaDatabase.instance.setPlannedFinancialEventOccurrenceStatus(
+      eventId:event['id'] as int,
+      occurrenceDate:DateTime.parse(event['event_date'] as String),
+      status:status,
+    );
     await LoanNotificationService.instance.syncAllReminders();
     await load();
   }
@@ -214,14 +218,14 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
               if(type=='planned')PopupMenuButton<String>(onSelected:(v){
                 if(v=='edit')_editPlannedEvent(event:e);
                 if(v=='complete')_changePlannedStatus(e,'completed');
-                if(v=='cancel')_changePlannedStatus(e,'cancelled');
+                if(v=='cancel')_changePlannedStatus(e,'skipped');
                 if(v=='delete')_deletePlannedEvent(e);
               },itemBuilder:(_)=>[
                 const PopupMenuItem(value:'edit',child:Text('ویرایش هدف')),
               const PopupMenuItem(value:'contribute',child:Text('ثبت تأمین مالی')),
               const PopupMenuItem(value:'history',child:Text('تاریخچه تأمین مالی')),
-                const PopupMenuItem(value:'complete',child:Text('علامت‌گذاری انجام‌شده')),
-                const PopupMenuItem(value:'cancel',child:Text('لغو')),
+                const PopupMenuItem(value:'complete',child:Text('علامت‌گذاری این نوبت به‌عنوان انجام‌شده')),
+                const PopupMenuItem(value:'cancel',child:Text('رد کردن این نوبت')),
                 const PopupMenuItem(value:'delete',child:Text('حذف')),
               ]),
             ]),
