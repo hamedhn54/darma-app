@@ -30,6 +30,13 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
     try {
       final db = await DarmaDatabase.instance.database;
       final permission = await BankSmsService.instance.hasPermission();
+      if (permission) {
+        final incoming = await BankSmsService.instance.drainNewMessages();
+        await DarmaDatabase.instance.saveBankSmsMessages(
+          incoming.map((message) => message.toMap()).toList(),
+        );
+        await BankSmsService.instance.acknowledgeReceivedMessages();
+      }
       final rows = await DarmaDatabase.instance.getBankSmsInbox(status: _filter);
       final accounts = await db.rawQuery("""
         SELECT a.id, a.name, a.bank_name FROM accounts a
@@ -357,10 +364,18 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
                                   ],
                                 )
                               else
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(sms['status'] == 'recorded' ? 'سند حسابداری ثبت شده' : 'نادیده گرفته شده',
-                                    style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
+                                Row(
+                                  children: [
+                                    Expanded(child: Text(
+                                      sms['status'] == 'recorded' ? 'سند حسابداری ثبت شده' : 'نادیده گرفته شده',
+                                      style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
+                                    )),
+                                    IconButton(
+                                      tooltip: 'حذف پیامک از صندوق دارما',
+                                      onPressed: () => _deleteMessage(sms['id'] as int),
+                                      icon: const Icon(Icons.delete_outline_rounded),
+                                    ),
+                                  ],
                                 ),
                             ],
                           ),
