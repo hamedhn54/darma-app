@@ -5,9 +5,11 @@ import 'package:darma/data/darma_database.dart';
 void main() {
   late DarmaDatabase db;
   late int bankId;
+  late String databasePath;
   setUpAll(() { sqfliteFfiInit(); databaseFactory = databaseFactoryFfi; });
   setUp(() async {
-    db = DarmaDatabase.forTesting(databasePath: 'loan_test_' + DateTime.now().microsecondsSinceEpoch.toString() + '.db');
+    databasePath = 'loan_test_' + DateTime.now().microsecondsSinceEpoch.toString() + '.db';
+    db = DarmaDatabase.forTesting(databasePath: databasePath);
     final raw = await db.database;
     final groupRows = await raw.rawQuery("SELECT id FROM accounts WHERE name='حساب بانکی' AND type='asset'");
     final group = groupRows.single['id'] as int;
@@ -58,6 +60,50 @@ void main() {
       installmentCount:10,period:'monthly',receivedAt:DateTime(2026,1,1),
       firstDueDate:DateTime(2026,2,1),paidInstallments:0,
     ), throwsStateError);
+  });
+
+  test('migration renames the legacy loan liability group without changing loan balances', () async {
+    final loanId = await db.createLoan(
+      title: 'وام قدیمی',
+      loanKind: 'existing',
+      principalAmount: 60000,
+      totalInterest: 6000,
+      installmentAmount: 11000,
+      installmentCount: 6,
+      period: 'monthly',
+      receivedAt: DateTime(2025, 1, 1),
+      firstDueDate: DateTime(2025, 2, 1),
+      paidInstallments: 2,
+      lastPaymentDate: DateTime(2025, 3, 1),
+    );
+    final raw = await db.database;
+    final loanBefore = (await db.getLoans()).single;
+    final loanAccount = (await raw.query(
+      'accounts',
+      columns: ['id', 'parent_id'],
+      where: "name='وام قدیمی' AND type='liability'",
+    )).single;
+    await raw.update(
+      'accounts',
+      {'name': 'وام دریافتی'},
+      where: 'id=?',
+      whereArgs: [loanAccount['parent_id']],
+    );
+    await raw.execute('PRAGMA user_version = 19');
+    await db.close();
+
+    db = DarmaDatabase.forTesting(databasePath: databasePath);
+    final upgraded = await db.database;
+    final loanAfter = (await db.getLoans()).single;
+    final newParent = (await upgraded.query(
+      'accounts',
+      columns: ['name'],
+      where: 'id=?',
+      whereArgs: [loanAccount['parent_id']],
+    )).single;
+    expect(newParent['name'], 'وام‌ها و تسهیلات');
+    expect(loanAfter['id'], loanId);
+    expect(loanAfter['remaining_amount'], loanBefore['remaining_amount']);
   });
 
   test('existing loan does not change cash and records previous installments without cash entries', () async {
