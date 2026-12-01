@@ -304,7 +304,7 @@ void main() {
       'planned_event_occurrences',
       'financial_goal_contributions',
     ]));
-    expect(Sqflite.firstIntValue(await upgraded.rawQuery('PRAGMA user_version')), 18);
+    expect(Sqflite.firstIntValue(await upgraded.rawQuery('PRAGMA user_version')), 19);
     expect(await upgraded.query('financial_goals', where: 'id=?', whereArgs: [goalId]),
         hasLength(1));
   });
