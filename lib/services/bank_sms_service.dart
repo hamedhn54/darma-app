@@ -40,6 +40,7 @@ class BankSmsService {
   BankSmsService._();
   static final instance = BankSmsService._();
   static const _channel = MethodChannel('darma/bank_sms');
+  List<String> _lastDrainedKeys = const [];
 
   Future<bool> requestPermission() async {
     return await _channel.invokeMethod<bool>('requestReceivePermission') ??
@@ -54,6 +55,9 @@ class BankSmsService {
     final raw =
         await _channel.invokeMethod<List<dynamic>>('drainReceivedSms') ??
             const [];
+    _lastDrainedKeys = raw.whereType<Map>()
+        .map((item) => (item['id'] ?? '').toString())
+        .where((id) => id.isNotEmpty).toList(growable: false);
     final parsed = <ParsedBankSms>[];
     for (final item in raw) {
       if (item is! Map) continue;
@@ -65,7 +69,8 @@ class BankSmsService {
   }
 
   Future<void> acknowledgeReceivedMessages() async {
-    await _channel.invokeMethod<void>('acknowledgeReceivedSms');
+    await _channel.invokeMethod<void>('acknowledgeReceivedSms', {'ids': _lastDrainedKeys});
+    _lastDrainedKeys = const [];
   }
 }
 
