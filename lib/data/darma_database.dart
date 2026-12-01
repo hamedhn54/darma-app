@@ -94,8 +94,17 @@ class DarmaDatabase {
           await _createCounterpartySchema(db);
         }
         if (oldVersion < 9) await _createLoanSchema(db);
-        if (oldVersion >= 9 && oldVersion < 10) {
-          await db.execute('ALTER TABLE loan_payments ADD COLUMN interest_discount_amount INTEGER NOT NULL DEFAULT 0');
+        if (oldVersion < 10) {
+          final loanPaymentColumns =
+              await db.rawQuery('PRAGMA table_info(loan_payments)');
+          final hasInterestDiscount = loanPaymentColumns.any(
+            (column) => column['name'] == 'interest_discount_amount',
+          );
+          if (!hasInterestDiscount) {
+            await db.execute(
+              'ALTER TABLE loan_payments ADD COLUMN interest_discount_amount INTEGER NOT NULL DEFAULT 0',
+            );
+          }
         }
         if (oldVersion < 12) await _createCreditPurchaseSchema(db);
         if (oldVersion < 13) {
