@@ -381,7 +381,10 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
             const SizedBox(height:7),
             Row(children:[Expanded(child:Text('${(ratio*100).toStringAsFixed(1)}٪ تحقق • ${g['account_name'] as String? ?? 'پیشرفت دستی'}',style:const TextStyle(fontSize:10))),if(date!=null)Text('مهلت: ${_jalaliLabel(date)}',style:const TextStyle(fontSize:10))]),
             if(date!=null && date.isAfter(DateTime.now()) && target>current)
-              Padding(padding:const EdgeInsets.only(top:7),child:Text('نیاز به تأمین ماهانه: ${money.format(((target-current)*30/date.difference(DateTime.now()).inDays).ceil())} ریال • هفتگی: ${money.format(((target-current)*7/date.difference(DateTime.now()).inDays).ceil())} ریال',style:TextStyle(fontSize:10,color:scheme.onSurfaceVariant))),
+              Padding(padding:const EdgeInsets.only(top:7),child:Builder(builder:(context){
+                final daysLeft=date.difference(DateTime.now()).inDays.clamp(1,36500);
+                return Text('نیاز به تأمین ماهانه: ${money.format(((target-current)*30/daysLeft).ceil())} ریال • هفتگی: ${money.format(((target-current)*7/daysLeft).ceil())} ریال',style:TextStyle(fontSize:10,color:scheme.onSurfaceVariant));
+              })),
             Padding(padding:const EdgeInsets.only(top:9),child:Row(children:[for(final milestone in [25,50,75,100])Expanded(child:Column(children:[LinearProgressIndicator(value:ratio*100>=milestone?1:0,minHeight:4,color:ratio*100>=milestone?scheme.tertiary:scheme.outlineVariant),const SizedBox(height:3),Text('${milestone}٪',style:TextStyle(fontSize:9,color:ratio*100>=milestone?scheme.tertiary:scheme.onSurfaceVariant))]))])),
             if((contributionsByGoal[g['id'] as int]??[]).isNotEmpty)
               Padding(padding:const EdgeInsets.only(top:6),child:Builder(builder:(context){
