@@ -726,6 +726,27 @@ class DarmaDatabase {
 
   Future<void> _seedDefaultAccounts(DatabaseExecutor db) async {
     const defaults = <String, Map<String, List<String>>>{
+      'asset': {
+        'کیف پول نقدی': [],
+        'حساب بانکی': [],
+        'کیف پول الکترونیکی': [],
+        'پس‌انداز': [],
+        'سرمایه‌گذاری': [],
+        'طلب از اشخاص': [],
+        'املاک': [],
+        'خودرو': [],
+        'لوازم و تجهیزات': [],
+        'سایر دارایی‌ها': [],
+      },
+      'liability': {
+        'وام‌ها و تسهیلات': [],
+        'بدهی به اشخاص': [],
+        'خرید اعتباری': [],
+        'اقساط پرداختنی': [],
+        'بدهی کارت و تسهیلات': [],
+        'بدهی‌های جاری': [],
+        'سایر بدهی‌ها': [],
+      },
       'income': {
         'اجاره ملک': ['اجاره مغازه', 'اجاره خانه', 'سایر'],
         'حقوق': ['حقوق ماهیانه', 'پاداش', 'سایر'],
@@ -772,6 +793,16 @@ class DarmaDatabase {
           await db.update('accounts', {'is_system': 1}, where: 'id = ?', whereArgs: [mainId]);
         }
         for (final detail in main.value) {
+          if (group.key == 'expense' && main.key == 'هزینه‌های اداری و کارمزدها' && detail == 'کارمزد بانکی') {
+            final legacyFee = await db.query('accounts',
+              where: "type='expense' AND name='کارمزد بانکی' AND parent_id=?",
+              whereArgs: [rootId], limit: 1);
+            if (legacyFee.isNotEmpty) {
+              await db.update('accounts', {'parent_id': mainId, 'is_system': 1},
+                where: 'id=?', whereArgs: [legacyFee.first['id']]);
+              continue;
+            }
+          }
           final detailId = Sqflite.firstIntValue(await db.rawQuery(
             'SELECT id FROM accounts WHERE type = ? AND name = ? AND parent_id = ? LIMIT 1',
             [group.key, detail, mainId],
