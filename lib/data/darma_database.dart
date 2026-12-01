@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'package:shamsi_date/shamsi_date.dart';
@@ -42,13 +43,14 @@ class DarmaDatabase {
     final path = _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
     _db = await openDatabase(
       path,
-      version: 16,
+      version: 17,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: (db, version) async {
         await _createSchema(db);
         await _createFinancialGoalsSchema(db);
+        await _createFinancialPlanningV2Schema(db);
         final now = DateTime.now().toIso8601String();
         final roots = {
           'دارایی‌ها': 'asset',
@@ -115,6 +117,7 @@ class DarmaDatabase {
         if (oldVersion < 14) await _createBudgetSchema(db);
         if (oldVersion < 15) await _createBankSmsInboxSchema(db);
         if (oldVersion < 16) await _createFinancialGoalsSchema(db);
+        if (oldVersion < 17) await _createFinancialPlanningV2Schema(db);
         if (oldVersion < 11) {
           await db.execute("ALTER TABLE journal_transactions ADD COLUMN recorded_at TEXT NOT NULL DEFAULT ''");
           await db.execute("UPDATE journal_transactions SET recorded_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE recorded_at = ''");
@@ -440,6 +443,39 @@ class DarmaDatabase {
       )
     ''');
     await db.execute('CREATE INDEX idx_financial_goals_status ON financial_goals(status, target_date)');
+  }
+
+
+  Future<void> _createFinancialPlanningV2Schema(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE planned_financial_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        amount INTEGER NOT NULL CHECK(amount > 0),
+        direction TEXT NOT NULL CHECK(direction IN ('income','expense')),
+        event_date TEXT NOT NULL,
+        recurrence TEXT NOT NULL DEFAULT 'none' CHECK(recurrence IN ('none','weekly','monthly','yearly')),
+        reminder_enabled INTEGER NOT NULL DEFAULT 1 CHECK(reminder_enabled IN (0,1)),
+        reminder_days_before INTEGER NOT NULL DEFAULT 1 CHECK(reminder_days_before BETWEEN 0 AND 365),
+        status TEXT NOT NULL DEFAULT 'planned' CHECK(status IN ('planned','completed','cancelled')),
+        note TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('CREATE INDEX idx_planned_events_date ON planned_financial_events(event_date,status)');
+    await db.execute('''
+      CREATE TABLE financial_goal_contributions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        goal_id INTEGER NOT NULL,
+        amount INTEGER NOT NULL CHECK(amount > 0),
+        contribution_date TEXT NOT NULL,
+        note TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(goal_id) REFERENCES financial_goals(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('CREATE INDEX idx_goal_contributions_goal_date ON financial_goal_contributions(goal_id,contribution_date,id)');
   }
 
   Future<void> _createBankReconciliationSchema(DatabaseExecutor db) async {
@@ -3276,5 +3312,195 @@ class DarmaDatabase {
     return events;
   }
 
+
+  Future<int> createPlannedFinancialEvent({
+    required String title,
+    required int amount,
+    required String direction,
+    required DateTime eventDate,
+    String recurrence = 'none',
+    bool reminderEnabled = true,
+    int reminderDaysBefore = 1,
+    String? note,
+  }) async {
+    final cleanTitle = title.trim();
+    if (cleanTitle.isEmpty || amount <= 0 ||
+        !{'income','expense'}.contains(direction) ||
+        !{'none','weekly','monthly','yearly'}.contains(recurrence) ||
+        reminderDaysBefore < 0 || reminderDaysBefore > 365) {
+      throw ArgumentError('اطلاعات رویداد مالی معتبر نیست');
+    }
+    final now = DateTime.now().toIso8601String();
+    return (await database).insert('planned_financial_events', {
+      'title': cleanTitle, 'amount': amount, 'direction': direction,
+      'event_date': DateTime(eventDate.year,eventDate.month,eventDate.day).toIso8601String(),
+      'recurrence': recurrence, 'reminder_enabled': reminderEnabled ? 1 : 0,
+      'reminder_days_before': reminderDaysBefore, 'status': 'planned',
+      'note': note?.trim().isEmpty == true ? null : note?.trim(),
+      'created_at': now, 'updated_at': now,
+    });
+  }
+
+  Future<void> updatePlannedFinancialEvent({
+    required int id, required String title, required int amount,
+    required String direction, required DateTime eventDate,
+    required String recurrence, required bool reminderEnabled,
+    required int reminderDaysBefore, String? note,
+  }) async {
+    final cleanTitle = title.trim();
+    if (cleanTitle.isEmpty || amount <= 0 ||
+        !{'income','expense'}.contains(direction) ||
+        !{'none','weekly','monthly','yearly'}.contains(recurrence) ||
+        reminderDaysBefore < 0 || reminderDaysBefore > 365) {
+      throw ArgumentError('اطلاعات رویداد مالی معتبر نیست');
+    }
+    final changed = await (await database).update('planned_financial_events', {
+      'title': cleanTitle, 'amount': amount, 'direction': direction,
+      'event_date': DateTime(eventDate.year,eventDate.month,eventDate.day).toIso8601String(),
+      'recurrence': recurrence, 'reminder_enabled': reminderEnabled ? 1 : 0,
+      'reminder_days_before': reminderDaysBefore,
+      'note': note?.trim().isEmpty == true ? null : note?.trim(),
+      'updated_at': DateTime.now().toIso8601String(),
+    }, where: 'id=? AND status != ?', whereArgs: [id,'cancelled']);
+    if (changed == 0) throw StateError('رویداد مالی پیدا نشد');
+  }
+
+  Future<void> setPlannedFinancialEventStatus(int id, String status) async {
+    if (!{'planned','completed','cancelled'}.contains(status)) {
+      throw ArgumentError('وضعیت رویداد معتبر نیست');
+    }
+    final changed = await (await database).update('planned_financial_events', {
+      'status': status, 'updated_at': DateTime.now().toIso8601String(),
+    }, where: 'id=?', whereArgs: [id]);
+    if (changed == 0) throw StateError('رویداد مالی پیدا نشد');
+  }
+
+  Future<void> deletePlannedFinancialEvent(int id) async {
+    await (await database).delete('planned_financial_events', where: 'id=?', whereArgs: [id]);
+  }
+
+  DateTime _recurrenceDate(DateTime base, int occurrence, String recurrence) {
+    if (recurrence == 'weekly') return base.add(Duration(days: occurrence * 7));
+    if (recurrence == 'yearly') {
+      final year = base.year + occurrence;
+      final day = base.day.clamp(1, DateTime(year, base.month + 1, 0).day);
+      return DateTime(year, base.month, day);
+    }
+    if (recurrence == 'monthly') {
+      final index = base.year * 12 + base.month - 1 + occurrence;
+      final year = index ~/ 12, month = index % 12 + 1;
+      final day = base.day.clamp(1, DateTime(year, month + 1, 0).day);
+      return DateTime(year, month, day);
+    }
+    return base;
+  }
+
+  Future<List<Map<String,Object?>>> getPlannedFinancialEvents({
+    DateTime? startDate, DateTime? endDate, bool includeInactive = false,
+  }) async {
+    final db = await database;
+    final rows = await db.query('planned_financial_events',
+      where: includeInactive ? null : 'status=?', whereArgs: includeInactive ? null : ['planned'],
+      orderBy: 'event_date,id');
+    final start = startDate == null ? null : DateTime(startDate.year,startDate.month,startDate.day);
+    final end = endDate == null ? null : DateTime(endDate.year,endDate.month,endDate.day);
+    final result = <Map<String,Object?>>[];
+    for (final row in rows) {
+      final base = DateTime.tryParse(row['event_date'] as String? ?? '');
+      if (base == null) continue;
+      final recurrence = row['recurrence'] as String? ?? 'none';
+      if (recurrence == 'none') {
+        if ((start == null || !base.isBefore(start)) && (end == null || !base.isAfter(end))) {
+          result.add({...row,'occurrence_date':base.toIso8601String(),'occurrence_key':'${row['id']}: ${base.toIso8601String().substring(0,10)}'});
+        }
+        continue;
+      }
+      var occurrence = 0;
+      var date = base;
+      if (start != null && date.isBefore(start)) {
+        if (recurrence == 'weekly') occurrence = (start.difference(base).inDays ~/ 7);
+        if (recurrence == 'monthly') occurrence = ((start.year-base.year)*12 + start.month-base.month).clamp(0,100000);
+        if (recurrence == 'yearly') occurrence = (start.year-base.year).clamp(0,100000);
+        date = _recurrenceDate(base,occurrence,recurrence);
+        while (date.isBefore(start)) { occurrence++; date = _recurrenceDate(base,occurrence,recurrence); }
+      }
+      var guard = 0;
+      while ((end == null || !date.isAfter(end)) && guard++ < 5000) {
+        result.add({...row,'occurrence_date':date.toIso8601String(),'occurrence_key':'${row['id']}:${date.toIso8601String().substring(0,10)}'});
+        if (recurrence == 'weekly') occurrence++;
+        else if (recurrence == 'monthly') occurrence++;
+        else occurrence++;
+        date = _recurrenceDate(base,occurrence,recurrence);
+        if (start != null && date.isBefore(start)) continue;
+      }
+    }
+    result.sort((a,b)=>(a['occurrence_date'] as String).compareTo(b['occurrence_date'] as String));
+    return result;
+  }
+
+  Future<int> addFinancialGoalContribution({
+    required int goalId, required int amount, DateTime? contributionDate, String? note,
+  }) async {
+    if (amount <= 0) throw ArgumentError('مبلغ واریز باید بیشتر از صفر باشد');
+    final db = await database;
+    final goal = await db.query('financial_goals',where:'id=?',whereArgs:[goalId],limit:1);
+    if (goal.isEmpty) throw StateError('هدف مالی پیدا نشد');
+    final date = contributionDate ?? DateTime.now();
+    return db.insert('financial_goal_contributions',{
+      'goal_id':goalId,'amount':amount,
+      'contribution_date':DateTime(date.year,date.month,date.day).toIso8601String(),
+      'note':note?.trim().isEmpty == true ? null : note?.trim(),
+      'created_at':DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<List<Map<String,Object?>>> getFinancialGoalContributions(int goalId) async {
+    return (await database).query('financial_goal_contributions',
+      where:'goal_id=?',whereArgs:[goalId],orderBy:'contribution_date DESC,id DESC');
+  }
+
+  Future<void> deleteFinancialGoalContribution(int contributionId) async {
+    await (await database).delete('financial_goal_contributions',where:'id=?',whereArgs:[contributionId]);
+  }
+
+  Future<Map<String,Object?>> getFinancialCashflowForecast({
+    int days = 30, DateTime? fromDate,
+  }) async {
+    if (days < 1 || days > 365) throw ArgumentError('بازه پیش‌بینی باید بین ۱ تا ۳۶۵ روز باشد');
+    final db = await database;
+    final from = fromDate ?? DateTime.now();
+    final start = DateTime(from.year,from.month,from.day);
+    final end = start.add(Duration(days:days));
+    final accounts = await getTransactionAccounts('asset');
+    final cashAccounts = accounts.where((a)=>(a['child_count'] as num?)?.toInt()==0 && a['account_kind'] != null).toList();
+    final opening = cashAccounts.fold<int>(0,(sum,a)=>sum+((a['balance'] as num?)?.toInt()??0));
+    final events = await getFinancialCalendarEvents(startDate:start,endDate:end);
+    final planned = await getPlannedFinancialEvents(startDate:start,endDate:end);
+    final combined = <Map<String,Object?>>[
+      ...events.where((e)=>e['event_status']!='انجام‌شده'),
+      ...planned.map((e)=> <String,Object?>{
+        'event_date':e['occurrence_date'],'title':e['title'],'amount':e['amount'],
+        'direction':e['direction'],'event_type':'planned','event_status':'برنامه‌ریزی‌شده',
+      }),
+    ];
+    combined.sort((a,b)=>(a['event_date'] as String).compareTo(b['event_date'] as String));
+    var balance = opening;
+    final daily = <Map<String,Object?>>[];
+    for (var i=0;i<=days;i++) {
+      final date = start.add(Duration(days:i));
+      var inflow=0, outflow=0;
+      for (final event in combined) {
+        final d=DateTime.tryParse(event['event_date'] as String? ?? '');
+        if (d==null || d.year!=date.year || d.month!=date.month || d.day!=date.day) continue;
+        final amount=(event['amount'] as num?)?.toInt()??0;
+        final direction=event['direction'] as String? ?? '';
+        if (direction=='income' || direction=='receivable') inflow+=amount;
+        else outflow+=amount;
+      }
+      balance += inflow-outflow;
+      daily.add({'date':date.toIso8601String(),'inflow':inflow,'outflow':outflow,'net_change':inflow-outflow,'projected_balance':balance});
+    }
+    return {'opening_balance':opening,'ending_balance':balance,'minimum_balance':daily.fold<int>(opening,(m,d)=>min(m,(d['projected_balance'] as num).toInt())),'days':days,'daily':daily,'events':combined};
+  }
 
 }
