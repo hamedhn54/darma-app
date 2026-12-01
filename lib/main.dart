@@ -2733,6 +2733,32 @@ class _DarmaHomeState extends State<DarmaHome> {
                                         selectedPersonId == null)) {
                                   return;
                                 }
+                                if (selected == 'expense') {
+                                  final linkedGoalTitle = await DarmaDatabase.instance
+                                      .getFinancialGoalTitleForAccount(selectedFinancialAccountId);
+                                  if (linkedGoalTitle != null) {
+                                    final approved = await showDialog<bool>(
+                                      context: ctx,
+                                      builder: (dialogContext) => AlertDialog(
+                                        title: const Text('تأیید برداشت از هدف'),
+                                        content: Text(
+                                          'حساب انتخاب‌شده به هدف «$linkedGoalTitle» متصل است. این پرداخت از موجودی هدف کم می‌کند و در تاریخچه برداشت ثبت می‌شود. ادامه می‌دهید؟',
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () => Navigator.pop(dialogContext, false),
+                                            child: const Text('انصراف'),
+                                          ),
+                                          FilledButton(
+                                            onPressed: () => Navigator.pop(dialogContext, true),
+                                            child: const Text('تأیید برداشت'),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                    if (approved != true) return;
+                                  }
+                                }
                                 setSheet(() => isSaving = true);
                                 try {
                                   if (entryMode == 'person') {
