@@ -9,6 +9,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/darma_database.dart';
+import 'loan_notification_service.dart';
 
 class BackupArchiveData {
   const BackupArchiveData({required this.files, required this.manifest});
@@ -332,6 +333,16 @@ class BackupRestoreService {
     } finally {
       if (await staging.exists()) await staging.delete(recursive: true);
     }
+  }
+
+  /// Removes all user-entered financial data, attachments and per-record reminders.
+  /// Built-in database schema and default accounts are recreated from the app template.
+  Future<void> resetUserData() async {
+    await LoanNotificationService.instance.clearUserSchedules();
+    await DarmaDatabase.instance.resetToDefaults();
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.remove('last_backup_at');
+    await LoanNotificationService.instance.syncAllReminders();
   }
 
   Future<void> _validateDatabase(Uint8List bytes) async {
