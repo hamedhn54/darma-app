@@ -1620,7 +1620,6 @@ class _DarmaHomeState extends State<DarmaHome> {
           color: const Color(0xFFB58B55),
           title: 'وام‌ها و تعهدات',
           subtitle: 'وام‌های دریافتی و پرداخت‌های اقساطی',
-          count: 'فعال',
           children: [
             _moreMenuItem(
                 'وام‌های دریافتی',
@@ -1641,7 +1640,6 @@ class _DarmaHomeState extends State<DarmaHome> {
           color: const Color(0xFF8D79C7),
           title: 'خریدهای اعتباری',
           subtitle: 'خرید اقساطی و بدهی پلتفرم‌ها',
-          count: 'فعال',
           children: [
             _moreMenuItem(
                 'ثبت و مدیریت خریدها',
@@ -1668,7 +1666,6 @@ class _DarmaHomeState extends State<DarmaHome> {
           color: const Color(0xFF3DAD91),
           title: 'اشخاص',
           subtitle: 'ثبت اشخاص حقیقی و مشاهده مانده و گردش حساب',
-          count: 'فعال',
           children: [
             _moreMenuItem(
                 'فهرست اشخاص',
@@ -1692,7 +1689,6 @@ class _DarmaHomeState extends State<DarmaHome> {
           color: const Color(0xFF36A99B),
           title: 'بودجه‌بندی',
           subtitle: 'تعیین سقف هزینه برای سرفصل‌ها',
-          count: 'فعال',
           children: [
             _moreMenuItem(
                 'بودجه ماهانه',
@@ -1713,7 +1709,6 @@ class _DarmaHomeState extends State<DarmaHome> {
           color: const Color(0xFFD69B45),
           title: 'اهداف مالی',
           subtitle: 'پس‌انداز و پیگیری هدف‌های شخصی',
-          count: 'فعال',
           children: [
             _moreMenuItem('هدف جدید', 'تعریف مبلغ، مهلت و حساب پس‌انداز',
                 Icons.add_task_rounded, true, _openFinancialGoals),
@@ -1733,7 +1728,6 @@ class _DarmaHomeState extends State<DarmaHome> {
           color: const Color(0xFF4D91C7),
           title: 'تقویم مالی',
           subtitle: 'نمایش رویدادها و تراکنش‌ها در تقویم شمسی',
-          count: 'فعال',
           children: [
             _moreMenuItem(
                 'نمای ماهانه',
@@ -1754,7 +1748,6 @@ class _DarmaHomeState extends State<DarmaHome> {
           color: scheme.primary,
           title: 'تنظیمات و ظاهر برنامه',
           subtitle: 'انتخاب پوسته و شخصی‌سازی محیط',
-          count: 'فعال',
           children: [
             _moreMenuItem(
                 'صندوق پیامک‌های بانکی',
@@ -1864,7 +1857,6 @@ class _DarmaHomeState extends State<DarmaHome> {
     required Color color,
     required String title,
     required String subtitle,
-    required String count,
     required List<Widget> children,
     bool initiallyExpanded = false,
   }) {
@@ -1899,19 +1891,11 @@ class _DarmaHomeState extends State<DarmaHome> {
                 style: TextStyle(
                     fontSize: 10, color: scheme.onSurfaceVariant, height: 1.5)),
           ),
-          trailing:
-              Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text(count,
-                style: TextStyle(
-                    fontSize: 8,
-                    fontWeight: FontWeight.w800,
-                    color: count == 'فعال'
-                        ? const Color(0xFF35B78A)
-                        : scheme.onSurfaceVariant)),
-            const SizedBox(height: 3),
-            Icon(Icons.keyboard_arrow_down_rounded,
-                color: scheme.onSurfaceVariant, size: 18),
-          ]),
+          trailing: Icon(
+            Icons.keyboard_arrow_down_rounded,
+            color: scheme.onSurfaceVariant,
+            size: 20,
+          ),
           children: children,
         ),
       ),
