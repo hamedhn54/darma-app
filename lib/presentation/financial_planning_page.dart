@@ -357,7 +357,7 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
         return ListTile(dense:true,contentPadding:EdgeInsets.zero,
           leading:Icon(withdrawal?Icons.north_east:Icons.south_west,color:withdrawal?Colors.orange:Colors.green),
           title:Text('$sign${money.format((r['amount'] as num).toInt())} ریال',style:const TextStyle(fontWeight:FontWeight.w800)),
-          subtitle:Text('$label • ${date==null?'':_jalaliLabel(date)} • ${r['source_account_name']??''} ${r['note']??''}',style:const TextStyle(fontSize:10)),
+          subtitle:Text('$label • ${date==null?'':_jalaliLabel(date)} • ${r['source_account_name']??r['counter_account_name']??''} ${r['note']??''}',style:const TextStyle(fontSize:10)),
           trailing:r['transaction_id']==null?IconButton(icon:const Icon(Icons.delete_outline),onPressed:()async{await DarmaDatabase.instance.deleteFinancialGoalContribution(r['id'] as int);if(ctx.mounted)Navigator.pop(ctx);await load();if(mounted)showContributionHistory(goal);}):const Icon(Icons.verified_outlined));}).toList())),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن'))],
     ));
@@ -400,10 +400,11 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
               const PopupMenuItem(value:'delete',child:Text('حذف')),
             ])]),
             Text('${money.format(current)} از ${money.format(target)} ریال',style:TextStyle(color:scheme.onSurfaceVariant,fontSize:11)),
+            if(g['account_id']==null) Padding(padding:const EdgeInsets.only(top:5),child:Text('این هدف هنوز حساب اختصاصی ندارد و در موجودی قابل برداشت محاسبه نمی‌شود. مبلغ قدیمی ثبت‌شده: ${money.format((g['legacy_progress'] as num?)?.toInt()??0)} ریال',style:TextStyle(fontSize:10,color:scheme.error))),
             const SizedBox(height:8),
             LinearProgressIndicator(value:ratio.clamp(0,1).toDouble(),minHeight:7,color:status=='completed'?scheme.tertiary:scheme.primary),
             const SizedBox(height:7),
-            Row(children:[Expanded(child:Text('${(ratio*100).toStringAsFixed(1)}٪ تحقق • ${g['account_name'] as String? ?? 'پیشرفت دستی'}',style:const TextStyle(fontSize:10))),if(date!=null)Text('مهلت: ${_jalaliLabel(date)}',style:const TextStyle(fontSize:10))]),
+            Row(children:[Expanded(child:Text('${(ratio*100).toStringAsFixed(1)}٪ تحقق • ${g['account_name'] as String? ?? 'نیازمند اتصال حساب'}',style:const TextStyle(fontSize:10))),if(date!=null)Text('مهلت: ${_jalaliLabel(date)}',style:const TextStyle(fontSize:10))]),
             if(date!=null && date.isAfter(DateTime.now()) && target>current)
               Padding(padding:const EdgeInsets.only(top:7),child:Builder(builder:(context){
                 final daysLeft=date.difference(DateTime.now()).inDays.clamp(1,36500);
