@@ -38,7 +38,7 @@ class BankSmsReceiver : BroadcastReceiver() {
             val bounded = JSONArray()
             val start = (queue.length() - MAX_PENDING).coerceAtLeast(0)
             for (index in start until queue.length()) bounded.put(queue.getJSONObject(index))
-            preferences.edit().putString(KEY_QUEUE, bounded.toString()).apply()
+            preferences.edit().putString(KEY_QUEUE, bounded.toString()).commit()
         }
     }
 
