@@ -118,7 +118,7 @@ class DarmaDatabase {
         if (oldVersion < 15) await _createBankSmsInboxSchema(db);
         if (oldVersion < 16) await _createFinancialGoalsSchema(db);
         if (oldVersion < 17) await _createFinancialPlanningV2Schema(db);
-        if (oldVersion < 18) {
+        if (oldVersion >= 17 && oldVersion < 18) {
           await db.execute("ALTER TABLE financial_goal_contributions ADD COLUMN movement_type TEXT NOT NULL DEFAULT 'legacy'");
           await db.execute("ALTER TABLE financial_goal_contributions ADD COLUMN transaction_id INTEGER REFERENCES journal_transactions(id) ON DELETE CASCADE");
           await db.execute("ALTER TABLE financial_goal_contributions ADD COLUMN source_account_id INTEGER");
