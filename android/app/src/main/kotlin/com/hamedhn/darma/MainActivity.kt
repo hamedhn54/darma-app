@@ -64,11 +64,14 @@ class MainActivity : FlutterActivity() {
                                     "timestamp" to item.optLong("timestamp")
                                 ))
                             }
-                            prefs.edit().remove("pending_messages").apply()
                             result.success(messages)
                         } catch (error: Exception) {
                             result.error("SMS_QUEUE_READ_FAILED", error.message, null)
                         }
+                    }
+                    "acknowledgeReceivedSms" -> {
+                        getSharedPreferences("darma_bank_sms", MODE_PRIVATE).edit().remove("pending_messages").apply()
+                        result.success(true)
                     }
                     else -> result.notImplemented()
                 }
