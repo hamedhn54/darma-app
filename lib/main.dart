@@ -1969,9 +1969,6 @@ class _DarmaHomeState extends State<DarmaHome> {
     );
   }
 
-  void _comingSoon(String feature) =>
-      _notice('بخش $feature در برنامه توسعه دارما قرار دارد و هنوز فعال نیست.');
-
   void _showThemes() => showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
