@@ -38,10 +38,10 @@ void main() {
       openingBalance: 100000,
     );
     incomeId = Sqflite.firstIntValue(await raw.rawQuery(
-      "SELECT id FROM accounts WHERE name='حقوق و دستمزد' AND type='income'",
+      "SELECT id FROM accounts WHERE name='حقوق' AND type='income'",
     ))!;
     expenseId = Sqflite.firstIntValue(await raw.rawQuery(
-      "SELECT id FROM accounts WHERE name='خوراک و مواد غذایی' AND type='expense'",
+      "SELECT id FROM accounts WHERE name='اغذیه و خوراک' AND type='expense'",
     ))!;
     expect(incomeRoot, greaterThan(0));
   });
