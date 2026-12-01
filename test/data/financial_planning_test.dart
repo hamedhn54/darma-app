@@ -275,4 +275,15 @@ void main() {
     expect(Sqflite.firstIntValue(await upgraded.rawQuery('PRAGMA user_version')), 17);
   });
 
+
+  test('one-day cashflow forecast is a valid single-day range', () async {
+    final forecast = await db.getFinancialCashflowForecast(
+      days: 1,
+      fromDate: DateTime(2026, 12, 1),
+    );
+    expect((forecast['daily'] as List), hasLength(1));
+    expect(forecast['opening_balance'], 100000);
+    expect(forecast['ending_balance'], 100000);
+  });
+
 }
