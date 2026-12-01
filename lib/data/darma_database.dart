@@ -512,6 +512,36 @@ class DarmaDatabase {
         WHERE transaction_id=OLD.transaction_id;
       END
     ''');
+    await db.execute('''
+      INSERT INTO financial_goal_contributions(
+        goal_id,amount,contribution_date,note,movement_type,transaction_id,
+        source_account_id,counter_account_id,created_at
+      )
+      SELECT g.id,ABS(e.debit-e.credit),t.created_at,t.note,
+        CASE WHEN e.debit>e.credit THEN 'funding' ELSE 'withdrawal' END,
+        t.id,
+        CASE WHEN e.credit>e.debit THEN g.account_id ELSE (
+          SELECT e2.account_id FROM journal_entries e2
+          JOIN accounts a2 ON a2.id=e2.account_id
+          WHERE e2.transaction_id=t.id AND e2.account_id!=g.account_id
+            AND a2.type='asset' AND e2.credit>0 LIMIT 1
+        ) END,
+        CASE WHEN e.debit>e.credit THEN g.account_id ELSE (
+          SELECT e2.account_id FROM journal_entries e2
+          JOIN accounts a2 ON a2.id=e2.account_id
+          WHERE e2.transaction_id=t.id AND e2.account_id!=g.account_id
+            AND a2.type='asset' AND e2.debit>0 LIMIT 1
+        ) END,
+        t.created_at
+      FROM financial_goals g
+      JOIN journal_entries e ON e.account_id=g.account_id
+      JOIN journal_transactions t ON t.id=e.transaction_id
+      WHERE e.debit!=e.credit
+        AND NOT EXISTS(
+          SELECT 1 FROM financial_goal_contributions c
+          WHERE c.goal_id=g.id AND c.transaction_id=t.id
+        )
+    ''');
   }
 
   Future<String?> getFinancialGoalTitleForAccount(int accountId) async {
