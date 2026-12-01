@@ -294,6 +294,14 @@ void main() {
       targetAmount: 250000,
       accountId: bankId,
     );
+    await db.addSimpleTransaction(
+      title:'درآمد حساب هدف پیش از مهاجرت',
+      amount:25000,
+      kind:'income',
+      categoryAccountId:incomeId,
+      financialAccountId:bankId,
+      transactionDate:DateTime(2026,11,30),
+    );
     final raw = await db.database;
     await raw.execute('DROP TABLE financial_goal_contributions');
     await raw.execute('DROP TABLE planned_event_occurrences');
@@ -320,6 +328,9 @@ void main() {
       "SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'financial_goal_movement_%'",
     );
     expect(movementTriggers,hasLength(2));
+    final restoredHistory=await db.getFinancialGoalContributions(goalId);
+    expect(restoredHistory,hasLength(1));
+    expect(restoredHistory.single['movement_type'],'funding');
     expect(Sqflite.firstIntValue(await upgraded.rawQuery('PRAGMA user_version')), 19);
     expect(await upgraded.query('financial_goals', where: 'id=?', whereArgs: [goalId]),
         hasLength(1));
