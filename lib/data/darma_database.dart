@@ -496,6 +496,7 @@ class DarmaDatabase {
     required int toAccountId,
     required int amount,
     required DateTime transferDate,
+    int fee = 0,
     String? note,
   }) async {
     final goals = await txn.query('financial_goals',
@@ -505,7 +506,7 @@ class DarmaDatabase {
       final isFunding=accountId==toAccountId;
       await txn.insert('financial_goal_contributions',{
         'goal_id':goal['id'],
-        'amount':amount,
+        'amount':isFunding?amount:amount+fee,
         'contribution_date':DateTime(transferDate.year,transferDate.month,transferDate.day).toIso8601String(),
         'note':note?.trim().isEmpty==true?null:note?.trim(),
         'movement_type':isFunding?'funding':'withdrawal',
@@ -1122,7 +1123,7 @@ class DarmaDatabase {
       await _syncFinancialGoalTransferMovements(
         txn, transactionId:id, fromAccountId:fromAccountId,
         toAccountId:toAccountId, amount:amount,
-        transferDate:transactionDate ?? DateTime.now(), note:note,
+        transferDate:transactionDate ?? DateTime.now(), fee:fee, note:note,
       );
       await _assertGoalAccountNotOverdrawn(txn, fromAccountId);
     });
@@ -1190,7 +1191,7 @@ class DarmaDatabase {
       await _syncFinancialGoalTransferMovements(
         txn, transactionId:transactionId, fromAccountId:fromAccountId,
         toAccountId:toAccountId, amount:amount,
-        transferDate:transactionDate ?? DateTime.now(), note:rows.first['note'] as String?,
+        transferDate:transactionDate ?? DateTime.now(), fee:fee, note:rows.first['note'] as String?,
       );
       await _assertGoalAccountNotOverdrawn(txn, fromAccountId);
     });
