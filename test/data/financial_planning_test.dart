@@ -79,13 +79,12 @@ void main() {
     expect(after, before + 1);
   });
 
-  test('manual goals can be paused, resumed, completed and deleted', () async {
+  test('linked goals can be paused, resumed and completed; deletion protects remaining funds', () async {
     final id = await db.createFinancialGoal(
       title: 'خرید لپ‌تاپ',
       targetAmount: 800000,
-      manualProgress: 125000,
+      accountId: bankId,
     );
-    expect((await db.getFinancialGoals()).single['current_progress'], 125000);
     await db.setFinancialGoalStatus(id, 'paused');
     expect(await db.getFinancialGoals(includeInactive: false), isEmpty);
     await db.setFinancialGoalStatus(id, 'active');
@@ -93,13 +92,12 @@ void main() {
       goalId: id,
       title: 'خرید لپ‌تاپ جدید',
       targetAmount: 900000,
-      manualProgress: 200000,
+      accountId: bankId,
     );
     expect((await db.getFinancialGoals()).single['title'], 'خرید لپ‌تاپ جدید');
     await db.setFinancialGoalStatus(id, 'completed');
     expect((await db.getFinancialGoals()).single['status'], 'completed');
-    await db.deleteFinancialGoal(id);
-    expect(await db.getFinancialGoals(), isEmpty);
+    await expectLater(db.deleteFinancialGoal(id), throwsA(isA<StateError>()));
   });
 
   test('financial calendar combines transaction and counterparty due events', () async {
@@ -169,25 +167,54 @@ void main() {
     expect((forecast['events'] as List).length, 2);
   });
 
-  test('manual goal contributions add progress while linked goal history does not double count balance', () async {
-    final manualId = await db.createFinancialGoal(
-      title: 'هدف دستی', targetAmount: 300000, manualProgress: 40000,
+  test('goal funding and withdrawals are real transfers and every cash movement is tracked', () async {
+    final raw = await db.database;
+    final assetRoot = Sqflite.firstIntValue(await raw.rawQuery(
+      "SELECT id FROM accounts WHERE type='asset' AND parent_id IS NULL",
+    ))!;
+    final bankGroupId = Sqflite.firstIntValue(await raw.rawQuery(
+      "SELECT id FROM accounts WHERE type='asset' AND name='حساب بانکی' AND parent_id=?",
+      [assetRoot],
+    ))!;
+    final sourceId = await db.createAccount(
+      name:'حساب مبدأ تأمین',type:'asset',parentId:bankGroupId,
+      accountKind:'bank',bankName:'آزمایش',openingBalance:200000,
     );
-    await db.addFinancialGoalContribution(
-      goalId: manualId, amount: 60000, contributionDate: DateTime(2026, 12, 2),
+    final goalId = await db.createFinancialGoal(
+      title:'هدف متصل',targetAmount:300000,accountId:bankId,
     );
-    expect((await db.getFinancialGoals()).firstWhere((g) => g['id'] == manualId)['current_progress'], 100000);
+    await db.addTransfer(
+      title:'تأمین هدف',amount:90000,fromAccountId:sourceId,toAccountId:bankId,
+      transactionDate:DateTime(2026,12,2),
+    );
+    expect(await db.getBankAccountBalance(bankId),190000);
+    expect(await db.getBankAccountBalance(sourceId),110000);
+    expect((await db.getFinancialGoals()).single['current_progress'],190000);
 
-    final linkedId = await db.createFinancialGoal(
-      title: 'هدف متصل', targetAmount: 300000, accountId: bankId,
+    await db.addTransfer(
+      title:'برداشت از هدف',amount:30000,fromAccountId:bankId,toAccountId:sourceId,
+      transactionDate:DateTime(2026,12,3),
     );
-    await db.addFinancialGoalContribution(goalId: linkedId, amount: 90000);
-    final linked = (await db.getFinancialGoals()).firstWhere((g) => g['id'] == linkedId);
-    expect(linked['current_progress'], 100000);
-    expect(await db.getFinancialGoalContributions(linkedId), hasLength(1));
+    await db.addSimpleTransaction(
+      title:'هزینه از صندوق هدف',amount:10000,kind:'expense',
+      categoryAccountId:expenseId,financialAccountId:bankId,
+    );
+    expect(await db.getBankAccountBalance(bankId),150000);
+    final history=await db.getFinancialGoalContributions(goalId);
+    expect(history,hasLength(3));
+    expect(history.where((r)=>r['movement_type']=='funding'),hasLength(1));
+    expect(history.where((r)=>r['movement_type']=='withdrawal'),hasLength(2));
+    expect(history.where((r)=>r['transaction_id']!=null),hasLength(3));
+    expect((await db.getFinancialGoals()).single['current_progress'],150000);
+    await expectLater(db.deleteFinancialGoal(goalId),throwsA(isA<StateError>()));
   });
 
-
+  test('a goal requires a dedicated financial asset account', () async {
+    await expectLater(
+      db.createFinancialGoal(title:'بدون حساب',targetAmount:100000),
+      throwsA(isA<ArgumentError>()),
+    );
+  });
 
   test('recurring event completion applies to one occurrence only', () async {
     final id = await db.createPlannedFinancialEvent(
@@ -277,7 +304,7 @@ void main() {
       'planned_event_occurrences',
       'financial_goal_contributions',
     ]));
-    expect(Sqflite.firstIntValue(await upgraded.rawQuery('PRAGMA user_version')), 17);
+    expect(Sqflite.firstIntValue(await upgraded.rawQuery('PRAGMA user_version')), 18);
     expect(await upgraded.query('financial_goals', where: 'id=?', whereArgs: [goalId]),
         hasLength(1));
   });
