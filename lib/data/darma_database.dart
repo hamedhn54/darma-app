@@ -21,7 +21,8 @@ class DarmaDatabase {
     final db = await database;
     final checkpoint = await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
     if (checkpoint.isNotEmpty && (checkpoint.first['busy'] as num? ?? 0) != 0) {
-      throw StateError('پایگاه داده در حال استفاده است؛ کمی بعد دوباره تلاش کنید');
+      throw StateError(
+          'پایگاه داده در حال استفاده است؛ کمی بعد دوباره تلاش کنید');
     }
     final path = _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
     await closeForMaintenance();
@@ -49,7 +50,8 @@ class DarmaDatabase {
       if (await file.exists()) await file.delete();
     }
     if (_databasePath == null) {
-      final attachments = Directory(p.join(p.dirname(path), 'loan_attachments'));
+      final attachments =
+          Directory(p.join(p.dirname(path), 'loan_attachments'));
       if (await attachments.exists()) await attachments.delete(recursive: true);
     }
     await database;
@@ -111,7 +113,8 @@ class DarmaDatabase {
           );
         }
         if (oldVersion < 8) {
-          await db.execute("ALTER TABLE journal_transactions ADD COLUMN transaction_type TEXT NOT NULL DEFAULT 'standard'");
+          await db.execute(
+              "ALTER TABLE journal_transactions ADD COLUMN transaction_type TEXT NOT NULL DEFAULT 'standard'");
           await _createCounterpartySchema(db);
         }
         if (oldVersion < 9) await _createLoanSchema(db);
@@ -169,8 +172,10 @@ class DarmaDatabase {
         }
         if (oldVersion < 19) await _createFinancialGoalMovementTriggers(db);
         if (oldVersion < 11) {
-          await db.execute("ALTER TABLE journal_transactions ADD COLUMN recorded_at TEXT NOT NULL DEFAULT ''");
-          await db.execute("UPDATE journal_transactions SET recorded_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE recorded_at = ''");
+          await db.execute(
+              "ALTER TABLE journal_transactions ADD COLUMN recorded_at TEXT NOT NULL DEFAULT ''");
+          await db.execute(
+              "UPDATE journal_transactions SET recorded_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE recorded_at = ''");
           await db.execute('''
             CREATE TRIGGER journal_transactions_recorded_at_insert
             AFTER INSERT ON journal_transactions
@@ -240,10 +245,10 @@ class DarmaDatabase {
         if (oldVersion < 21) {
           // Some intermediate/test databases already contain one or both columns.
           // Make the migration idempotent so upgrades never fail on duplicate columns.
-          final accountColumns = await db.rawQuery('PRAGMA table_info(accounts)');
-          final existingAccountColumns = accountColumns
-              .map((column) => column['name'] as String)
-              .toSet();
+          final accountColumns =
+              await db.rawQuery('PRAGMA table_info(accounts)');
+          final existingAccountColumns =
+              accountColumns.map((column) => column['name'] as String).toSet();
           if (!existingAccountColumns.contains('person_id')) {
             await db.execute(
               'ALTER TABLE accounts ADD COLUMN person_id INTEGER REFERENCES people(id) ON DELETE CASCADE',
@@ -373,7 +378,8 @@ class DarmaDatabase {
       created_at TEXT NOT NULL,
       FOREIGN KEY(transaction_id) REFERENCES journal_transactions(id) ON DELETE SET NULL
     )''');
-    await db.execute('CREATE INDEX idx_bank_sms_status_received ON bank_sms_inbox(status, received_at DESC)');
+    await db.execute(
+        'CREATE INDEX idx_bank_sms_status_received ON bank_sms_inbox(status, received_at DESC)');
   }
 
   Future<void> saveBankSmsMessages(List<Map<String, Object?>> messages) async {
@@ -381,36 +387,43 @@ class DarmaDatabase {
     final db = await database;
     final batch = db.batch();
     for (final message in messages) {
-      batch.insert('bank_sms_inbox', {
-        'message_key': message['message_key'],
-        'sender': message['sender'],
-        'body': message['body'],
-        'received_at': message['received_at'],
-        'direction': message['direction'],
-        'amount': message['amount'],
-        'account_suffix': message['account_suffix'],
-        'bank_name': message['bank_name'],
-        'status': 'pending',
-        'created_at': DateTime.now().toIso8601String(),
-      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      batch.insert(
+          'bank_sms_inbox',
+          {
+            'message_key': message['message_key'],
+            'sender': message['sender'],
+            'body': message['body'],
+            'received_at': message['received_at'],
+            'direction': message['direction'],
+            'amount': message['amount'],
+            'account_suffix': message['account_suffix'],
+            'bank_name': message['bank_name'],
+            'status': 'pending',
+            'created_at': DateTime.now().toIso8601String(),
+          },
+          conflictAlgorithm: ConflictAlgorithm.ignore);
     }
     await batch.commit(noResult: true);
   }
 
-  Future<List<Map<String, Object?>>> getBankSmsInbox({String status = 'all'}) async {
+  Future<List<Map<String, Object?>>> getBankSmsInbox(
+      {String status = 'all'}) async {
     final db = await database;
     if (status == 'all') {
       return db.query('bank_sms_inbox', orderBy: 'received_at DESC, id DESC');
     }
-    return db.query('bank_sms_inbox', where: 'status = ?', whereArgs: [status],
+    return db.query('bank_sms_inbox',
+        where: 'status = ?',
+        whereArgs: [status],
         orderBy: 'received_at DESC, id DESC');
   }
 
   Future<int> getPendingBankSmsCount() async {
     final db = await database;
     return Sqflite.firstIntValue(await db.rawQuery(
-      "SELECT COUNT(*) FROM bank_sms_inbox WHERE status = 'pending'",
-    )) ?? 0;
+          "SELECT COUNT(*) FROM bank_sms_inbox WHERE status = 'pending'",
+        )) ??
+        0;
   }
 
   Future<void> setBankSmsStatus(int id, String status) async {
@@ -446,18 +459,27 @@ class DarmaDatabase {
     final db = await database;
     return db.transaction((txn) async {
       final smsRows = await txn.query('bank_sms_inbox',
-          where: "id = ? AND status = 'pending'", whereArgs: [inboxId], limit: 1);
+          where: "id = ? AND status = 'pending'",
+          whereArgs: [inboxId],
+          limit: 1);
       if (smsRows.isEmpty) throw StateError('این پیامک قبلاً پردازش شده است');
       final categories = await txn.query('accounts',
           where: 'id = ? AND type = ? AND parent_id IS NOT NULL',
-          whereArgs: [categoryAccountId, kind], limit: 1);
+          whereArgs: [categoryAccountId, kind],
+          limit: 1);
       if (categories.isEmpty) throw StateError('سرفصل انتخاب‌شده معتبر نیست');
       final children = Sqflite.firstIntValue(await txn.rawQuery(
-          'SELECT COUNT(*) FROM accounts WHERE parent_id = ?', [categoryAccountId])) ?? 0;
-      if (children > 0) throw StateError('برای ثبت، حساب تفصیلی را انتخاب کنید');
+              'SELECT COUNT(*) FROM accounts WHERE parent_id = ?',
+              [categoryAccountId])) ??
+          0;
+      if (children > 0)
+        throw StateError('برای ثبت، حساب تفصیلی را انتخاب کنید');
       await _validateAssetAccounts(txn, [financialAccountId]);
       final id = await txn.insert('journal_transactions', {
-        'title': title.trim(), 'amount': amount, 'fee': 0, 'kind': kind,
+        'title': title.trim(),
+        'amount': amount,
+        'fee': 0,
+        'kind': kind,
         'transaction_type': 'standard',
         'note': 'ثبت از صندوق پیامک بانکی',
         'created_at': transactionDate.toIso8601String(),
@@ -465,16 +487,24 @@ class DarmaDatabase {
       final entries = kind == 'income'
           ? TransactionJournal.income(
               financialAccountId: financialAccountId,
-              incomeAccountId: categoryAccountId, amount: amount)
+              incomeAccountId: categoryAccountId,
+              amount: amount)
           : TransactionJournal.expense(
               financialAccountId: financialAccountId,
-              expenseAccountId: categoryAccountId, amount: amount,
-              fee: 0, feeAccountId: 0);
+              expenseAccountId: categoryAccountId,
+              amount: amount,
+              fee: 0,
+              feeAccountId: 0);
       await _insertJournalEntries(txn, id, entries);
       await _assertBalanced(txn, id);
-      await txn.update('bank_sms_inbox', {
-        'status': 'recorded', 'transaction_id': id,
-      }, where: 'id = ?', whereArgs: [inboxId]);
+      await txn.update(
+          'bank_sms_inbox',
+          {
+            'status': 'recorded',
+            'transaction_id': id,
+          },
+          where: 'id = ?',
+          whereArgs: [inboxId]);
       return id;
     });
   }
@@ -502,7 +532,8 @@ class DarmaDatabase {
       created_at TEXT NOT NULL
     )''');
     await db.execute('CREATE INDEX idx_budgets_month ON budgets(month_key)');
-    await db.execute('CREATE INDEX idx_budget_history_month ON budget_history(month_key, created_at)');
+    await db.execute(
+        'CREATE INDEX idx_budget_history_month ON budget_history(month_key, created_at)');
   }
 
   Future<void> _createFinancialGoalsSchema(DatabaseExecutor db) async {
@@ -521,9 +552,9 @@ class DarmaDatabase {
         FOREIGN KEY(account_id) REFERENCES accounts(id) ON DELETE SET NULL
       )
     ''');
-    await db.execute('CREATE INDEX idx_financial_goals_status ON financial_goals(status, target_date)');
+    await db.execute(
+        'CREATE INDEX idx_financial_goals_status ON financial_goals(status, target_date)');
   }
-
 
   Future<void> _createFinancialGoalMovementTriggers(DatabaseExecutor db) async {
     await db.execute('''
@@ -615,9 +646,12 @@ class DarmaDatabase {
   }
 
   Future<String?> getFinancialGoalTitleForAccount(int accountId) async {
-    final rows=await (await database).query('financial_goals',
-      columns:['title'],where:'account_id=?',whereArgs:[accountId],limit:1);
-    return rows.isEmpty?null:rows.first['title'] as String?;
+    final rows = await (await database).query('financial_goals',
+        columns: ['title'],
+        where: 'account_id=?',
+        whereArgs: [accountId],
+        limit: 1);
+    return rows.isEmpty ? null : rows.first['title'] as String?;
   }
 
   Future<void> _createFinancialPlanningV2Schema(DatabaseExecutor db) async {
@@ -637,7 +671,8 @@ class DarmaDatabase {
         updated_at TEXT NOT NULL
       )
     ''');
-    await db.execute('CREATE INDEX idx_planned_events_date ON planned_financial_events(event_date,status)');
+    await db.execute(
+        'CREATE INDEX idx_planned_events_date ON planned_financial_events(event_date,status)');
     await db.execute('''
       CREATE TABLE planned_event_occurrences (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -664,8 +699,10 @@ class DarmaDatabase {
         FOREIGN KEY(goal_id) REFERENCES financial_goals(id) ON DELETE CASCADE
       )
     ''');
-    await db.execute('CREATE INDEX idx_goal_contributions_goal_date ON financial_goal_contributions(goal_id,contribution_date,id)');
-    await db.execute('CREATE INDEX idx_goal_contribution_transaction ON financial_goal_contributions(transaction_id)');
+    await db.execute(
+        'CREATE INDEX idx_goal_contributions_goal_date ON financial_goal_contributions(goal_id,contribution_date,id)');
+    await db.execute(
+        'CREATE INDEX idx_goal_contribution_transaction ON financial_goal_contributions(transaction_id)');
   }
 
   Future<void> _createBankReconciliationSchema(DatabaseExecutor db) async {
@@ -683,7 +720,8 @@ class DarmaDatabase {
         FOREIGN KEY(transaction_id) REFERENCES journal_transactions(id) ON DELETE SET NULL
       )
     ''');
-    await db.execute('CREATE INDEX idx_bank_reconciliations_account ON bank_reconciliations(account_id, created_at)');
+    await db.execute(
+        'CREATE INDEX idx_bank_reconciliations_account ON bank_reconciliations(account_id, created_at)');
   }
 
   Future<int> _ensureBankAdjustmentAccount(DatabaseExecutor db) async {
@@ -691,50 +729,78 @@ class DarmaDatabase {
         .map((row) => row['name'] as String)
         .toSet();
     if (!columns.containsAll({'id', 'name', 'type', 'parent_id'})) {
-      throw StateError('ساختار جدول accounts برای ایجاد تعدیلات بانکی کامل نیست');
+      throw StateError(
+          'ساختار جدول accounts برای ایجاد تعدیلات بانکی کامل نیست');
     }
     Map<String, Object?> supported(Map<String, Object?> values) =>
-        Map.fromEntries(values.entries.where((entry) => columns.contains(entry.key)));
+        Map.fromEntries(
+            values.entries.where((entry) => columns.contains(entry.key)));
     var rootId = Sqflite.firstIntValue(await db.rawQuery(
       "SELECT id FROM accounts WHERE type='liability' AND parent_id IS NULL LIMIT 1",
     ));
     if (rootId == null) {
-      rootId = await db.insert('accounts', supported({
-        'name':'بدهی‌ها','type':'liability','parent_id':null,
-        'is_system':1,'created_at':DateTime.now().toIso8601String(),
-      }));
+      rootId = await db.insert(
+          'accounts',
+          supported({
+            'name': 'بدهی‌ها',
+            'type': 'liability',
+            'parent_id': null,
+            'is_system': 1,
+            'created_at': DateTime.now().toIso8601String(),
+          }));
     }
     final existing = Sqflite.firstIntValue(await db.rawQuery(
       "SELECT id FROM accounts WHERE type='liability' AND parent_id=? AND name='تعدیلات بانکی' LIMIT 1",
       [rootId],
     ));
     if (existing != null) return existing;
-    return db.insert('accounts', supported({
-      'name':'تعدیلات بانکی','type':'liability','parent_id':rootId,
-      'is_system':1,'created_at':DateTime.now().toIso8601String(),
-    }));
+    return db.insert(
+        'accounts',
+        supported({
+          'name': 'تعدیلات بانکی',
+          'type': 'liability',
+          'parent_id': rootId,
+          'is_system': 1,
+          'created_at': DateTime.now().toIso8601String(),
+        }));
   }
 
   Future<void> _createCreditPurchaseSchema(DatabaseExecutor db) async {
-    await db.execute('''CREATE TABLE credit_platforms (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL COLLATE NOCASE UNIQUE, liability_account_id INTEGER NOT NULL UNIQUE, is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, FOREIGN KEY(liability_account_id) REFERENCES accounts(id) ON DELETE RESTRICT)''');
-    await db.execute('''CREATE TABLE credit_purchases (id INTEGER PRIMARY KEY AUTOINCREMENT, platform_id INTEGER NOT NULL, title TEXT NOT NULL, purchase_amount INTEGER NOT NULL CHECK(purchase_amount > 0), category_account_id INTEGER NOT NULL, installment_count INTEGER NOT NULL CHECK(installment_count > 0), period TEXT NOT NULL CHECK(period IN ('monthly','weekly')), first_due_date TEXT NOT NULL, purchased_at TEXT NOT NULL, transaction_id INTEGER NOT NULL UNIQUE, status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, FOREIGN KEY(platform_id) REFERENCES credit_platforms(id) ON DELETE RESTRICT, FOREIGN KEY(category_account_id) REFERENCES accounts(id) ON DELETE RESTRICT, FOREIGN KEY(transaction_id) REFERENCES journal_transactions(id) ON DELETE RESTRICT)''');
-    await db.execute('''CREATE TABLE credit_purchase_installments (id INTEGER PRIMARY KEY AUTOINCREMENT, purchase_id INTEGER NOT NULL, installment_no INTEGER NOT NULL, due_date TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount > 0), paid_amount INTEGER NOT NULL DEFAULT 0 CHECK(paid_amount >= 0), status TEXT NOT NULL DEFAULT 'pending', FOREIGN KEY(purchase_id) REFERENCES credit_purchases(id) ON DELETE CASCADE, UNIQUE(purchase_id, installment_no), CHECK(paid_amount <= amount))''');
-    await db.execute('''CREATE TABLE credit_purchase_payments (id INTEGER PRIMARY KEY AUTOINCREMENT, purchase_id INTEGER NOT NULL, transaction_id INTEGER NOT NULL UNIQUE, amount INTEGER NOT NULL CHECK(amount > 0), fee_amount INTEGER NOT NULL DEFAULT 0 CHECK(fee_amount >= 0), paid_at TEXT NOT NULL, FOREIGN KEY(purchase_id) REFERENCES credit_purchases(id) ON DELETE RESTRICT, FOREIGN KEY(transaction_id) REFERENCES journal_transactions(id) ON DELETE RESTRICT)''');
-    await db.execute('''CREATE TABLE credit_purchase_payment_allocations (id INTEGER PRIMARY KEY AUTOINCREMENT, payment_id INTEGER NOT NULL, installment_id INTEGER NOT NULL, amount INTEGER NOT NULL CHECK(amount > 0), FOREIGN KEY(payment_id) REFERENCES credit_purchase_payments(id) ON DELETE CASCADE, FOREIGN KEY(installment_id) REFERENCES credit_purchase_installments(id) ON DELETE RESTRICT, UNIQUE(payment_id, installment_id))''');
-    await db.execute('''CREATE TABLE credit_purchase_payment_attachments (id INTEGER PRIMARY KEY AUTOINCREMENT, payment_id INTEGER NOT NULL, file_name TEXT NOT NULL, file_path TEXT NOT NULL, mime_type TEXT, created_at TEXT NOT NULL, FOREIGN KEY(payment_id) REFERENCES credit_purchase_payments(id) ON DELETE CASCADE)''');
-    await db.execute('CREATE INDEX idx_credit_purchase_platform ON credit_purchases(platform_id, status)');
-    await db.execute('CREATE INDEX idx_credit_installment_due ON credit_purchase_installments(due_date, status)');
-    await db.execute('CREATE INDEX idx_credit_installment_purchase ON credit_purchase_installments(purchase_id, installment_no)');
-    await db.execute('CREATE INDEX idx_credit_payment_purchase ON credit_purchase_payments(purchase_id, paid_at)');
+    await db.execute(
+        '''CREATE TABLE credit_platforms (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL COLLATE NOCASE UNIQUE, liability_account_id INTEGER NOT NULL UNIQUE, is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, FOREIGN KEY(liability_account_id) REFERENCES accounts(id) ON DELETE RESTRICT)''');
+    await db.execute(
+        '''CREATE TABLE credit_purchases (id INTEGER PRIMARY KEY AUTOINCREMENT, platform_id INTEGER NOT NULL, title TEXT NOT NULL, purchase_amount INTEGER NOT NULL CHECK(purchase_amount > 0), category_account_id INTEGER NOT NULL, installment_count INTEGER NOT NULL CHECK(installment_count > 0), period TEXT NOT NULL CHECK(period IN ('monthly','weekly')), first_due_date TEXT NOT NULL, purchased_at TEXT NOT NULL, transaction_id INTEGER NOT NULL UNIQUE, status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, FOREIGN KEY(platform_id) REFERENCES credit_platforms(id) ON DELETE RESTRICT, FOREIGN KEY(category_account_id) REFERENCES accounts(id) ON DELETE RESTRICT, FOREIGN KEY(transaction_id) REFERENCES journal_transactions(id) ON DELETE RESTRICT)''');
+    await db.execute(
+        '''CREATE TABLE credit_purchase_installments (id INTEGER PRIMARY KEY AUTOINCREMENT, purchase_id INTEGER NOT NULL, installment_no INTEGER NOT NULL, due_date TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount > 0), paid_amount INTEGER NOT NULL DEFAULT 0 CHECK(paid_amount >= 0), status TEXT NOT NULL DEFAULT 'pending', FOREIGN KEY(purchase_id) REFERENCES credit_purchases(id) ON DELETE CASCADE, UNIQUE(purchase_id, installment_no), CHECK(paid_amount <= amount))''');
+    await db.execute(
+        '''CREATE TABLE credit_purchase_payments (id INTEGER PRIMARY KEY AUTOINCREMENT, purchase_id INTEGER NOT NULL, transaction_id INTEGER NOT NULL UNIQUE, amount INTEGER NOT NULL CHECK(amount > 0), fee_amount INTEGER NOT NULL DEFAULT 0 CHECK(fee_amount >= 0), paid_at TEXT NOT NULL, FOREIGN KEY(purchase_id) REFERENCES credit_purchases(id) ON DELETE RESTRICT, FOREIGN KEY(transaction_id) REFERENCES journal_transactions(id) ON DELETE RESTRICT)''');
+    await db.execute(
+        '''CREATE TABLE credit_purchase_payment_allocations (id INTEGER PRIMARY KEY AUTOINCREMENT, payment_id INTEGER NOT NULL, installment_id INTEGER NOT NULL, amount INTEGER NOT NULL CHECK(amount > 0), FOREIGN KEY(payment_id) REFERENCES credit_purchase_payments(id) ON DELETE CASCADE, FOREIGN KEY(installment_id) REFERENCES credit_purchase_installments(id) ON DELETE RESTRICT, UNIQUE(payment_id, installment_id))''');
+    await db.execute(
+        '''CREATE TABLE credit_purchase_payment_attachments (id INTEGER PRIMARY KEY AUTOINCREMENT, payment_id INTEGER NOT NULL, file_name TEXT NOT NULL, file_path TEXT NOT NULL, mime_type TEXT, created_at TEXT NOT NULL, FOREIGN KEY(payment_id) REFERENCES credit_purchase_payments(id) ON DELETE CASCADE)''');
+    await db.execute(
+        'CREATE INDEX idx_credit_purchase_platform ON credit_purchases(platform_id, status)');
+    await db.execute(
+        'CREATE INDEX idx_credit_installment_due ON credit_purchase_installments(due_date, status)');
+    await db.execute(
+        'CREATE INDEX idx_credit_installment_purchase ON credit_purchase_installments(purchase_id, installment_no)');
+    await db.execute(
+        'CREATE INDEX idx_credit_payment_purchase ON credit_purchase_payments(purchase_id, paid_at)');
   }
 
   Future<void> _createLoanSchema(DatabaseExecutor db) async {
-    await db.execute('''CREATE TABLE loans (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, loan_kind TEXT NOT NULL CHECK(loan_kind IN ('existing','current')), principal_amount INTEGER NOT NULL CHECK(principal_amount > 0), total_interest INTEGER NOT NULL DEFAULT 0, installment_amount INTEGER NOT NULL, installment_count INTEGER NOT NULL, paid_installments INTEGER NOT NULL DEFAULT 0, period TEXT NOT NULL CHECK(period IN ('monthly','weekly')), received_at TEXT NOT NULL, first_due_date TEXT NOT NULL, last_payment_date TEXT, account_id INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL, FOREIGN KEY(account_id) REFERENCES accounts(id))''');
-    await db.execute('''CREATE TABLE loan_installments (id INTEGER PRIMARY KEY AUTOINCREMENT, loan_id INTEGER NOT NULL, installment_no INTEGER NOT NULL, due_date TEXT NOT NULL, principal_due INTEGER NOT NULL, interest_due INTEGER NOT NULL, paid_principal INTEGER NOT NULL DEFAULT 0, paid_interest INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending', FOREIGN KEY(loan_id) REFERENCES loans(id) ON DELETE RESTRICT, UNIQUE(loan_id, installment_no))''');
-    await db.execute('''CREATE TABLE loan_payments (id INTEGER PRIMARY KEY AUTOINCREMENT, loan_id INTEGER NOT NULL, installment_id INTEGER NOT NULL, transaction_id INTEGER NOT NULL UNIQUE, principal_amount INTEGER NOT NULL, interest_amount INTEGER NOT NULL, fee_amount INTEGER NOT NULL DEFAULT 0, interest_discount_amount INTEGER NOT NULL DEFAULT 0, paid_at TEXT NOT NULL, FOREIGN KEY(loan_id) REFERENCES loans(id) ON DELETE RESTRICT, FOREIGN KEY(installment_id) REFERENCES loan_installments(id) ON DELETE RESTRICT, FOREIGN KEY(transaction_id) REFERENCES journal_transactions(id) ON DELETE RESTRICT)''');
-    await db.execute('''CREATE TABLE loan_payment_attachments (id INTEGER PRIMARY KEY AUTOINCREMENT, payment_id INTEGER NOT NULL, file_name TEXT NOT NULL, file_path TEXT NOT NULL, mime_type TEXT, created_at TEXT NOT NULL, FOREIGN KEY(payment_id) REFERENCES loan_payments(id) ON DELETE CASCADE)''');
-    await db.execute('CREATE INDEX idx_loan_installments_due ON loan_installments(due_date, status)');
-    await db.execute('CREATE INDEX idx_loan_installments_loan ON loan_installments(loan_id, installment_no)');
+    await db.execute(
+        '''CREATE TABLE loans (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, loan_kind TEXT NOT NULL CHECK(loan_kind IN ('existing','current')), principal_amount INTEGER NOT NULL CHECK(principal_amount > 0), total_interest INTEGER NOT NULL DEFAULT 0, installment_amount INTEGER NOT NULL, installment_count INTEGER NOT NULL, paid_installments INTEGER NOT NULL DEFAULT 0, period TEXT NOT NULL CHECK(period IN ('monthly','weekly')), received_at TEXT NOT NULL, first_due_date TEXT NOT NULL, last_payment_date TEXT, account_id INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL, FOREIGN KEY(account_id) REFERENCES accounts(id))''');
+    await db.execute(
+        '''CREATE TABLE loan_installments (id INTEGER PRIMARY KEY AUTOINCREMENT, loan_id INTEGER NOT NULL, installment_no INTEGER NOT NULL, due_date TEXT NOT NULL, principal_due INTEGER NOT NULL, interest_due INTEGER NOT NULL, paid_principal INTEGER NOT NULL DEFAULT 0, paid_interest INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending', FOREIGN KEY(loan_id) REFERENCES loans(id) ON DELETE RESTRICT, UNIQUE(loan_id, installment_no))''');
+    await db.execute(
+        '''CREATE TABLE loan_payments (id INTEGER PRIMARY KEY AUTOINCREMENT, loan_id INTEGER NOT NULL, installment_id INTEGER NOT NULL, transaction_id INTEGER NOT NULL UNIQUE, principal_amount INTEGER NOT NULL, interest_amount INTEGER NOT NULL, fee_amount INTEGER NOT NULL DEFAULT 0, interest_discount_amount INTEGER NOT NULL DEFAULT 0, paid_at TEXT NOT NULL, FOREIGN KEY(loan_id) REFERENCES loans(id) ON DELETE RESTRICT, FOREIGN KEY(installment_id) REFERENCES loan_installments(id) ON DELETE RESTRICT, FOREIGN KEY(transaction_id) REFERENCES journal_transactions(id) ON DELETE RESTRICT)''');
+    await db.execute(
+        '''CREATE TABLE loan_payment_attachments (id INTEGER PRIMARY KEY AUTOINCREMENT, payment_id INTEGER NOT NULL, file_name TEXT NOT NULL, file_path TEXT NOT NULL, mime_type TEXT, created_at TEXT NOT NULL, FOREIGN KEY(payment_id) REFERENCES loan_payments(id) ON DELETE CASCADE)''');
+    await db.execute(
+        'CREATE INDEX idx_loan_installments_due ON loan_installments(due_date, status)');
+    await db.execute(
+        'CREATE INDEX idx_loan_installments_loan ON loan_installments(loan_id, installment_no)');
   }
 
   Future<void> _createCounterpartySchema(DatabaseExecutor db) async {
@@ -770,9 +836,12 @@ class DarmaDatabase {
         FOREIGN KEY(transaction_id) REFERENCES journal_transactions(id) ON DELETE RESTRICT
       )
     ''');
-    await db.execute('CREATE INDEX idx_counterparty_person_status ON counterparty_items(person_id, status)');
-    await db.execute('CREATE INDEX idx_counterparty_due ON counterparty_items(due_date)');
-    await db.execute('CREATE INDEX idx_settlements_item ON counterparty_settlements(item_id)');
+    await db.execute(
+        'CREATE INDEX idx_counterparty_person_status ON counterparty_items(person_id, status)');
+    await db.execute(
+        'CREATE INDEX idx_counterparty_due ON counterparty_items(due_date)');
+    await db.execute(
+        'CREATE INDEX idx_settlements_item ON counterparty_settlements(item_id)');
   }
 
   Future<void> _seedDefaultAccounts(DatabaseExecutor db) async {
@@ -799,23 +868,182 @@ class DarmaDatabase {
         'حقوق': ['حقوق ماهیانه', 'پاداش', 'سایر'],
         'سایر': [],
         'سود بانکی': ['سود سپرده بانکی'],
-        'سود سرمایه‌گذاری': ['سود سهام', 'سود صندوق‌های سرمایه‌گذاری', 'سود اوراق و سایر سرمایه‌گذاری‌ها', 'سایر'],
+        'سود سرمایه‌گذاری': [
+          'سود سهام',
+          'سود صندوق‌های سرمایه‌گذاری',
+          'سود اوراق و سایر سرمایه‌گذاری‌ها',
+          'سایر'
+        ],
         'یارانه، کمک‌ها و هدایا': ['یارانه', 'هدیه', 'سایر'],
-        'درآمد خدمات و فعالیت‌های آزاد': ['اسنپ', 'تپسی', 'پیک موتوری', 'پیک خودرو', 'خدمات حمل‌ونقل', 'خدمات فریلنسری', 'خدمات فنی و تخصصی', 'سایر'],
+        'درآمد خدمات و فعالیت‌های آزاد': [
+          'اسنپ',
+          'تپسی',
+          'پیک موتوری',
+          'پیک خودرو',
+          'خدمات حمل‌ونقل',
+          'خدمات فریلنسری',
+          'خدمات فنی و تخصصی',
+          'سایر'
+        ],
       },
       'expense': {
-        'اغذیه و خوراک': ['سوپرمارکت', 'خواربار', 'نانوایی', 'میوه و تره‌بار', 'قصابی', 'مرغ‌فروشی', 'لبنیاتی', 'عطاری', 'خشکبار', 'نوشیدنی', 'رستوران', 'فست‌فود', 'کافی‌شاپ', 'شیرینی و آجیل', 'سفارش آنلاین غذا', 'سایر'],
-        'مسکن و محل سکونت': ['اجاره‌بها', 'شارژ ساختمان', 'تعمیرات منزل', 'لوازم منزل', 'مبلمان', 'لوازم آشپزخانه', 'نظافت', 'آب', 'برق', 'گاز', 'تلفن ثابت', 'اینترنت خانگی', 'سایر'],
-        'خودرو': ['بنزین و سوخت', 'تعویض روغن و فیلتر', 'لوازم مصرفی', 'مکانیکی', 'برق خودرو', 'باتری', 'لاستیک', 'پنچرگیری', 'جلوبندی', 'صافکاری و نقاشی', 'کارواش', 'بیمه شخص ثالث', 'بیمه بدنه', 'معاینه فنی', 'عوارض', 'پارکینگ', 'امداد خودرو', 'سایر'],
-        'حمل‌ونقل': ['تاکسی', 'تاکسی اینترنتی', 'مترو', 'اتوبوس', 'قطار', 'هواپیما', 'کرایه و اجاره خودرو', 'سایر'],
-        'پوشاک و ظاهر شخصی': ['لباس روزمره', 'لباس رسمی', 'کفش', 'کیف', 'لباس زیر', 'خیاطی', 'خشکشویی', 'آرایشگاه', 'مراقبت پوست و مو', 'لوازم آرایشی', 'عطر', 'سایر'],
-        'درمان و سلامت': ['پزشک', 'دندانپزشکی', 'داروخانه', 'آزمایشگاه', 'تصویربرداری', 'بیمارستان', 'فیزیوتراپی', 'عینک', 'بیمه درمانی', 'سایر'],
-        'ارتباطات و فناوری': ['شارژ تلفن', 'اینترنت موبایل', 'خرید و تعمیر گوشی', 'لوازم جانبی', 'کامپیوتر و لپ‌تاپ', 'نرم‌افزار', 'اشتراک دیجیتال', 'سایر'],
-        'خانواده و فرزندان': ['هزینه فرزند', 'پوشاک فرزند', 'تغذیه فرزند', 'لوازم کودک', 'مهدکودک', 'مدرسه', 'کلاس فوق‌برنامه', 'اسباب‌بازی', 'کمک‌هزینه خانواده', 'سایر'],
-        'آموزش و توسعه فردی': ['شهریه', 'دوره آموزشی', 'کلاس زبان', 'کتاب', 'لوازم‌التحریر', 'آزمون', 'آموزش آنلاین', 'مشاوره تحصیلی و شغلی', 'سایر'],
-        'فرهنگی و سرگرمی': ['سینما', 'تئاتر', 'کنسرت', 'رویدادها', 'سفر', 'هتل', 'تفریحات', 'شهربازی', 'باشگاه', 'استخر', 'بازی', 'اشتراک فیلم و موسیقی', 'هدایا و کادو', 'مراسم و مناسبت‌ها', 'سایر'],
-        'اجتماعی و خیریه': ['کمک به خانواده', 'کمک به دوستان', 'خیریه', 'صدقه', 'نذورات', 'کمک‌های اجتماعی', 'سایر'],
-        'هزینه‌های اداری و کارمزدها': ['کارمزد بانکی', 'کارمزد وام و تسهیلات', 'هزینه‌های اداری', 'صدور و تمدید مدارک', 'هزینه خدمات اداری', 'جریمه دیرکرد', 'سایر'],
+        'اغذیه و خوراک': [
+          'سوپرمارکت',
+          'خواربار',
+          'نانوایی',
+          'میوه و تره‌بار',
+          'قصابی',
+          'مرغ‌فروشی',
+          'لبنیاتی',
+          'عطاری',
+          'خشکبار',
+          'نوشیدنی',
+          'رستوران',
+          'فست‌فود',
+          'کافی‌شاپ',
+          'شیرینی و آجیل',
+          'سفارش آنلاین غذا',
+          'سایر'
+        ],
+        'مسکن و محل سکونت': [
+          'اجاره‌بها',
+          'شارژ ساختمان',
+          'تعمیرات منزل',
+          'لوازم منزل',
+          'مبلمان',
+          'لوازم آشپزخانه',
+          'نظافت',
+          'آب',
+          'برق',
+          'گاز',
+          'تلفن ثابت',
+          'اینترنت خانگی',
+          'سایر'
+        ],
+        'خودرو': [
+          'بنزین و سوخت',
+          'تعویض روغن و فیلتر',
+          'لوازم مصرفی',
+          'مکانیکی',
+          'برق خودرو',
+          'باتری',
+          'لاستیک',
+          'پنچرگیری',
+          'جلوبندی',
+          'صافکاری و نقاشی',
+          'کارواش',
+          'بیمه شخص ثالث',
+          'بیمه بدنه',
+          'معاینه فنی',
+          'عوارض',
+          'پارکینگ',
+          'امداد خودرو',
+          'سایر'
+        ],
+        'حمل‌ونقل': [
+          'تاکسی',
+          'تاکسی اینترنتی',
+          'مترو',
+          'اتوبوس',
+          'قطار',
+          'هواپیما',
+          'کرایه و اجاره خودرو',
+          'سایر'
+        ],
+        'پوشاک و ظاهر شخصی': [
+          'لباس روزمره',
+          'لباس رسمی',
+          'کفش',
+          'کیف',
+          'لباس زیر',
+          'خیاطی',
+          'خشکشویی',
+          'آرایشگاه',
+          'مراقبت پوست و مو',
+          'لوازم آرایشی',
+          'عطر',
+          'سایر'
+        ],
+        'درمان و سلامت': [
+          'پزشک',
+          'دندانپزشکی',
+          'داروخانه',
+          'آزمایشگاه',
+          'تصویربرداری',
+          'بیمارستان',
+          'فیزیوتراپی',
+          'عینک',
+          'بیمه درمانی',
+          'سایر'
+        ],
+        'ارتباطات و فناوری': [
+          'شارژ تلفن',
+          'اینترنت موبایل',
+          'خرید و تعمیر گوشی',
+          'لوازم جانبی',
+          'کامپیوتر و لپ‌تاپ',
+          'نرم‌افزار',
+          'اشتراک دیجیتال',
+          'سایر'
+        ],
+        'خانواده و فرزندان': [
+          'هزینه فرزند',
+          'پوشاک فرزند',
+          'تغذیه فرزند',
+          'لوازم کودک',
+          'مهدکودک',
+          'مدرسه',
+          'کلاس فوق‌برنامه',
+          'اسباب‌بازی',
+          'کمک‌هزینه خانواده',
+          'سایر'
+        ],
+        'آموزش و توسعه فردی': [
+          'شهریه',
+          'دوره آموزشی',
+          'کلاس زبان',
+          'کتاب',
+          'لوازم‌التحریر',
+          'آزمون',
+          'آموزش آنلاین',
+          'مشاوره تحصیلی و شغلی',
+          'سایر'
+        ],
+        'فرهنگی و سرگرمی': [
+          'سینما',
+          'تئاتر',
+          'کنسرت',
+          'رویدادها',
+          'سفر',
+          'هتل',
+          'تفریحات',
+          'شهربازی',
+          'باشگاه',
+          'استخر',
+          'بازی',
+          'اشتراک فیلم و موسیقی',
+          'هدایا و کادو',
+          'مراسم و مناسبت‌ها',
+          'سایر'
+        ],
+        'اجتماعی و خیریه': [
+          'کمک به خانواده',
+          'کمک به دوستان',
+          'خیریه',
+          'صدقه',
+          'نذورات',
+          'کمک‌های اجتماعی',
+          'سایر'
+        ],
+        'هزینه‌های اداری و کارمزدها': [
+          'کارمزد بانکی',
+          'کارمزد وام و تسهیلات',
+          'هزینه‌های اداری',
+          'صدور و تمدید مدارک',
+          'هزینه خدمات اداری',
+          'جریمه دیرکرد',
+          'سایر'
+        ],
         'متفرقه': ['هزینه‌های پیش‌بینی‌نشده', 'سایر'],
       },
     };
@@ -833,20 +1061,27 @@ class DarmaDatabase {
         ));
         if (mainId == null) {
           mainId = await db.insert('accounts', {
-            'name': main.key, 'type': group.key, 'parent_id': rootId,
-            'is_system': 1, 'created_at': now,
+            'name': main.key,
+            'type': group.key,
+            'parent_id': rootId,
+            'is_system': 1,
+            'created_at': now,
           });
         } else {
-          await db.update('accounts', {'is_system': 1}, where: 'id = ?', whereArgs: [mainId]);
+          await db.update('accounts', {'is_system': 1},
+              where: 'id = ?', whereArgs: [mainId]);
         }
         for (final detail in main.value) {
-          if (group.key == 'expense' && main.key == 'هزینه‌های اداری و کارمزدها' && detail == 'کارمزد بانکی') {
+          if (group.key == 'expense' &&
+              main.key == 'هزینه‌های اداری و کارمزدها' &&
+              detail == 'کارمزد بانکی') {
             final legacyFee = await db.query('accounts',
-              where: "type='expense' AND name='کارمزد بانکی' AND parent_id=?",
-              whereArgs: [rootId], limit: 1);
+                where: "type='expense' AND name='کارمزد بانکی' AND parent_id=?",
+                whereArgs: [rootId],
+                limit: 1);
             if (legacyFee.isNotEmpty) {
               await db.update('accounts', {'parent_id': mainId, 'is_system': 1},
-                where: 'id=?', whereArgs: [legacyFee.first['id']]);
+                  where: 'id=?', whereArgs: [legacyFee.first['id']]);
               continue;
             }
           }
@@ -856,11 +1091,15 @@ class DarmaDatabase {
           ));
           if (detailId == null) {
             await db.insert('accounts', {
-              'name': detail, 'type': group.key, 'parent_id': mainId,
-              'is_system': 1, 'created_at': now,
+              'name': detail,
+              'type': group.key,
+              'parent_id': mainId,
+              'is_system': 1,
+              'created_at': now,
             });
           } else {
-            await db.update('accounts', {'is_system': 1}, where: 'id = ?', whereArgs: [detailId]);
+            await db.update('accounts', {'is_system': 1},
+                where: 'id = ?', whereArgs: [detailId]);
           }
         }
       }
@@ -868,7 +1107,10 @@ class DarmaDatabase {
 
     // Person control accounts are shared by all movements, with person_id
     // stored on journal entries to keep one identity and two gross balances.
-    for (final entry in const [('asset', 'طلب از اشخاص'), ('liability', 'بدهی به اشخاص')]) {
+    for (final entry in const [
+      ('asset', 'طلب از اشخاص'),
+      ('liability', 'بدهی به اشخاص')
+    ]) {
       await db.execute(
         'UPDATE accounts SET is_system = 1 WHERE type = ? AND name = ? AND parent_id = (SELECT id FROM accounts WHERE type = ? AND parent_id IS NULL LIMIT 1)',
         [entry.$1, entry.$2, entry.$1],
@@ -886,11 +1128,12 @@ class DarmaDatabase {
     ));
     if (adminMain != null && expenseRoot != null) {
       final oldFee = await db.query('accounts',
-        where: "type='expense' AND name='کارمزد بانکی' AND parent_id=?",
-        whereArgs: [expenseRoot], limit: 1);
+          where: "type='expense' AND name='کارمزد بانکی' AND parent_id=?",
+          whereArgs: [expenseRoot],
+          limit: 1);
       if (oldFee.isNotEmpty) {
         await db.update('accounts', {'parent_id': adminMain, 'is_system': 1},
-          where: 'id = ?', whereArgs: [oldFee.first['id']]);
+            where: 'id = ?', whereArgs: [oldFee.first['id']]);
       }
     }
   }
@@ -905,14 +1148,16 @@ class DarmaDatabase {
       [rootId],
     ));
     final legacy = await db.query('accounts',
-      where: "type='liability' AND name='وام دریافتی' AND parent_id=?",
-      whereArgs: [rootId], limit: 1);
+        where: "type='liability' AND name='وام دریافتی' AND parent_id=?",
+        whereArgs: [rootId],
+        limit: 1);
     if (targetId == null && legacy.isNotEmpty) {
       await db.update('accounts', {'name': 'وام‌ها و تسهیلات', 'is_system': 1},
-        where: 'id=?', whereArgs: [legacy.first['id']]);
+          where: 'id=?', whereArgs: [legacy.first['id']]);
     } else if (targetId != null && legacy.isNotEmpty) {
       final legacyId = legacy.first['id'] as int;
-      final legacyBalance = (legacy.first['opening_balance'] as num?)?.toInt() ?? 0;
+      final legacyBalance =
+          (legacy.first['opening_balance'] as num?)?.toInt() ?? 0;
       if (legacyBalance != 0) {
         await db.rawUpdate(
           'UPDATE accounts SET opening_balance = COALESCE(opening_balance, 0) + ? WHERE id = ?',
@@ -920,13 +1165,17 @@ class DarmaDatabase {
         );
       }
       await db.update('accounts', {'parent_id': targetId},
-        where: 'parent_id=?', whereArgs: [legacyId]);
+          where: 'parent_id=?', whereArgs: [legacyId]);
 
       // Preserve references to the legacy control account (journal, budget,
       // reconciliation and platform records) before removing the duplicate.
       const linkedColumns = {
-        'account_id', 'control_account_id', 'category_account_id',
-        'liability_account_id', 'source_account_id', 'counter_account_id',
+        'account_id',
+        'control_account_id',
+        'category_account_id',
+        'liability_account_id',
+        'source_account_id',
+        'counter_account_id',
       };
       final tables = await db.rawQuery(
         "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
@@ -961,7 +1210,7 @@ class DarmaDatabase {
     ));
     if (existing != null) return existing;
     final people = await db.query('people',
-      columns: ['full_name'], where: 'id=?', whereArgs: [personId], limit: 1);
+        columns: ['full_name'], where: 'id=?', whereArgs: [personId], limit: 1);
     if (people.isEmpty) throw StateError('شخص موردنظر پیدا نشد');
     final type = side == 'receivable' ? 'asset' : 'liability';
     final parentName = side == 'receivable' ? 'طلب از اشخاص' : 'بدهی به اشخاص';
@@ -985,8 +1234,10 @@ class DarmaDatabase {
     final people = await db.query('people', columns: ['id']);
     for (final person in people) {
       final personId = person['id'] as int;
-      final receivableId = await _personSubledgerAccountId(db, personId, 'receivable');
-      final payableId = await _personSubledgerAccountId(db, personId, 'payable');
+      final receivableId =
+          await _personSubledgerAccountId(db, personId, 'receivable');
+      final payableId =
+          await _personSubledgerAccountId(db, personId, 'payable');
       final receivableControlId = Sqflite.firstIntValue(await db.rawQuery(
         "SELECT id FROM accounts WHERE name='طلب از اشخاص' AND type='asset' AND person_id IS NULL LIMIT 1",
       ));
@@ -995,18 +1246,20 @@ class DarmaDatabase {
       ));
       if (receivableControlId != null) {
         await db.update('journal_entries', {'account_id': receivableId},
-          where: 'person_id=? AND account_id=?',
-          whereArgs: [personId, receivableControlId]);
+            where: 'person_id=? AND account_id=?',
+            whereArgs: [personId, receivableControlId]);
       }
       if (payableControlId != null) {
         await db.update('journal_entries', {'account_id': payableId},
-          where: 'person_id=? AND account_id=?',
-          whereArgs: [personId, payableControlId]);
+            where: 'person_id=? AND account_id=?',
+            whereArgs: [personId, payableControlId]);
       }
-      await db.update('counterparty_items', {'control_account_id': receivableId},
-        where: "person_id=? AND direction='receivable'", whereArgs: [personId]);
+      await db.update(
+          'counterparty_items', {'control_account_id': receivableId},
+          where: "person_id=? AND direction='receivable'",
+          whereArgs: [personId]);
       await db.update('counterparty_items', {'control_account_id': payableId},
-        where: "person_id=? AND direction='payable'", whereArgs: [personId]);
+          where: "person_id=? AND direction='payable'", whereArgs: [personId]);
     }
   }
 
@@ -1042,7 +1295,8 @@ class DarmaDatabase {
     return (rows.first['balance'] as num).toInt();
   }
 
-  Future<List<Map<String, Object?>>> getBankReconciliations(int accountId) async {
+  Future<List<Map<String, Object?>>> getBankReconciliations(
+      int accountId) async {
     final db = await database;
     return db.query(
       'bank_reconciliations',
@@ -1058,21 +1312,27 @@ class DarmaDatabase {
     String? note,
     DateTime? reconciledAt,
   }) async {
-    if (actualBalance < 0) throw ArgumentError('موجودی واقعی نمی‌تواند منفی باشد');
+    if (actualBalance < 0)
+      throw ArgumentError('موجودی واقعی نمی‌تواند منفی باشد');
     final db = await database;
     return db.transaction((txn) async {
       final accountRows = await txn.query(
         'accounts',
-        where: "id = ? AND type = 'asset' AND parent_id IS NOT NULL AND account_kind = 'bank'",
+        where:
+            "id = ? AND type = 'asset' AND parent_id IS NOT NULL AND account_kind = 'bank'",
         whereArgs: [accountId],
         limit: 1,
       );
-      if (accountRows.isEmpty) throw StateError('فقط حساب بانکی قابل مغایرت‌گیری است');
+      if (accountRows.isEmpty)
+        throw StateError('فقط حساب بانکی قابل مغایرت‌گیری است');
       final account = accountRows.first;
       final childCount = Sqflite.firstIntValue(await txn.rawQuery(
-        'SELECT COUNT(*) FROM accounts WHERE parent_id = ?', [accountId],
-      )) ?? 0;
-      if (childCount > 0) throw StateError('برای مغایرت‌گیری باید حساب بانکی تفصیلی انتخاب شود');
+            'SELECT COUNT(*) FROM accounts WHERE parent_id = ?',
+            [accountId],
+          )) ??
+          0;
+      if (childCount > 0)
+        throw StateError('برای مغایرت‌گیری باید حساب بانکی تفصیلی انتخاب شود');
 
       final balanceRows = await txn.rawQuery('''
         SELECT COALESCE(a.opening_balance, 0) +
@@ -1269,8 +1529,10 @@ class DarmaDatabase {
       final rows = await txn.query('journal_transactions',
           where: 'id = ?', whereArgs: [transactionId], limit: 1);
       if (rows.isEmpty) throw StateError('تراکنش پیدا نشد');
-      if ((rows.first['transaction_type'] as String? ?? 'standard') != 'standard') {
-        throw StateError('تراکنش‌های مرتبط با طلب و بدهی فقط از پرونده شخص قابل اصلاح هستند');
+      if ((rows.first['transaction_type'] as String? ?? 'standard') !=
+          'standard') {
+        throw StateError(
+            'تراکنش‌های مرتبط با طلب و بدهی فقط از پرونده شخص قابل اصلاح هستند');
       }
       if (rows.first['kind'] == 'transfer')
         throw StateError('برای ویرایش انتقال از updateTransfer استفاده کنید');
@@ -1396,8 +1658,10 @@ class DarmaDatabase {
       final rows = await txn.query('journal_transactions',
           where: 'id = ?', whereArgs: [transactionId], limit: 1);
       if (rows.isEmpty) throw StateError('انتقال پیدا نشد');
-      if ((rows.first['transaction_type'] as String? ?? 'standard') != 'standard') {
-        throw StateError('تراکنش‌های مرتبط با طلب و بدهی فقط از پرونده شخص قابل اصلاح هستند');
+      if ((rows.first['transaction_type'] as String? ?? 'standard') !=
+          'standard') {
+        throw StateError(
+            'تراکنش‌های مرتبط با طلب و بدهی فقط از پرونده شخص قابل اصلاح هستند');
       }
       if (rows.first['kind'] != 'transfer')
         throw StateError('این تراکنش انتقال نیست');
@@ -1478,8 +1742,19 @@ class DarmaDatabase {
                (SELECT COUNT(*) FROM credit_purchase_payments WHERE transaction_id = ?) +
                (SELECT COUNT(*) FROM bank_reconciliations WHERE transaction_id = ?) +
                (SELECT COUNT(*) FROM journal_transactions WHERE id = ? AND transaction_type = 'loan_received')
-      ''', [transactionId, transactionId, transactionId, transactionId, transactionId, transactionId, transactionId])) ?? 0;
-      if (linked > 0) throw StateError('این تراکنش به پرونده طلب، بدهی یا وام متصل است و فقط از بخش مربوط قابل اصلاح است');
+      ''', [
+            transactionId,
+            transactionId,
+            transactionId,
+            transactionId,
+            transactionId,
+            transactionId,
+            transactionId
+          ])) ??
+          0;
+      if (linked > 0)
+        throw StateError(
+            'این تراکنش به پرونده طلب، بدهی یا وام متصل است و فقط از بخش مربوط قابل اصلاح است');
       await txn.delete('journal_entries',
           where: 'transaction_id = ?', whereArgs: [transactionId]);
       await txn.delete('journal_transactions',
@@ -1631,23 +1906,28 @@ class DarmaDatabase {
       );
       if (rows.isEmpty ||
           rows.first['type'] != 'asset' ||
-          rows.first['parent_id'] == null ||
-          rows.first['is_system'] == 1) {
+          rows.first['parent_id'] == null) {
         throw StateError('این حساب مالی قابل ویرایش نیست');
       }
       final hasEntries = Sqflite.firstIntValue(await txn.rawQuery(
-        'SELECT COUNT(*) FROM journal_entries WHERE account_id = ?', [id],
-      )) ?? 0;
-      final oldOpeningBalance = (rows.first['opening_balance'] as num?)?.toInt() ?? 0;
+            'SELECT COUNT(*) FROM journal_entries WHERE account_id = ?',
+            [id],
+          )) ??
+          0;
+      final oldOpeningBalance =
+          (rows.first['opening_balance'] as num?)?.toInt() ?? 0;
       if (hasEntries > 0 && oldOpeningBalance != openingBalance) {
-        throw StateError('این حساب گردش مالی دارد؛ تغییر موجودی اولیه مجاز نیست. برای اصلاح مانده از «مغایرت بانکی» استفاده کنید.');
+        throw StateError(
+            'این حساب گردش مالی دارد؛ تغییر موجودی اولیه مجاز نیست. برای اصلاح مانده از «مغایرت بانکی» استفاده کنید.');
       }
       if (hasEntries > 0 && rows.first['account_kind'] != accountKind) {
         throw StateError('نوع حسابی که گردش مالی دارد قابل تغییر نیست.');
       }
       final reconciliationCount = Sqflite.firstIntValue(await txn.rawQuery(
-        'SELECT COUNT(*) FROM bank_reconciliations WHERE account_id = ?', [id],
-      )) ?? 0;
+            'SELECT COUNT(*) FROM bank_reconciliations WHERE account_id = ?',
+            [id],
+          )) ??
+          0;
       if (reconciliationCount > 0 && accountKind != 'bank') {
         throw StateError('نوع حساب دارای سابقه مغایرت بانکی قابل تغییر نیست.');
       }
@@ -1682,8 +1962,7 @@ class DarmaDatabase {
     final db = await database;
     final rows =
         await db.query('accounts', where: 'id = ?', whereArgs: [id], limit: 1);
-    if (rows.isEmpty || rows.first['is_system'] == 1)
-      throw StateError('این حساب قابل ویرایش نیست');
+    if (rows.isEmpty) throw StateError('حساب موردنظر پیدا نشد');
     final duplicate = Sqflite.firstIntValue(await db.rawQuery(
       'SELECT COUNT(*) FROM accounts WHERE name = ? AND type = ? AND parent_id IS ? AND id != ?',
       [cleanName, rows.first['type'], rows.first['parent_id'], id],
@@ -1825,9 +2104,11 @@ class DarmaDatabase {
   }) async {
     final name = fullName.trim();
     if (name.isEmpty) throw ArgumentError('نام شخص الزامی است');
-    if (openingBalance < 0) throw ArgumentError('مانده افتتاحیه نمی‌تواند منفی باشد');
+    if (openingBalance < 0)
+      throw ArgumentError('مانده افتتاحیه نمی‌تواند منفی باشد');
     if (openingBalance > 0 &&
-        openingDirection != 'receivable' && openingDirection != 'payable') {
+        openingDirection != 'receivable' &&
+        openingDirection != 'payable') {
       throw ArgumentError('جهت مانده افتتاحیه نامعتبر است');
     }
     final cleanPhone = phone?.trim();
@@ -1843,8 +2124,10 @@ class DarmaDatabase {
         'created_at': now,
         'updated_at': now,
       });
-      final receivableControlId = await _personSubledgerAccountId(txn, personId, 'receivable');
-      final payableControlId = await _personSubledgerAccountId(txn, personId, 'payable');
+      final receivableControlId =
+          await _personSubledgerAccountId(txn, personId, 'receivable');
+      final payableControlId =
+          await _personSubledgerAccountId(txn, personId, 'payable');
       if (openingBalance > 0) {
         final controlId = openingDirection == 'receivable'
             ? receivableControlId
@@ -1875,12 +2158,18 @@ class DarmaDatabase {
         });
         final entries = openingDirection == 'receivable'
             ? [
-                LedgerEntry(accountId: controlId, debit: openingBalance, personId: personId),
+                LedgerEntry(
+                    accountId: controlId,
+                    debit: openingBalance,
+                    personId: personId),
                 LedgerEntry(accountId: clearingId, credit: openingBalance),
               ]
             : [
                 LedgerEntry(accountId: clearingId, debit: openingBalance),
-                LedgerEntry(accountId: controlId, credit: openingBalance, personId: personId),
+                LedgerEntry(
+                    accountId: controlId,
+                    credit: openingBalance,
+                    personId: personId),
               ];
         await _insertJournalEntries(txn, txId, entries);
         await _assertBalanced(txn, txId);
@@ -1912,7 +2201,9 @@ class DarmaDatabase {
 
   Future<Map<String, int>> getPeopleBalancesAt(DateTime asOf) async {
     final db = await database;
-    final cutoff = DateTime(asOf.year, asOf.month, asOf.day).add(const Duration(days: 1)).toIso8601String();
+    final cutoff = DateTime(asOf.year, asOf.month, asOf.day)
+        .add(const Duration(days: 1))
+        .toIso8601String();
     final row = (await db.rawQuery('''
       SELECT
         COALESCE(SUM(CASE WHEN a.person_balance_type='receivable' THEN e.debit-e.credit ELSE 0 END),0) AS receivable,
@@ -1922,14 +2213,20 @@ class DarmaDatabase {
       JOIN journal_transactions t ON t.id=e.transaction_id
       WHERE e.person_id IS NOT NULL AND a.person_id = e.person_id AND t.created_at < ?
     ''', [cutoff])).first;
-    final receivable=(row['receivable'] as num).toInt();
-    final payable=(row['payable'] as num).toInt();
-    return {'receivable':receivable,'payable':payable,'net':receivable-payable};
+    final receivable = (row['receivable'] as num).toInt();
+    final payable = (row['payable'] as num).toInt();
+    return {
+      'receivable': receivable,
+      'payable': payable,
+      'net': receivable - payable
+    };
   }
 
   Future<Map<String, int>> getAccountBalancesAt(DateTime asOf) async {
     final db = await database;
-    final cutoff = DateTime(asOf.year, asOf.month, asOf.day).add(const Duration(days: 1)).toIso8601String();
+    final cutoff = DateTime(asOf.year, asOf.month, asOf.day)
+        .add(const Duration(days: 1))
+        .toIso8601String();
     final rows = await db.rawQuery('''
       SELECT a.type,
         SUM(CASE WHEN a.type IN ('asset','expense')
@@ -1944,9 +2241,16 @@ class DarmaDatabase {
       WHERE a.parent_id IS NOT NULL
       GROUP BY a.type
     ''', [cutoff]);
-    final result=<String,int>{'asset':0,'liability':0,'income':0,'expense':0};
-    for(final row in rows){result[row['type'] as String]=(row['amount'] as num?)?.toInt()??0;}
-    result['net_asset']=(result['asset']??0)-(result['liability']??0);
+    final result = <String, int>{
+      'asset': 0,
+      'liability': 0,
+      'income': 0,
+      'expense': 0
+    };
+    for (final row in rows) {
+      result[row['type'] as String] = (row['amount'] as num?)?.toInt() ?? 0;
+    }
+    result['net_asset'] = (result['asset'] ?? 0) - (result['liability'] ?? 0);
     return result;
   }
 
@@ -1961,7 +2265,8 @@ class DarmaDatabase {
     ''', [personId]);
   }
 
-  Future<List<Map<String, Object?>>> getCounterpartySettlements(int itemId) async {
+  Future<List<Map<String, Object?>>> getCounterpartySettlements(
+      int itemId) async {
     final db = await database;
     return db.rawQuery('''
       SELECT s.*, t.title AS transaction_title
@@ -1973,40 +2278,77 @@ class DarmaDatabase {
   }
 
   Future<int> createCounterpartyItem({
-    required int personId, required String direction, required String title,
-    required int amount, required int categoryAccountId,
-    DateTime? dueDate, DateTime? transactionDate,
+    required int personId,
+    required String direction,
+    required String title,
+    required int amount,
+    required int categoryAccountId,
+    DateTime? dueDate,
+    DateTime? transactionDate,
   }) async {
-    if (direction != 'receivable' && direction != 'payable') throw ArgumentError('نوع پرونده نامعتبر است');
+    if (direction != 'receivable' && direction != 'payable')
+      throw ArgumentError('نوع پرونده نامعتبر است');
     if (title.trim().isEmpty) throw ArgumentError('شرح طلب یا بدهی الزامی است');
     if (amount <= 0) throw ArgumentError('مبلغ باید بیشتر از صفر باشد');
     final db = await database;
     return db.transaction((txn) async {
-      final person = await txn.query('people', columns: ['id','is_active'], where: 'id = ?', whereArgs: [personId], limit: 1);
+      final person = await txn.query('people',
+          columns: ['id', 'is_active'],
+          where: 'id = ?',
+          whereArgs: [personId],
+          limit: 1);
       if (person.isEmpty) throw StateError('شخص موردنظر پیدا نشد');
-      if (person.first['is_active'] != 1) throw StateError('برای شخص غیرفعال پرونده جدید ثبت نمی‌شود');
+      if (person.first['is_active'] != 1)
+        throw StateError('برای شخص غیرفعال پرونده جدید ثبت نمی‌شود');
       final categoryType = direction == 'receivable' ? 'income' : 'expense';
-      final category = await txn.query('accounts', where: 'id = ? AND type = ? AND parent_id IS NOT NULL', whereArgs: [categoryAccountId, categoryType], limit: 1);
+      final category = await txn.query('accounts',
+          where: 'id = ? AND type = ? AND parent_id IS NOT NULL',
+          whereArgs: [categoryAccountId, categoryType],
+          limit: 1);
       if (category.isEmpty) throw StateError('حساب مقابل معتبر نیست');
-      final childCount = Sqflite.firstIntValue(await txn.rawQuery('SELECT COUNT(*) FROM accounts WHERE parent_id = ?', [categoryAccountId])) ?? 0;
-      if (childCount > 0) throw StateError('برای ثبت، حساب تفصیلی را انتخاب کنید');
-      final controlId = await _personSubledgerAccountId(txn, personId, direction);
+      final childCount = Sqflite.firstIntValue(await txn.rawQuery(
+              'SELECT COUNT(*) FROM accounts WHERE parent_id = ?',
+              [categoryAccountId])) ??
+          0;
+      if (childCount > 0)
+        throw StateError('برای ثبت، حساب تفصیلی را انتخاب کنید');
+      final controlId =
+          await _personSubledgerAccountId(txn, personId, direction);
       final date = (transactionDate ?? DateTime.now()).toIso8601String();
       final txId = await txn.insert('journal_transactions', {
-        'title': title.trim(), 'amount': amount, 'fee': 0, 'kind': 'transfer',
-        'transaction_type': direction, 'created_at': date,
+        'title': title.trim(),
+        'amount': amount,
+        'fee': 0,
+        'kind': 'transfer',
+        'transaction_type': direction,
+        'created_at': date,
       });
       final entries = direction == 'receivable'
-        ? [LedgerEntry(accountId: controlId, debit: amount, personId: personId), LedgerEntry(accountId: categoryAccountId, credit: amount)]
-        : [LedgerEntry(accountId: categoryAccountId, debit: amount), LedgerEntry(accountId: controlId, credit: amount, personId: personId)];
+          ? [
+              LedgerEntry(
+                  accountId: controlId, debit: amount, personId: personId),
+              LedgerEntry(accountId: categoryAccountId, credit: amount)
+            ]
+          : [
+              LedgerEntry(accountId: categoryAccountId, debit: amount),
+              LedgerEntry(
+                  accountId: controlId, credit: amount, personId: personId)
+            ];
       await _insertJournalEntries(txn, txId, entries);
       await _assertBalanced(txn, txId);
       return txn.insert('counterparty_items', {
-        'person_id': personId, 'direction': direction, 'title': title.trim(),
-        'original_amount': amount, 'remaining_amount': amount,
-        'due_date': dueDate?.toIso8601String(), 'control_account_id': controlId,
-        'category_account_id': categoryAccountId, 'created_transaction_id': txId,
-        'status': 'open', 'created_at': date, 'updated_at': date,
+        'person_id': personId,
+        'direction': direction,
+        'title': title.trim(),
+        'original_amount': amount,
+        'remaining_amount': amount,
+        'due_date': dueDate?.toIso8601String(),
+        'control_account_id': controlId,
+        'category_account_id': categoryAccountId,
+        'created_transaction_id': txId,
+        'status': 'open',
+        'created_at': date,
+        'updated_at': date,
       });
     });
   }
@@ -2029,32 +2371,39 @@ class DarmaDatabase {
     return db.transaction((txn) async {
       final people = await txn.query('people',
           columns: ['id', 'full_name', 'is_active'],
-          where: 'id = ?', whereArgs: [personId], limit: 1);
+          where: 'id = ?',
+          whereArgs: [personId],
+          limit: 1);
       if (people.isEmpty) throw StateError('شخص موردنظر پیدا نشد');
       if (people.first['is_active'] != 1) throw StateError('شخص غیرفعال است');
       await _validateAssetAccounts(txn, [financialAccountId]);
       final controlId = await _personSubledgerAccountId(
-        txn, personId, direction == 'receipt' ? 'payable' : 'receivable');
+          txn, personId, direction == 'receipt' ? 'payable' : 'receivable');
       final date = (transactionDate ?? DateTime.now()).toIso8601String();
       final personName = people.first['full_name'] as String;
       final title = note?.trim().isNotEmpty == true
           ? note!.trim()
-          : (direction == 'receipt' ? 'دریافت از $personName' : 'پرداخت به $personName');
+          : (direction == 'receipt'
+              ? 'دریافت از $personName'
+              : 'پرداخت به $personName');
       final txId = await txn.insert('journal_transactions', {
         'title': title,
         'amount': amount,
         'fee': 0,
         'kind': 'transfer',
-        'transaction_type': direction == 'receipt' ? 'person_receipt' : 'person_payment',
+        'transaction_type':
+            direction == 'receipt' ? 'person_receipt' : 'person_payment',
         'created_at': date,
       });
       final entries = direction == 'receipt'
           ? [
               LedgerEntry(accountId: financialAccountId, debit: amount),
-              LedgerEntry(accountId: controlId, credit: amount, personId: personId),
+              LedgerEntry(
+                  accountId: controlId, credit: amount, personId: personId),
             ]
           : [
-              LedgerEntry(accountId: controlId, debit: amount, personId: personId),
+              LedgerEntry(
+                  accountId: controlId, debit: amount, personId: personId),
               LedgerEntry(accountId: financialAccountId, credit: amount),
             ];
       await _insertJournalEntries(txn, txId, entries);
@@ -2064,18 +2413,24 @@ class DarmaDatabase {
   }
 
   Future<int> settleCounterpartyItem({
-    required int itemId, required int amount, required int financialAccountId,
-    DateTime? settlementDate, String? note,
+    required int itemId,
+    required int amount,
+    required int financialAccountId,
+    DateTime? settlementDate,
+    String? note,
   }) async {
     if (amount <= 0) throw ArgumentError('مبلغ تسویه باید بیشتر از صفر باشد');
     final db = await database;
     return db.transaction((txn) async {
-      final rows = await txn.query('counterparty_items', where: 'id = ?', whereArgs: [itemId], limit: 1);
+      final rows = await txn.query('counterparty_items',
+          where: 'id = ?', whereArgs: [itemId], limit: 1);
       if (rows.isEmpty) throw StateError('پرونده طلب/بدهی پیدا نشد');
       final item = rows.first;
       final remaining = item['remaining_amount'] as int;
-      if (remaining <= 0 || item['status'] == 'settled') throw StateError('این پرونده تسویه شده است');
-      if (amount > remaining) throw StateError('مبلغ تسویه از مانده پرونده بیشتر است');
+      if (remaining <= 0 || item['status'] == 'settled')
+        throw StateError('این پرونده تسویه شده است');
+      if (amount > remaining)
+        throw StateError('مبلغ تسویه از مانده پرونده بیشتر است');
       await _validateAssetAccounts(txn, [financialAccountId]);
       final financial = await txn.query(
         'accounts',
@@ -2087,26 +2442,54 @@ class DarmaDatabase {
       if (financial.isEmpty ||
           (financial.first['account_kind'] == null &&
               financial.first['name'] != 'کیف پول نقدی')) {
-        throw StateError('برای تسویه، حساب بانکی، نقدی یا کیف پول را انتخاب کنید');
+        throw StateError(
+            'برای تسویه، حساب بانکی، نقدی یا کیف پول را انتخاب کنید');
       }
       final direction = item['direction'] as String;
       final personId = item['person_id'] as int;
       final controlId = item['control_account_id'] as int;
       final date = (settlementDate ?? DateTime.now()).toIso8601String();
-      final type = direction == 'receivable' ? 'receivable_settlement' : 'payable_settlement';
+      final type = direction == 'receivable'
+          ? 'receivable_settlement'
+          : 'payable_settlement';
       final txId = await txn.insert('journal_transactions', {
-        'title': note?.trim().isNotEmpty == true ? note!.trim() : 'تسویه پرونده',
-        'amount': amount, 'fee': 0, 'kind': 'transfer',
-        'transaction_type': type, 'created_at': date,
+        'title':
+            note?.trim().isNotEmpty == true ? note!.trim() : 'تسویه پرونده',
+        'amount': amount,
+        'fee': 0,
+        'kind': 'transfer',
+        'transaction_type': type,
+        'created_at': date,
       });
       final entries = direction == 'receivable'
-        ? [LedgerEntry(accountId: financialAccountId, debit: amount), LedgerEntry(accountId: controlId, credit: amount, personId: personId)]
-        : [LedgerEntry(accountId: controlId, debit: amount, personId: personId), LedgerEntry(accountId: financialAccountId, credit: amount)];
+          ? [
+              LedgerEntry(accountId: financialAccountId, debit: amount),
+              LedgerEntry(
+                  accountId: controlId, credit: amount, personId: personId)
+            ]
+          : [
+              LedgerEntry(
+                  accountId: controlId, debit: amount, personId: personId),
+              LedgerEntry(accountId: financialAccountId, credit: amount)
+            ];
       await _insertJournalEntries(txn, txId, entries);
       await _assertBalanced(txn, txId);
-      await txn.insert('counterparty_settlements', {'item_id': itemId, 'transaction_id': txId, 'amount': amount, 'settled_at': date});
+      await txn.insert('counterparty_settlements', {
+        'item_id': itemId,
+        'transaction_id': txId,
+        'amount': amount,
+        'settled_at': date
+      });
       final left = remaining - amount;
-      await txn.update('counterparty_items', {'remaining_amount': left, 'status': left == 0 ? 'settled' : 'partial', 'updated_at': date}, where: 'id = ?', whereArgs: [itemId]);
+      await txn.update(
+          'counterparty_items',
+          {
+            'remaining_amount': left,
+            'status': left == 0 ? 'settled' : 'partial',
+            'updated_at': date
+          },
+          where: 'id = ?',
+          whereArgs: [itemId]);
       return txId;
     });
   }
@@ -2140,24 +2523,30 @@ class DarmaDatabase {
         whereArgs: [transactionId, expectedType],
         limit: 1,
       );
-      if (documents.isEmpty) throw StateError('سند حسابداری تسویه قابل شناسایی نیست');
+      if (documents.isEmpty)
+        throw StateError('سند حسابداری تسویه قابل شناسایی نیست');
       await _assertBalanced(txn, transactionId);
 
       final restored = (item['remaining_amount'] as num).toInt() +
           (settlement['amount'] as num).toInt();
       final original = (item['original_amount'] as num).toInt();
-      if (restored > original) throw StateError('مبلغ تسویه با مانده پرونده سازگار نیست');
+      if (restored > original)
+        throw StateError('مبلغ تسویه با مانده پرونده سازگار نیست');
       await txn.delete('counterparty_settlements',
           where: 'id = ?', whereArgs: [settlementId]);
       await txn.delete('journal_entries',
           where: 'transaction_id = ?', whereArgs: [transactionId]);
       await txn.delete('journal_transactions',
           where: 'id = ?', whereArgs: [transactionId]);
-      await txn.update('counterparty_items', {
-        'remaining_amount': restored,
-        'status': restored == original ? 'open' : 'partial',
-        'updated_at': DateTime.now().toIso8601String(),
-      }, where: 'id = ?', whereArgs: [item['id']]);
+      await txn.update(
+          'counterparty_items',
+          {
+            'remaining_amount': restored,
+            'status': restored == original ? 'open' : 'partial',
+            'updated_at': DateTime.now().toIso8601String(),
+          },
+          where: 'id = ?',
+          whereArgs: [item['id']]);
     });
   }
 
@@ -2173,11 +2562,13 @@ class DarmaDatabase {
       if (rows.isEmpty) throw StateError('پرونده طلب/بدهی پیدا نشد');
       final item = rows.first;
       final settlementCount = Sqflite.firstIntValue(await txn.rawQuery(
-        'SELECT COUNT(*) FROM counterparty_settlements WHERE item_id = ?',
-        [itemId],
-      )) ?? 0;
+            'SELECT COUNT(*) FROM counterparty_settlements WHERE item_id = ?',
+            [itemId],
+          )) ??
+          0;
       if (settlementCount > 0) {
-        throw StateError('این پرونده سابقه تسویه دارد؛ ابتدا تسویه‌ها را از تاریخچه حذف کنید');
+        throw StateError(
+            'این پرونده سابقه تسویه دارد؛ ابتدا تسویه‌ها را از تاریخچه حذف کنید');
       }
       final transactionId = item['created_transaction_id'] as int;
       final direction = item['direction'] as String;
@@ -2187,9 +2578,11 @@ class DarmaDatabase {
         whereArgs: [transactionId, direction],
         limit: 1,
       );
-      if (documents.isEmpty) throw StateError('سند اولیه پرونده قابل شناسایی نیست');
+      if (documents.isEmpty)
+        throw StateError('سند اولیه پرونده قابل شناسایی نیست');
       await _assertBalanced(txn, transactionId);
-      await txn.delete('counterparty_items', where: 'id = ?', whereArgs: [itemId]);
+      await txn
+          .delete('counterparty_items', where: 'id = ?', whereArgs: [itemId]);
       await txn.delete('journal_entries',
           where: 'transaction_id = ?', whereArgs: [transactionId]);
       await txn.delete('journal_transactions',
@@ -2240,7 +2633,7 @@ class DarmaDatabase {
       whereArgs: [personId],
     );
     await db.update('accounts', {'name': name},
-      where: 'person_id = ?', whereArgs: [personId]);
+        where: 'person_id = ?', whereArgs: [personId]);
   }
 
   Future<void> setPersonActive({
@@ -2272,9 +2665,10 @@ class DarmaDatabase {
       );
       if (rows.isEmpty) throw StateError('شخص موردنظر پیدا نشد');
       final linkedEntries = Sqflite.firstIntValue(await txn.rawQuery(
-        'SELECT COUNT(*) FROM journal_entries WHERE person_id = ?',
-        [personId],
-      )) ?? 0;
+            'SELECT COUNT(*) FROM journal_entries WHERE person_id = ?',
+            [personId],
+          )) ??
+          0;
       if (linkedEntries > 0) {
         throw StateError('این شخص سابقه مالی دارد؛ به‌جای حذف، غیرفعالش کنید');
       }
@@ -2297,7 +2691,6 @@ class DarmaDatabase {
     ''', [personId]);
   }
 
-
   DateTime _loanDueDate(DateTime first, String period, int index) {
     if (period == 'weekly') return first.add(Duration(days: index * 7));
     final jalali = Jalali.fromDateTime(first);
@@ -2309,52 +2702,125 @@ class DarmaDatabase {
   }
 
   Future<int> createLoan({
-    required String title, required String loanKind, required int principalAmount,
-    required int totalInterest, required int installmentAmount, required int installmentCount,
-    required String period, required DateTime receivedAt, required DateTime firstDueDate,
-    required int paidInstallments, DateTime? lastPaymentDate, int? receivingAccountId,
+    required String title,
+    required String loanKind,
+    required int principalAmount,
+    required int totalInterest,
+    required int installmentAmount,
+    required int installmentCount,
+    required String period,
+    required DateTime receivedAt,
+    required DateTime firstDueDate,
+    required int paidInstallments,
+    DateTime? lastPaymentDate,
+    int? receivingAccountId,
   }) async {
     final name = title.trim();
     if (name.isEmpty) throw ArgumentError('عنوان وام الزامی است');
-    if (!const ['existing','current'].contains(loanKind) || !const ['monthly','weekly'].contains(period)) throw ArgumentError('نوع وام یا دوره اقساط نامعتبر است');
-    if (principalAmount <= 0 || installmentAmount <= 0 || installmentCount <= 0 || totalInterest < 0) throw ArgumentError('مبالغ و تعداد اقساط نامعتبر است');
-    if (paidInstallments < 0 || (loanKind == 'existing' && paidInstallments >= installmentCount) || (loanKind == 'current' && paidInstallments != 0)) throw ArgumentError('تعداد اقساط پرداخت‌شده نامعتبر است');
-    if (installmentAmount * installmentCount != principalAmount + totalInterest) throw ArgumentError('مبلغ هر قسط × تعداد اقساط باید برابر اصل و سود کل باشد');
+    if (!const ['existing', 'current'].contains(loanKind) ||
+        !const ['monthly', 'weekly'].contains(period))
+      throw ArgumentError('نوع وام یا دوره اقساط نامعتبر است');
+    if (principalAmount <= 0 ||
+        installmentAmount <= 0 ||
+        installmentCount <= 0 ||
+        totalInterest < 0)
+      throw ArgumentError('مبالغ و تعداد اقساط نامعتبر است');
+    if (paidInstallments < 0 ||
+        (loanKind == 'existing' && paidInstallments >= installmentCount) ||
+        (loanKind == 'current' && paidInstallments != 0))
+      throw ArgumentError('تعداد اقساط پرداخت‌شده نامعتبر است');
+    if (installmentAmount * installmentCount != principalAmount + totalInterest)
+      throw ArgumentError(
+          'مبلغ هر قسط × تعداد اقساط باید برابر اصل و سود کل باشد');
     final db = await database;
     return db.transaction((txn) async {
-      final root = Sqflite.firstIntValue(await txn.rawQuery("SELECT id FROM accounts WHERE name='وام‌ها و تسهیلات' AND type='liability' AND parent_id IS NOT NULL LIMIT 1"));
+      final root = Sqflite.firstIntValue(await txn.rawQuery(
+          "SELECT id FROM accounts WHERE name='وام‌ها و تسهیلات' AND type='liability' AND parent_id IS NOT NULL LIMIT 1"));
       if (root == null) throw StateError('حساب وام‌ها و تسهیلات یافت نشد');
-      final exists = Sqflite.firstIntValue(await txn.rawQuery("SELECT COUNT(*) FROM accounts WHERE name=? AND type='liability' AND parent_id=?", [name,root])) ?? 0;
-      final accountName = exists == 0 ? name : name + ' #' + DateTime.now().microsecondsSinceEpoch.toString();
-      final pp = principalAmount ~/ installmentCount, pr = principalAmount % installmentCount;
-      final ip = totalInterest ~/ installmentCount, ir = totalInterest % installmentCount;
-      final principals = List<int>.generate(installmentCount,(i)=>pp+(i>=installmentCount-pr?1:0));
-      final interests = List<int>.generate(installmentCount,(i)=>ip+(i>=installmentCount-ir?1:0));
-      final opening = loanKind == 'existing' ? principals.skip(paidInstallments).fold<int>(0,(a,b)=>a+b) : 0;
-      final accountId = await txn.insert('accounts',{'name':accountName,'type':'liability','parent_id':root,'is_system':0,'opening_balance':opening,'created_at':DateTime.now().toIso8601String()});
+      final exists = Sqflite.firstIntValue(await txn.rawQuery(
+              "SELECT COUNT(*) FROM accounts WHERE name=? AND type='liability' AND parent_id=?",
+              [name, root])) ??
+          0;
+      final accountName = exists == 0
+          ? name
+          : name + ' #' + DateTime.now().microsecondsSinceEpoch.toString();
+      final pp = principalAmount ~/ installmentCount,
+          pr = principalAmount % installmentCount;
+      final ip = totalInterest ~/ installmentCount,
+          ir = totalInterest % installmentCount;
+      final principals = List<int>.generate(
+          installmentCount, (i) => pp + (i >= installmentCount - pr ? 1 : 0));
+      final interests = List<int>.generate(
+          installmentCount, (i) => ip + (i >= installmentCount - ir ? 1 : 0));
+      final opening = loanKind == 'existing'
+          ? principals.skip(paidInstallments).fold<int>(0, (a, b) => a + b)
+          : 0;
+      final accountId = await txn.insert('accounts', {
+        'name': accountName,
+        'type': 'liability',
+        'parent_id': root,
+        'is_system': 0,
+        'opening_balance': opening,
+        'created_at': DateTime.now().toIso8601String()
+      });
       final now = DateTime.now().toIso8601String();
-      final loanId = await txn.insert('loans',{
-        'title':name,'loan_kind':loanKind,'principal_amount':principalAmount,'total_interest':totalInterest,
-        'installment_amount':installmentAmount,'installment_count':installmentCount,'paid_installments':paidInstallments,
-        'period':period,'received_at':receivedAt.toIso8601String(),'first_due_date':firstDueDate.toIso8601String(),
-        'last_payment_date':lastPaymentDate?.toIso8601String(),'account_id':accountId,'status':'active','created_at':now
+      final loanId = await txn.insert('loans', {
+        'title': name,
+        'loan_kind': loanKind,
+        'principal_amount': principalAmount,
+        'total_interest': totalInterest,
+        'installment_amount': installmentAmount,
+        'installment_count': installmentCount,
+        'paid_installments': paidInstallments,
+        'period': period,
+        'received_at': receivedAt.toIso8601String(),
+        'first_due_date': firstDueDate.toIso8601String(),
+        'last_payment_date': lastPaymentDate?.toIso8601String(),
+        'account_id': accountId,
+        'status': 'active',
+        'created_at': now
       });
       if (loanKind == 'current') {
-        if (receivingAccountId == null) throw ArgumentError('حساب دریافت وام جدید را انتخاب کنید');
-        await _validateAssetAccounts(txn,[receivingAccountId]);
-        final receiver = await txn.query('accounts', columns: ['name','account_kind'], where: 'id = ?', whereArgs: [receivingAccountId], limit: 1);
-        if (receiver.isEmpty || (receiver.first['account_kind'] == null && receiver.first['name'] != 'کیف پول نقدی')) throw StateError('حساب دریافت‌کننده باید بانکی، نقدی یا کیف پول باشد');
-        final tx = await txn.insert('journal_transactions',{'title':'دریافت وام: '+name,'amount':principalAmount,'fee':0,'kind':'transfer','transaction_type':'loan_received','created_at':receivedAt.toIso8601String()});
-        await _insertJournalEntries(txn,tx,[
-          LedgerEntry(accountId:receivingAccountId,debit:principalAmount),
-          LedgerEntry(accountId:accountId,credit:principalAmount)
+        if (receivingAccountId == null)
+          throw ArgumentError('حساب دریافت وام جدید را انتخاب کنید');
+        await _validateAssetAccounts(txn, [receivingAccountId]);
+        final receiver = await txn.query('accounts',
+            columns: ['name', 'account_kind'],
+            where: 'id = ?',
+            whereArgs: [receivingAccountId],
+            limit: 1);
+        if (receiver.isEmpty ||
+            (receiver.first['account_kind'] == null &&
+                receiver.first['name'] != 'کیف پول نقدی'))
+          throw StateError(
+              'حساب دریافت‌کننده باید بانکی، نقدی یا کیف پول باشد');
+        final tx = await txn.insert('journal_transactions', {
+          'title': 'دریافت وام: ' + name,
+          'amount': principalAmount,
+          'fee': 0,
+          'kind': 'transfer',
+          'transaction_type': 'loan_received',
+          'created_at': receivedAt.toIso8601String()
+        });
+        await _insertJournalEntries(txn, tx, [
+          LedgerEntry(accountId: receivingAccountId, debit: principalAmount),
+          LedgerEntry(accountId: accountId, credit: principalAmount)
         ]);
-        await _assertBalanced(txn,tx);
+        await _assertBalanced(txn, tx);
       }
-      for (var i=0;i<installmentCount;i++) {
-        final due=_loanDueDate(firstDueDate,period,i);
-        final paid=loanKind=='existing' && i<paidInstallments;
-        await txn.insert('loan_installments',{'loan_id':loanId,'installment_no':i+1,'due_date':due.toIso8601String(),'principal_due':principals[i],'interest_due':interests[i],'paid_principal':paid?principals[i]:0,'paid_interest':paid?interests[i]:0,'status':paid?'paid':'pending'});
+      for (var i = 0; i < installmentCount; i++) {
+        final due = _loanDueDate(firstDueDate, period, i);
+        final paid = loanKind == 'existing' && i < paidInstallments;
+        await txn.insert('loan_installments', {
+          'loan_id': loanId,
+          'installment_no': i + 1,
+          'due_date': due.toIso8601String(),
+          'principal_due': principals[i],
+          'interest_due': interests[i],
+          'paid_principal': paid ? principals[i] : 0,
+          'paid_interest': paid ? interests[i] : 0,
+          'status': paid ? 'paid' : 'pending'
+        });
       }
       return loanId;
     });
@@ -2382,27 +2848,36 @@ class DarmaDatabase {
         !const ['monthly', 'weekly'].contains(period)) {
       throw ArgumentError('نوع وام یا دوره اقساط نامعتبر است');
     }
-    if (principalAmount <= 0 || installmentAmount <= 0 ||
-        installmentCount <= 0 || totalInterest < 0 ||
-        installmentAmount * installmentCount != principalAmount + totalInterest) {
+    if (principalAmount <= 0 ||
+        installmentAmount <= 0 ||
+        installmentCount <= 0 ||
+        totalInterest < 0 ||
+        installmentAmount * installmentCount !=
+            principalAmount + totalInterest) {
       throw ArgumentError('مبالغ و تعداد اقساط نامعتبر است');
     }
-    if (paidInstallments < 0 || paidInstallments >= installmentCount ||
+    if (paidInstallments < 0 ||
+        paidInstallments >= installmentCount ||
         (loanKind == 'current' && paidInstallments != 0)) {
       throw ArgumentError('تعداد اقساط پرداخت‌شده نامعتبر است');
     }
     final db = await database;
     await db.transaction((txn) async {
-      final rows = await txn.query('loans', where: 'id = ?', whereArgs: [loanId], limit: 1);
+      final rows = await txn.query('loans',
+          where: 'id = ?', whereArgs: [loanId], limit: 1);
       if (rows.isEmpty) throw StateError('وام موردنظر پیدا نشد');
       final loan = rows.first;
       final paymentCount = Sqflite.firstIntValue(await txn.rawQuery(
-        'SELECT COUNT(*) FROM loan_payments WHERE loan_id = ?', [loanId])) ?? 0;
+              'SELECT COUNT(*) FROM loan_payments WHERE loan_id = ?',
+              [loanId])) ??
+          0;
       final journalCount = Sqflite.firstIntValue(await txn.rawQuery(
-        'SELECT COUNT(*) FROM journal_entries WHERE account_id = ?', [loan['account_id']])) ?? 0;
+              'SELECT COUNT(*) FROM journal_entries WHERE account_id = ?',
+              [loan['account_id']])) ??
+          0;
       final receiptRows = await txn.rawQuery(
-        "SELECT DISTINCT t.id FROM journal_transactions t JOIN journal_entries e ON e.transaction_id=t.id WHERE e.account_id=? AND t.transaction_type='loan_received'",
-        [loan['account_id']]);
+          "SELECT DISTINCT t.id FROM journal_transactions t JOIN journal_entries e ON e.transaction_id=t.id WHERE e.account_id=? AND t.transaction_type='loan_received'",
+          [loan['account_id']]);
       final hasReceipt = receiptRows.length == 1 && journalCount == 1;
       final structuralChange = loanKind != loan['loan_kind'] ||
           principalAmount != loan['principal_amount'] ||
@@ -2419,78 +2894,110 @@ class DarmaDatabase {
         throw StateError('نوع وام پس از ثبت قابل تغییر نیست');
       }
       if (paymentCount > 0 && structuralChange) {
-        throw StateError('این وام سابقه پرداخت دارد؛ تغییر مبالغ و برنامه اقساط مجاز نیست');
+        throw StateError(
+            'این وام سابقه پرداخت دارد؛ تغییر مبالغ و برنامه اقساط مجاز نیست');
       }
       if (journalCount > 0 && !hasReceipt && structuralChange) {
-        throw StateError('به‌دلیل وجود سند حسابداری مرتبط، تغییر ساختاری این وام مجاز نیست');
+        throw StateError(
+            'به‌دلیل وجود سند حسابداری مرتبط، تغییر ساختاری این وام مجاز نیست');
       }
       if (journalCount > 0 && !hasReceipt && paymentCount == 0) {
-        throw StateError('سند حسابداری وام قابل شناسایی نیست؛ برای حفظ سوابق فقط عنوان را ویرایش کنید');
+        throw StateError(
+            'سند حسابداری وام قابل شناسایی نیست؛ برای حفظ سوابق فقط عنوان را ویرایش کنید');
       }
       final accountId = loan['account_id'] as int;
       final root = Sqflite.firstIntValue(await txn.rawQuery(
-        "SELECT id FROM accounts WHERE name='وام‌ها و تسهیلات' AND type='liability' AND parent_id IS NOT NULL LIMIT 1"));
+          "SELECT id FROM accounts WHERE name='وام‌ها و تسهیلات' AND type='liability' AND parent_id IS NOT NULL LIMIT 1"));
       if (root == null) throw StateError('حساب وام‌ها و تسهیلات یافت نشد');
       final duplicate = Sqflite.firstIntValue(await txn.rawQuery(
-        "SELECT COUNT(*) FROM accounts WHERE name=? AND type='liability' AND parent_id=? AND id!=?",
-        [name, root, accountId])) ?? 0;
+              "SELECT COUNT(*) FROM accounts WHERE name=? AND type='liability' AND parent_id=? AND id!=?",
+              [name, root, accountId])) ??
+          0;
       if (duplicate > 0) throw StateError('وام دیگری با این عنوان وجود دارد');
-      await txn.update('accounts', {'name': name}, where: 'id = ?', whereArgs: [accountId]);
-      await txn.update('loans', {
-        'title': name,
-        'loan_kind': loanKind,
-        'principal_amount': principalAmount,
-        'total_interest': totalInterest,
-        'installment_amount': installmentAmount,
-        'installment_count': installmentCount,
-        'paid_installments': paidInstallments,
-        'period': period,
-        'received_at': receivedAt.toIso8601String(),
-        'first_due_date': firstDueDate.toIso8601String(),
-        'last_payment_date': lastPaymentDate?.toIso8601String(),
-      }, where: 'id = ?', whereArgs: [loanId]);
+      await txn.update('accounts', {'name': name},
+          where: 'id = ?', whereArgs: [accountId]);
+      await txn.update(
+          'loans',
+          {
+            'title': name,
+            'loan_kind': loanKind,
+            'principal_amount': principalAmount,
+            'total_interest': totalInterest,
+            'installment_amount': installmentAmount,
+            'installment_count': installmentCount,
+            'paid_installments': paidInstallments,
+            'period': period,
+            'received_at': receivedAt.toIso8601String(),
+            'first_due_date': firstDueDate.toIso8601String(),
+            'last_payment_date': lastPaymentDate?.toIso8601String(),
+          },
+          where: 'id = ?',
+          whereArgs: [loanId]);
       if (hasReceipt && paymentCount == 0) {
         final receiptId = receiptRows.single['id'] as int;
-        await txn.update('journal_transactions', {
-          'title': 'دریافت وام: '+name,
-          'amount': principalAmount,
-          'created_at': receivedAt.toIso8601String(),
-        }, where: 'id = ?', whereArgs: [receiptId]);
-        await txn.update('journal_entries', {
-          'debit': principalAmount, 'credit': 0,
-        }, where: 'transaction_id = ? AND account_id != ?', whereArgs: [receiptId, accountId]);
-        await txn.update('journal_entries', {
-          'debit': 0, 'credit': principalAmount,
-        }, where: 'transaction_id = ? AND account_id = ?', whereArgs: [receiptId, accountId]);
+        await txn.update(
+            'journal_transactions',
+            {
+              'title': 'دریافت وام: ' + name,
+              'amount': principalAmount,
+              'created_at': receivedAt.toIso8601String(),
+            },
+            where: 'id = ?',
+            whereArgs: [receiptId]);
+        await txn.update(
+            'journal_entries',
+            {
+              'debit': principalAmount,
+              'credit': 0,
+            },
+            where: 'transaction_id = ? AND account_id != ?',
+            whereArgs: [receiptId, accountId]);
+        await txn.update(
+            'journal_entries',
+            {
+              'debit': 0,
+              'credit': principalAmount,
+            },
+            where: 'transaction_id = ? AND account_id = ?',
+            whereArgs: [receiptId, accountId]);
         await _assertBalanced(txn, receiptId);
       }
       if (paymentCount == 0) {
-        final pp = principalAmount ~/ installmentCount, pr = principalAmount % installmentCount;
-        final ip = totalInterest ~/ installmentCount, ir = totalInterest % installmentCount;
-        final principals = List<int>.generate(installmentCount, (i) => pp + (i >= installmentCount - pr ? 1 : 0));
-        final interests = List<int>.generate(installmentCount, (i) => ip + (i >= installmentCount - ir ? 1 : 0));
+        final pp = principalAmount ~/ installmentCount,
+            pr = principalAmount % installmentCount;
+        final ip = totalInterest ~/ installmentCount,
+            ir = totalInterest % installmentCount;
+        final principals = List<int>.generate(
+            installmentCount, (i) => pp + (i >= installmentCount - pr ? 1 : 0));
+        final interests = List<int>.generate(
+            installmentCount, (i) => ip + (i >= installmentCount - ir ? 1 : 0));
         final opening = loanKind == 'existing'
             ? principals.skip(paidInstallments).fold<int>(0, (a, b) => a + b)
             : 0;
-        await txn.update('accounts', {'opening_balance': opening}, where: 'id = ?', whereArgs: [accountId]);
-        await txn.delete('loan_installments', where: 'loan_id = ?', whereArgs: [loanId]);
+        await txn.update('accounts', {'opening_balance': opening},
+            where: 'id = ?', whereArgs: [accountId]);
+        await txn.delete('loan_installments',
+            where: 'loan_id = ?', whereArgs: [loanId]);
         for (var i = 0; i < installmentCount; i++) {
           final paid = loanKind == 'existing' && i < paidInstallments;
           await txn.insert('loan_installments', {
-            'loan_id': loanId, 'installment_no': i + 1,
+            'loan_id': loanId,
+            'installment_no': i + 1,
             'due_date': _loanDueDate(firstDueDate, period, i).toIso8601String(),
-            'principal_due': principals[i], 'interest_due': interests[i],
+            'principal_due': principals[i],
+            'interest_due': interests[i],
             'paid_principal': paid ? principals[i] : 0,
             'paid_interest': paid ? interests[i] : 0,
             'status': paid ? 'paid' : 'pending',
           });
         }
       }
-      await txn.update('loans', {'status': 'active'}, where: 'id = ?', whereArgs: [loanId]);
+      await txn.update('loans', {'status': 'active'},
+          where: 'id = ?', whereArgs: [loanId]);
       if (journalCount > 0 && (!hasReceipt || paymentCount > 0)) {
         await txn.rawUpdate(
           "UPDATE journal_transactions SET title = ? WHERE id IN (SELECT e.transaction_id FROM journal_entries e WHERE e.account_id = ?) AND transaction_type = 'loan_received'",
-          ['دریافت وام: '+name, accountId],
+          ['دریافت وام: ' + name, accountId],
         );
       }
     });
@@ -2500,13 +3007,16 @@ class DarmaDatabase {
   Future<void> deleteLoan(int loanId) async {
     final db = await database;
     await db.transaction((txn) async {
-      final rows = await txn.query('loans', where: 'id = ?', whereArgs: [loanId], limit: 1);
+      final rows = await txn.query('loans',
+          where: 'id = ?', whereArgs: [loanId], limit: 1);
       if (rows.isEmpty) throw StateError('وام موردنظر پیدا نشد');
       final accountId = rows.first['account_id'] as int;
       final payments = Sqflite.firstIntValue(await txn.rawQuery(
-        'SELECT COUNT(*) FROM loan_payments WHERE loan_id = ?', [loanId])) ?? 0;
-      final entryRows = await txn.query(
-        'journal_entries', where: 'account_id = ?', whereArgs: [accountId]);
+              'SELECT COUNT(*) FROM loan_payments WHERE loan_id = ?',
+              [loanId])) ??
+          0;
+      final entryRows = await txn.query('journal_entries',
+          where: 'account_id = ?', whereArgs: [accountId]);
       if (payments > 0) {
         throw StateError('این وام سابقه پرداخت دارد و قابل حذف نیست');
       }
@@ -2535,20 +3045,25 @@ class DarmaDatabase {
           whereArgs: [receiptId],
         );
         final debit = receiptEntries.fold<int>(
-          0, (sum, row) => sum + (row['debit'] as num).toInt());
+            0, (sum, row) => sum + (row['debit'] as num).toInt());
         final credit = receiptEntries.fold<int>(
-          0, (sum, row) => sum + (row['credit'] as num).toInt());
+            0, (sum, row) => sum + (row['credit'] as num).toInt());
         if (receiptEntries.length != 2 ||
             debit != credit ||
-            receiptEntries.where((row) => row['account_id'] == accountId).length != 1) {
-          throw StateError('سند دریافت وام معتبر یا متوازن نیست؛ حذف انجام نشد');
+            receiptEntries
+                    .where((row) => row['account_id'] == accountId)
+                    .length !=
+                1) {
+          throw StateError(
+              'سند دریافت وام معتبر یا متوازن نیست؛ حذف انجام نشد');
         }
         await txn.delete('journal_entries',
-          where: 'transaction_id = ?', whereArgs: [receiptId]);
+            where: 'transaction_id = ?', whereArgs: [receiptId]);
         await txn.delete('journal_transactions',
-          where: 'id = ?', whereArgs: [receiptId]);
+            where: 'id = ?', whereArgs: [receiptId]);
       }
-      await txn.delete('loan_installments', where: 'loan_id = ?', whereArgs: [loanId]);
+      await txn.delete('loan_installments',
+          where: 'loan_id = ?', whereArgs: [loanId]);
       await txn.delete('loans', where: 'id = ?', whereArgs: [loanId]);
       await txn.delete('accounts', where: 'id = ?', whereArgs: [accountId]);
     });
@@ -2559,8 +3074,11 @@ class DarmaDatabase {
     required DateTime endDate,
   }) async {
     final db = await database;
-    final from = DateTime(startDate.year, startDate.month, startDate.day).toIso8601String();
-    final to = DateTime(endDate.year, endDate.month, endDate.day).add(const Duration(days: 1)).toIso8601String();
+    final from = DateTime(startDate.year, startDate.month, startDate.day)
+        .toIso8601String();
+    final to = DateTime(endDate.year, endDate.month, endDate.day)
+        .add(const Duration(days: 1))
+        .toIso8601String();
     final totals = (await db.rawQuery('''
       SELECT COALESCE(SUM(p.principal_amount),0) AS principal,
         COALESCE(SUM(p.interest_amount),0) AS interest,
@@ -2585,15 +3103,19 @@ class DarmaDatabase {
       FROM loans l JOIN loan_installments i ON i.loan_id=l.id
       GROUP BY l.id ORDER BY total_remaining DESC
     ''');
-    return {'principal_paid': (totals['principal'] as num).toInt(),
+    return {
+      'principal_paid': (totals['principal'] as num).toInt(),
       'interest_paid': (totals['interest'] as num).toInt(),
       'fees_paid': (totals['fees'] as num).toInt(),
       'payment_count': (totals['payment_count'] as num).toInt(),
-      'trend': trend, 'loans': remaining};
+      'trend': trend,
+      'loans': remaining
+    };
   }
 
-  Future<List<Map<String,Object?>>> getLoans({bool includeClosed=true}) async {
-    final db=await database;
+  Future<List<Map<String, Object?>>> getLoans(
+      {bool includeClosed = true}) async {
+    final db = await database;
     return db.rawQuery('''
       SELECT l.*,
       COALESCE((SELECT SUM(i.principal_due-i.paid_principal+i.interest_due-i.paid_interest) FROM loan_installments i WHERE i.loan_id=l.id),0) AS remaining_amount,
@@ -2604,12 +3126,14 @@ class DarmaDatabase {
       (SELECT MAX(i.due_date) FROM loan_installments i WHERE i.loan_id=l.id) AS final_due_date,
       (SELECT MIN(i.due_date) FROM loan_installments i WHERE i.loan_id=l.id AND i.status!='paid') AS next_due_date
       FROM loans l WHERE (?=1 OR l.status='active') ORDER BY l.status,l.first_due_date
-    ''',[includeClosed?1:0]);
+    ''', [includeClosed ? 1 : 0]);
   }
 
-  Future<List<Map<String,Object?>>> getLoanInstallments(int loanId) async {
-    final db=await database;
-    return db.rawQuery('SELECT i.*,i.principal_due-i.paid_principal AS remaining_principal,i.interest_due-i.paid_interest AS remaining_interest,i.principal_due-i.paid_principal+i.interest_due-i.paid_interest AS remaining_amount FROM loan_installments i WHERE i.loan_id=? ORDER BY i.installment_no',[loanId]);
+  Future<List<Map<String, Object?>>> getLoanInstallments(int loanId) async {
+    final db = await database;
+    return db.rawQuery(
+        'SELECT i.*,i.principal_due-i.paid_principal AS remaining_principal,i.interest_due-i.paid_interest AS remaining_interest,i.principal_due-i.paid_principal+i.interest_due-i.paid_interest AS remaining_amount FROM loan_installments i WHERE i.loan_id=? ORDER BY i.installment_no',
+        [loanId]);
   }
 
   /// Updates one unpaid installment while preserving the loan's total
@@ -2620,7 +3144,8 @@ class DarmaDatabase {
     required int interestAmount,
     required DateTime dueDate,
   }) async {
-    if (principalAmount < 0 || interestAmount < 0 ||
+    if (principalAmount < 0 ||
+        interestAmount < 0 ||
         principalAmount + interestAmount <= 0) {
       throw ArgumentError('مبلغ قسط باید معتبر و بزرگ‌تر از صفر باشد');
     }
@@ -2635,21 +3160,27 @@ class DarmaDatabase {
         throw StateError('وام یا قسط فعال پیدا نشد');
       }
       final current = rows.first;
-      if (current['status'] == 'paid') throw StateError('قسط پرداخت‌شده قابل تغییر نیست');
+      if (current['status'] == 'paid')
+        throw StateError('قسط پرداخت‌شده قابل تغییر نیست');
       final history = Sqflite.firstIntValue(await txn.rawQuery(
-        'SELECT COUNT(*) FROM loan_payments WHERE installment_id=?',
-        [installmentId])) ?? 0;
-      if (history > 0) throw StateError('برای تغییر مبلغ این قسط ابتدا باید پرداخت‌های آن اصلاح شوند');
+              'SELECT COUNT(*) FROM loan_payments WHERE installment_id=?',
+              [installmentId])) ??
+          0;
+      if (history > 0)
+        throw StateError(
+            'برای تغییر مبلغ این قسط ابتدا باید پرداخت‌های آن اصلاح شوند');
       final oldPrincipal = current['principal_due'] as int;
       final oldInterest = current['interest_due'] as int;
       final principalDelta = principalAmount - oldPrincipal;
       final interestDelta = interestAmount - oldInterest;
       final others = await txn.query('loan_installments',
-        where: "loan_id=? AND id!=? AND status!='paid'",
-        whereArgs: [current['loan_id'], installmentId],
-        orderBy: 'installment_no DESC', limit: 1);
+          where: "loan_id=? AND id!=? AND status!='paid'",
+          whereArgs: [current['loan_id'], installmentId],
+          orderBy: 'installment_no DESC',
+          limit: 1);
       if ((principalDelta != 0 || interestDelta != 0) && others.isEmpty) {
-        throw StateError('برای حفظ جمع کل قرارداد، قسط دیگری برای تعدیل وجود ندارد');
+        throw StateError(
+            'برای حفظ جمع کل قرارداد، قسط دیگری برای تعدیل وجود ندارد');
       }
       if (others.isNotEmpty) {
         final last = others.first;
@@ -2658,46 +3189,77 @@ class DarmaDatabase {
         if (nextPrincipal < (last['paid_principal'] as int) ||
             nextInterest < (last['paid_interest'] as int) ||
             nextPrincipal + nextInterest <= 0) {
-          throw StateError('مبلغ تعدیل‌شده قسط پایانی نمی‌تواند منفی یا کمتر از پرداخت قبلی باشد');
+          throw StateError(
+              'مبلغ تعدیل‌شده قسط پایانی نمی‌تواند منفی یا کمتر از پرداخت قبلی باشد');
         }
-        await txn.update('loan_installments', {
-          'principal_due': nextPrincipal,
-          'interest_due': nextInterest,
-        }, where: 'id=?', whereArgs: [last['id']]);
+        await txn.update(
+            'loan_installments',
+            {
+              'principal_due': nextPrincipal,
+              'interest_due': nextInterest,
+            },
+            where: 'id=?',
+            whereArgs: [last['id']]);
       }
-      await txn.update('loan_installments', {
-        'principal_due': principalAmount,
-        'interest_due': interestAmount,
-        'due_date': DateTime(dueDate.year, dueDate.month, dueDate.day, 12).toIso8601String(),
-      }, where: 'id=?', whereArgs: [installmentId]);
+      await txn.update(
+          'loan_installments',
+          {
+            'principal_due': principalAmount,
+            'interest_due': interestAmount,
+            'due_date': DateTime(dueDate.year, dueDate.month, dueDate.day, 12)
+                .toIso8601String(),
+          },
+          where: 'id=?',
+          whereArgs: [installmentId]);
     });
   }
 
-  Future<List<Map<String,Object?>>> getLoanPayments(int loanId) async {
-    final db=await database;
-    return db.rawQuery('SELECT p.*,t.title,t.fee,t.created_at,i.installment_no FROM loan_payments p JOIN journal_transactions t ON t.id=p.transaction_id JOIN loan_installments i ON i.id=p.installment_id WHERE p.loan_id=? ORDER BY p.paid_at DESC',[loanId]);
+  Future<List<Map<String, Object?>>> getLoanPayments(int loanId) async {
+    final db = await database;
+    return db.rawQuery(
+        'SELECT p.*,t.title,t.fee,t.created_at,i.installment_no FROM loan_payments p JOIN journal_transactions t ON t.id=p.transaction_id JOIN loan_installments i ON i.id=p.installment_id WHERE p.loan_id=? ORDER BY p.paid_at DESC',
+        [loanId]);
   }
 
-  Future<Map<String,Object?>> getLoanDashboard() async {
-    final db=await database;
-    final j=Jalali.fromDateTime(DateTime.now());
-    final from=Jalali(j.year,j.month,1).toDateTime().toIso8601String();
-    final to=(j.month==12?Jalali(j.year+1,1,1):Jalali(j.year,j.month+1,1)).toDateTime().toIso8601String();
-    final summary=(await db.rawQuery("SELECT COUNT(DISTINCT l.id) AS active_count,COALESCE(SUM(i.principal_due-i.paid_principal+i.interest_due-i.paid_interest),0) AS remaining_total FROM loans l JOIN loan_installments i ON i.loan_id=l.id WHERE l.status='active'")).first;
-    final month=(await db.rawQuery("SELECT COALESCE(SUM(i.principal_due-i.paid_principal+i.interest_due-i.paid_interest),0) AS amount,COUNT(*) AS installment_count FROM loan_installments i JOIN loans l ON l.id=i.loan_id WHERE l.status='active' AND i.status!='paid' AND i.due_date>=? AND i.due_date<?",[from,to])).first;
-    final next=await db.rawQuery("SELECT i.id AS installment_id,i.due_date,i.installment_no,i.principal_due-i.paid_principal+i.interest_due-i.paid_interest AS remaining_amount,l.id AS loan_id,l.title AS loan_title FROM loan_installments i JOIN loans l ON l.id=i.loan_id WHERE l.status='active' AND i.status!='paid' ORDER BY i.due_date,i.installment_no LIMIT 1");
+  Future<Map<String, Object?>> getLoanDashboard() async {
+    final db = await database;
+    final j = Jalali.fromDateTime(DateTime.now());
+    final from = Jalali(j.year, j.month, 1).toDateTime().toIso8601String();
+    final to = (j.month == 12
+            ? Jalali(j.year + 1, 1, 1)
+            : Jalali(j.year, j.month + 1, 1))
+        .toDateTime()
+        .toIso8601String();
+    final summary = (await db.rawQuery(
+            "SELECT COUNT(DISTINCT l.id) AS active_count,COALESCE(SUM(i.principal_due-i.paid_principal+i.interest_due-i.paid_interest),0) AS remaining_total FROM loans l JOIN loan_installments i ON i.loan_id=l.id WHERE l.status='active'"))
+        .first;
+    final month = (await db.rawQuery(
+            "SELECT COALESCE(SUM(i.principal_due-i.paid_principal+i.interest_due-i.paid_interest),0) AS amount,COUNT(*) AS installment_count FROM loan_installments i JOIN loans l ON l.id=i.loan_id WHERE l.status='active' AND i.status!='paid' AND i.due_date>=? AND i.due_date<?",
+            [from, to]))
+        .first;
+    final next = await db.rawQuery(
+        "SELECT i.id AS installment_id,i.due_date,i.installment_no,i.principal_due-i.paid_principal+i.interest_due-i.paid_interest AS remaining_amount,l.id AS loan_id,l.title AS loan_title FROM loan_installments i JOIN loans l ON l.id=i.loan_id WHERE l.status='active' AND i.status!='paid' ORDER BY i.due_date,i.installment_no LIMIT 1");
     final dueCounts = (await db.rawQuery("""
       SELECT COUNT(CASE WHEN date(i.due_date)<date('now','localtime') THEN 1 END) AS overdue_count,
         COUNT(CASE WHEN date(i.due_date)>=date('now','localtime') AND date(i.due_date)<=date('now','localtime','+7 days') THEN 1 END) AS due_soon_count
       FROM loan_installments i JOIN loans l ON l.id=i.loan_id
       WHERE l.status='active' AND i.status!='paid'
     """)).first;
-    return {'active_count':(summary['active_count'] as num?)?.toInt()??0,'remaining_total':(summary['remaining_total'] as num?)?.toInt()??0,'month_amount':(month['amount'] as num?)?.toInt()??0,'month_count':(month['installment_count'] as num?)?.toInt()??0,'overdue_count':(dueCounts['overdue_count'] as num?)?.toInt()??0,'due_soon_count':(dueCounts['due_soon_count'] as num?)?.toInt()??0,'next_installment':next.isEmpty?null:next.first};
+    return {
+      'active_count': (summary['active_count'] as num?)?.toInt() ?? 0,
+      'remaining_total': (summary['remaining_total'] as num?)?.toInt() ?? 0,
+      'month_amount': (month['amount'] as num?)?.toInt() ?? 0,
+      'month_count': (month['installment_count'] as num?)?.toInt() ?? 0,
+      'overdue_count': (dueCounts['overdue_count'] as num?)?.toInt() ?? 0,
+      'due_soon_count': (dueCounts['due_soon_count'] as num?)?.toInt() ?? 0,
+      'next_installment': next.isEmpty ? null : next.first
+    };
   }
 
-  Future<List<Map<String,Object?>>> getLoanInstallmentsOverview({String status='all',int? loanId}) async {
-    final db=await database;
-    final rows=await db.rawQuery('''
+  Future<List<Map<String, Object?>>> getLoanInstallmentsOverview(
+      {String status = 'all', int? loanId}) async {
+    final db = await database;
+    final rows = await db.rawQuery('''
       SELECT i.*,l.id AS loan_id,l.title AS loan_title,
       i.principal_due-i.paid_principal AS remaining_principal,
       i.interest_due-i.paid_interest AS remaining_interest,
@@ -2712,47 +3274,117 @@ class DarmaDatabase {
         OR (?='due_soon' AND i.status!='paid' AND date(i.due_date)>=date('now','localtime') AND date(i.due_date)<=date('now','localtime','+7 days'))
       )
       AND (? IS NULL OR l.id=?) ORDER BY i.due_date,l.title,i.installment_no
-    ''',[status,status,status,status,status,status,loanId,loanId]);
+    ''', [status, status, status, status, status, status, loanId, loanId]);
     return rows;
   }
 
-  Future<int> payLoanInstallment({required int installmentId,required int financialAccountId,required int principalAmount,required int interestAmount,int feeAmount=0,DateTime? paidAt}) async {
-    if(principalAmount<0||interestAmount<0||feeAmount<0||principalAmount+interestAmount<=0) throw ArgumentError('مبلغ پرداخت نامعتبر است');
-    final db=await database;
+  Future<int> payLoanInstallment(
+      {required int installmentId,
+      required int financialAccountId,
+      required int principalAmount,
+      required int interestAmount,
+      int feeAmount = 0,
+      DateTime? paidAt}) async {
+    if (principalAmount < 0 ||
+        interestAmount < 0 ||
+        feeAmount < 0 ||
+        principalAmount + interestAmount <= 0)
+      throw ArgumentError('مبلغ پرداخت نامعتبر است');
+    final db = await database;
     return db.transaction((txn) async {
-      await _validateAssetAccounts(txn,[financialAccountId]);
-      final financial = await txn.query('accounts', columns: ['name','account_kind'], where: 'id = ?', whereArgs: [financialAccountId], limit: 1);
-      if (financial.isEmpty || (financial.first['account_kind'] == null && financial.first['name'] != 'کیف پول نقدی')) throw StateError('حساب پرداخت‌کننده باید بانکی، نقدی یا کیف پول باشد');
-      final rows=await txn.rawQuery("SELECT i.*,l.id AS loan_id,l.title AS loan_title,l.account_id FROM loan_installments i JOIN loans l ON l.id=i.loan_id WHERE i.id=? AND l.status='active' LIMIT 1",[installmentId]);
-      if(rows.isEmpty) throw StateError('قسط موردنظر پیدا نشد');
-      final r=rows.first;
-      final pLeft=(r['principal_due'] as int)-(r['paid_principal'] as int);
-      final iLeft=(r['interest_due'] as int)-(r['paid_interest'] as int);
-      if(principalAmount>pLeft||interestAmount>iLeft) throw StateError('مبلغ پرداختی از مانده اصل یا سود قسط بیشتر است');
-      final date=(paidAt??DateTime.now()).toIso8601String();
-      final feeId=feeAmount>0?await _bankFeeAccountId(txn):null;
+      await _validateAssetAccounts(txn, [financialAccountId]);
+      final financial = await txn.query('accounts',
+          columns: ['name', 'account_kind'],
+          where: 'id = ?',
+          whereArgs: [financialAccountId],
+          limit: 1);
+      if (financial.isEmpty ||
+          (financial.first['account_kind'] == null &&
+              financial.first['name'] != 'کیف پول نقدی'))
+        throw StateError('حساب پرداخت‌کننده باید بانکی، نقدی یا کیف پول باشد');
+      final rows = await txn.rawQuery(
+          "SELECT i.*,l.id AS loan_id,l.title AS loan_title,l.account_id FROM loan_installments i JOIN loans l ON l.id=i.loan_id WHERE i.id=? AND l.status='active' LIMIT 1",
+          [installmentId]);
+      if (rows.isEmpty) throw StateError('قسط موردنظر پیدا نشد');
+      final r = rows.first;
+      final pLeft = (r['principal_due'] as int) - (r['paid_principal'] as int);
+      final iLeft = (r['interest_due'] as int) - (r['paid_interest'] as int);
+      if (principalAmount > pLeft || interestAmount > iLeft)
+        throw StateError('مبلغ پرداختی از مانده اصل یا سود قسط بیشتر است');
+      final date = (paidAt ?? DateTime.now()).toIso8601String();
+      final feeId = feeAmount > 0 ? await _bankFeeAccountId(txn) : null;
       int? interestId;
-      if(interestAmount>0){
-        final root=Sqflite.firstIntValue(await txn.rawQuery("SELECT id FROM accounts WHERE type='expense' AND parent_id IS NULL LIMIT 1"));
-        if(root==null) throw StateError('سرفصل هزینه‌ها یافت نشد');
-        interestId=Sqflite.firstIntValue(await txn.rawQuery("SELECT id FROM accounts WHERE name='سود تسهیلات' AND type='expense' AND parent_id=? LIMIT 1",[root]));
-        interestId??=await txn.insert('accounts',{'name':'سود تسهیلات','type':'expense','parent_id':root,'is_system':1,'created_at':date});
+      if (interestAmount > 0) {
+        final root = Sqflite.firstIntValue(await txn.rawQuery(
+            "SELECT id FROM accounts WHERE type='expense' AND parent_id IS NULL LIMIT 1"));
+        if (root == null) throw StateError('سرفصل هزینه‌ها یافت نشد');
+        interestId = Sqflite.firstIntValue(await txn.rawQuery(
+            "SELECT id FROM accounts WHERE name='سود تسهیلات' AND type='expense' AND parent_id=? LIMIT 1",
+            [root]));
+        interestId ??= await txn.insert('accounts', {
+          'name': 'سود تسهیلات',
+          'type': 'expense',
+          'parent_id': root,
+          'is_system': 1,
+          'created_at': date
+        });
       }
-      final total=principalAmount+interestAmount;
-      final tx=await txn.insert('journal_transactions',{'title':'پرداخت قسط '+(r['loan_title'] as String)+' - '+(r['installment_no'] as int).toString(),'amount':total,'fee':feeAmount,'kind':'expense','transaction_type':'loan_installment_payment','created_at':date});
-      await _insertJournalEntries(txn,tx,[
-        if(principalAmount>0) LedgerEntry(accountId:r['account_id'] as int,debit:principalAmount),
-        if(interestAmount>0) LedgerEntry(accountId:interestId!,debit:interestAmount),
-        if(feeAmount>0) LedgerEntry(accountId:feeId!,debit:feeAmount),
-        LedgerEntry(accountId:financialAccountId,credit:total+feeAmount)
+      final total = principalAmount + interestAmount;
+      final tx = await txn.insert('journal_transactions', {
+        'title': 'پرداخت قسط ' +
+            (r['loan_title'] as String) +
+            ' - ' +
+            (r['installment_no'] as int).toString(),
+        'amount': total,
+        'fee': feeAmount,
+        'kind': 'expense',
+        'transaction_type': 'loan_installment_payment',
+        'created_at': date
+      });
+      await _insertJournalEntries(txn, tx, [
+        if (principalAmount > 0)
+          LedgerEntry(
+              accountId: r['account_id'] as int, debit: principalAmount),
+        if (interestAmount > 0)
+          LedgerEntry(accountId: interestId!, debit: interestAmount),
+        if (feeAmount > 0) LedgerEntry(accountId: feeId!, debit: feeAmount),
+        LedgerEntry(accountId: financialAccountId, credit: total + feeAmount)
       ]);
-      await _assertBalanced(txn,tx);
-      final p=(r['paid_principal'] as int)+principalAmount, i=(r['paid_interest'] as int)+interestAmount;
-      final done=p==(r['principal_due'] as int)&&i==(r['interest_due'] as int);
-      await txn.update('loan_installments',{'paid_principal':p,'paid_interest':i,'status':done?'paid':'partial'},where:'id=?',whereArgs:[installmentId]);
-      final paymentId=await txn.insert('loan_payments',{'loan_id':r['loan_id'],'installment_id':installmentId,'transaction_id':tx,'principal_amount':principalAmount,'interest_amount':interestAmount,'fee_amount':feeAmount,'paid_at':date});
-      final left=Sqflite.firstIntValue(await txn.rawQuery("SELECT COUNT(*) FROM loan_installments WHERE loan_id=? AND status!='paid'",[r['loan_id']]))??0;
-      await txn.update('loans',{'last_payment_date':date,'status':left==0?'closed':'active'},where:'id=?',whereArgs:[r['loan_id']]);
+      await _assertBalanced(txn, tx);
+      final p = (r['paid_principal'] as int) + principalAmount,
+          i = (r['paid_interest'] as int) + interestAmount;
+      final done =
+          p == (r['principal_due'] as int) && i == (r['interest_due'] as int);
+      await txn.update(
+          'loan_installments',
+          {
+            'paid_principal': p,
+            'paid_interest': i,
+            'status': done ? 'paid' : 'partial'
+          },
+          where: 'id=?',
+          whereArgs: [installmentId]);
+      final paymentId = await txn.insert('loan_payments', {
+        'loan_id': r['loan_id'],
+        'installment_id': installmentId,
+        'transaction_id': tx,
+        'principal_amount': principalAmount,
+        'interest_amount': interestAmount,
+        'fee_amount': feeAmount,
+        'paid_at': date
+      });
+      final left = Sqflite.firstIntValue(await txn.rawQuery(
+              "SELECT COUNT(*) FROM loan_installments WHERE loan_id=? AND status!='paid'",
+              [r['loan_id']])) ??
+          0;
+      await txn.update(
+          'loans',
+          {
+            'last_payment_date': date,
+            'status': left == 0 ? 'closed' : 'active'
+          },
+          where: 'id=?',
+          whereArgs: [r['loan_id']]);
       return paymentId;
     });
   }
@@ -2766,32 +3398,44 @@ class DarmaDatabase {
     int interestDiscountAmount = 0,
     DateTime? paidAt,
   }) async {
-    if (feeAmount < 0 || interestDiscountAmount < 0) throw ArgumentError('مبالغ کارمزد و تخفیف نمی‌توانند منفی باشند');
+    if (feeAmount < 0 || interestDiscountAmount < 0)
+      throw ArgumentError('مبالغ کارمزد و تخفیف نمی‌توانند منفی باشند');
     final db = await database;
     return db.transaction((txn) async {
       await _validateAssetAccounts(txn, [financialAccountId]);
       final financial = await txn.query('accounts',
-        columns: ['name', 'account_kind'], where: 'id = ?',
-        whereArgs: [financialAccountId], limit: 1);
+          columns: ['name', 'account_kind'],
+          where: 'id = ?',
+          whereArgs: [financialAccountId],
+          limit: 1);
       if (financial.isEmpty ||
           (financial.first['account_kind'] == null &&
-           financial.first['name'] != 'کیف پول نقدی')) {
+              financial.first['name'] != 'کیف پول نقدی')) {
         throw StateError('حساب پرداخت‌کننده باید بانکی، نقدی یا کیف پول باشد');
       }
       final loans = await txn.query('loans',
-        where: "id = ? AND status = 'active'", whereArgs: [loanId], limit: 1);
+          where: "id = ? AND status = 'active'", whereArgs: [loanId], limit: 1);
       if (loans.isEmpty) throw StateError('وام فعال موردنظر پیدا نشد');
       final loan = loans.first;
       final installments = await txn.query('loan_installments',
-        where: "loan_id = ? AND status != 'paid'", whereArgs: [loanId],
-        orderBy: 'installment_no');
+          where: "loan_id = ? AND status != 'paid'",
+          whereArgs: [loanId],
+          orderBy: 'installment_no');
       if (installments.isEmpty) throw StateError('این وام قبلاً تسویه شده است');
 
       final date = (paidAt ?? DateTime.now()).toIso8601String();
-      final totalPrincipal = installments.fold<int>(0, (sum, row) =>
-        sum + (row['principal_due'] as int) - (row['paid_principal'] as int));
-      final totalInterest = installments.fold<int>(0, (sum, row) =>
-        sum + (row['interest_due'] as int) - (row['paid_interest'] as int));
+      final totalPrincipal = installments.fold<int>(
+          0,
+          (sum, row) =>
+              sum +
+              (row['principal_due'] as int) -
+              (row['paid_principal'] as int));
+      final totalInterest = installments.fold<int>(
+          0,
+          (sum, row) =>
+              sum +
+              (row['interest_due'] as int) -
+              (row['paid_interest'] as int));
       if (totalPrincipal + totalInterest <= 0) {
         throw StateError('مانده قابل پرداختی برای این وام وجود ندارد');
       }
@@ -2804,23 +3448,30 @@ class DarmaDatabase {
       int? interestId;
       if (netInterest > 0) {
         final root = Sqflite.firstIntValue(await txn.rawQuery(
-          "SELECT id FROM accounts WHERE type='expense' AND parent_id IS NULL LIMIT 1"));
+            "SELECT id FROM accounts WHERE type='expense' AND parent_id IS NULL LIMIT 1"));
         if (root == null) throw StateError('سرفصل هزینه‌ها یافت نشد');
         interestId = Sqflite.firstIntValue(await txn.rawQuery(
-          "SELECT id FROM accounts WHERE name='سود تسهیلات' AND type='expense' AND parent_id=? LIMIT 1",
-          [root]));
+            "SELECT id FROM accounts WHERE name='سود تسهیلات' AND type='expense' AND parent_id=? LIMIT 1",
+            [root]));
         interestId ??= await txn.insert('accounts', {
-          'name': 'سود تسهیلات', 'type': 'expense', 'parent_id': root,
-          'is_system': 1, 'created_at': date,
+          'name': 'سود تسهیلات',
+          'type': 'expense',
+          'parent_id': root,
+          'is_system': 1,
+          'created_at': date,
         });
       }
       var firstPaymentId = 0;
       var discountRemaining = interestDiscountAmount;
       for (var index = 0; index < installments.length; index++) {
         final row = installments[index];
-        final principal = (row['principal_due'] as int) - (row['paid_principal'] as int);
-        final contractualInterest = (row['interest_due'] as int) - (row['paid_interest'] as int);
-        final discount = discountRemaining < contractualInterest ? discountRemaining : contractualInterest;
+        final principal =
+            (row['principal_due'] as int) - (row['paid_principal'] as int);
+        final contractualInterest =
+            (row['interest_due'] as int) - (row['paid_interest'] as int);
+        final discount = discountRemaining < contractualInterest
+            ? discountRemaining
+            : contractualInterest;
         discountRemaining -= discount;
         final interest = contractualInterest - discount;
         final fee = index == 0 ? feeAmount : 0;
@@ -2828,44 +3479,77 @@ class DarmaDatabase {
         final amount = principal + interest;
         final tx = await txn.insert('journal_transactions', {
           'title': 'تسویه زودهنگام وام ${loan['title']} - قسط $no',
-          'amount': amount, 'fee': fee, 'kind': 'expense',
-          'transaction_type': 'loan_installment_payment', 'created_at': date,
+          'amount': amount,
+          'fee': fee,
+          'kind': 'expense',
+          'transaction_type': 'loan_installment_payment',
+          'created_at': date,
         });
         await _insertJournalEntries(txn, tx, [
-          if (principal > 0) LedgerEntry(accountId: loan['account_id'] as int, debit: principal),
-          if (interest > 0) LedgerEntry(accountId: interestId!, debit: interest),
+          if (principal > 0)
+            LedgerEntry(accountId: loan['account_id'] as int, debit: principal),
+          if (interest > 0)
+            LedgerEntry(accountId: interestId!, debit: interest),
           if (fee > 0) LedgerEntry(accountId: feeId!, debit: fee),
           LedgerEntry(accountId: financialAccountId, credit: amount + fee),
         ]);
         await _assertBalanced(txn, tx);
-        await txn.update('loan_installments', {
-          'paid_principal': row['principal_due'],
-          'paid_interest': row['interest_due'], 'status': 'paid',
-        }, where: 'id = ?', whereArgs: [row['id']]);
+        await txn.update(
+            'loan_installments',
+            {
+              'paid_principal': row['principal_due'],
+              'paid_interest': row['interest_due'],
+              'status': 'paid',
+            },
+            where: 'id = ?',
+            whereArgs: [row['id']]);
         final paymentId = await txn.insert('loan_payments', {
-          'loan_id': loanId, 'installment_id': row['id'], 'transaction_id': tx,
-          'principal_amount': principal, 'interest_amount': interest,
-          'fee_amount': fee, 'interest_discount_amount': discount, 'paid_at': date,
+          'loan_id': loanId,
+          'installment_id': row['id'],
+          'transaction_id': tx,
+          'principal_amount': principal,
+          'interest_amount': interest,
+          'fee_amount': fee,
+          'interest_discount_amount': discount,
+          'paid_at': date,
         });
         if (firstPaymentId == 0) firstPaymentId = paymentId;
       }
-      await txn.update('loans', {
-        'last_payment_date': date, 'status': 'closed',
-        'paid_installments': loan['installment_count'],
-      }, where: 'id = ?', whereArgs: [loanId]);
+      await txn.update(
+          'loans',
+          {
+            'last_payment_date': date,
+            'status': 'closed',
+            'paid_installments': loan['installment_count'],
+          },
+          where: 'id = ?',
+          whereArgs: [loanId]);
       return firstPaymentId;
     });
   }
 
-  Future<void> addLoanPaymentAttachment({required int paymentId,required String fileName,required String filePath,String? mimeType}) async {
-    if(fileName.trim().isEmpty||filePath.trim().isEmpty) throw ArgumentError('مشخصات پیوست نامعتبر است');
-    final db=await database;
-    await db.insert('loan_payment_attachments',{'payment_id':paymentId,'file_name':fileName.trim(),'file_path':filePath.trim(),'mime_type':mimeType,'created_at':DateTime.now().toIso8601String()});
+  Future<void> addLoanPaymentAttachment(
+      {required int paymentId,
+      required String fileName,
+      required String filePath,
+      String? mimeType}) async {
+    if (fileName.trim().isEmpty || filePath.trim().isEmpty)
+      throw ArgumentError('مشخصات پیوست نامعتبر است');
+    final db = await database;
+    await db.insert('loan_payment_attachments', {
+      'payment_id': paymentId,
+      'file_name': fileName.trim(),
+      'file_path': filePath.trim(),
+      'mime_type': mimeType,
+      'created_at': DateTime.now().toIso8601String()
+    });
   }
 
-  Future<List<Map<String,Object?>>> getLoanPaymentAttachments(int paymentId) async {
-    final db=await database;
-    return db.query('loan_payment_attachments',where:'payment_id=?',whereArgs:[paymentId],orderBy:'id');
+  Future<List<Map<String, Object?>>> getLoanPaymentAttachments(
+      int paymentId) async {
+    final db = await database;
+    return db.query('loan_payment_attachments',
+        where: 'payment_id=?', whereArgs: [paymentId], orderBy: 'id');
   }
 
   Future<void> deleteLoanPayment(int paymentId) async {
@@ -2886,7 +3570,8 @@ class DarmaDatabase {
         whereArgs: [transactionId],
         limit: 1,
       );
-      if (documents.isEmpty) throw StateError('سند حسابداری این پرداخت قابل شناسایی نیست');
+      if (documents.isEmpty)
+        throw StateError('سند حسابداری این پرداخت قابل شناسایی نیست');
       await _assertBalanced(txn, transactionId);
 
       final installmentId = payment['installment_id'] as int;
@@ -2896,7 +3581,8 @@ class DarmaDatabase {
         whereArgs: [installmentId, payment['loan_id']],
         limit: 1,
       );
-      if (installments.isEmpty) throw StateError('قسط مرتبط با پرداخت پیدا نشد');
+      if (installments.isEmpty)
+        throw StateError('قسط مرتبط با پرداخت پیدا نشد');
       final installment = installments.first;
       final principal = (installment['paid_principal'] as num).toInt() -
           (payment['principal_amount'] as num).toInt();
@@ -2914,12 +3600,17 @@ class DarmaDatabase {
               : 'partial';
 
       // Delete the payment first so its attachment rows are cascaded safely.
-      await txn.delete('loan_payments', where: 'id = ?', whereArgs: [paymentId]);
-      await txn.update('loan_installments', {
-        'paid_principal': principal,
-        'paid_interest': interest,
-        'status': status,
-      }, where: 'id = ?', whereArgs: [installmentId]);
+      await txn
+          .delete('loan_payments', where: 'id = ?', whereArgs: [paymentId]);
+      await txn.update(
+          'loan_installments',
+          {
+            'paid_principal': principal,
+            'paid_interest': interest,
+            'status': status,
+          },
+          where: 'id = ?',
+          whereArgs: [installmentId]);
       await txn.delete('journal_entries',
           where: 'transaction_id = ?', whereArgs: [transactionId]);
       await txn.delete('journal_transactions',
@@ -2927,22 +3618,29 @@ class DarmaDatabase {
 
       final loanId = payment['loan_id'] as int;
       final unpaidCount = Sqflite.firstIntValue(await txn.rawQuery(
-        "SELECT COUNT(*) FROM loan_installments WHERE loan_id = ? AND status != 'paid'",
-        [loanId],
-      )) ?? 0;
+            "SELECT COUNT(*) FROM loan_installments WHERE loan_id = ? AND status != 'paid'",
+            [loanId],
+          )) ??
+          0;
       final paidCount = Sqflite.firstIntValue(await txn.rawQuery(
-        "SELECT COUNT(*) FROM loan_installments WHERE loan_id = ? AND status = 'paid'",
-        [loanId],
-      )) ?? 0;
+            "SELECT COUNT(*) FROM loan_installments WHERE loan_id = ? AND status = 'paid'",
+            [loanId],
+          )) ??
+          0;
       final lastPayment = (await txn.rawQuery(
         'SELECT MAX(paid_at) AS last_payment_date FROM loan_payments WHERE loan_id = ?',
         [loanId],
-      )).first['last_payment_date'];
-      await txn.update('loans', {
-        'paid_installments': paidCount,
-        'last_payment_date': lastPayment,
-        'status': unpaidCount == 0 ? 'closed' : 'active',
-      }, where: 'id = ?', whereArgs: [loanId]);
+      ))
+          .first['last_payment_date'];
+      await txn.update(
+          'loans',
+          {
+            'paid_installments': paidCount,
+            'last_payment_date': lastPayment,
+            'status': unpaidCount == 0 ? 'closed' : 'active',
+          },
+          where: 'id = ?',
+          whereArgs: [loanId]);
     });
   }
 
@@ -2956,8 +3654,7 @@ class DarmaDatabase {
     final db = await database;
     final rows =
         await db.query('accounts', where: 'id = ?', whereArgs: [id], limit: 1);
-    if (rows.isEmpty || rows.first['is_system'] == 1)
-      throw StateError('حساب اصلی یا پیش‌فرض قابل حذف نیست');
+    if (rows.isEmpty) throw StateError('حساب موردنظر پیدا نشد');
     final used = Sqflite.firstIntValue(await db.rawQuery(
       'SELECT COUNT(*) FROM journal_entries WHERE account_id = ?',
       [id],
@@ -2967,15 +3664,21 @@ class DarmaDatabase {
       [id],
     ));
     final reconciliations = Sqflite.firstIntValue(await db.rawQuery(
-      'SELECT COUNT(*) FROM bank_reconciliations WHERE account_id = ?',
-      [id],
-    )) ?? 0;
+          'SELECT COUNT(*) FROM bank_reconciliations WHERE account_id = ?',
+          [id],
+        )) ??
+        0;
     final linkedGoals = Sqflite.firstIntValue(await db.rawQuery(
-      "SELECT COUNT(*) FROM financial_goals WHERE account_id = ?",
-      [id],
-    )) ?? 0;
-    if ((used ?? 0) > 0 || (children ?? 0) > 0 || reconciliations > 0 || linkedGoals > 0) {
-      throw StateError('این حساب سابقه مالی، مغایرت، هدف متصل یا زیرحساب دارد و قابل حذف نیست');
+          "SELECT COUNT(*) FROM financial_goals WHERE account_id = ?",
+          [id],
+        )) ??
+        0;
+    if ((used ?? 0) > 0 ||
+        (children ?? 0) > 0 ||
+        reconciliations > 0 ||
+        linkedGoals > 0) {
+      throw StateError(
+          'این حساب سابقه مالی، مغایرت، هدف متصل یا زیرحساب دارد و قابل حذف نیست');
     }
     await db.delete('accounts', where: 'id = ?', whereArgs: [id]);
   }
@@ -2986,23 +3689,42 @@ class DarmaDatabase {
     final db = await database;
     return db.transaction((txn) async {
       final duplicate = Sqflite.firstIntValue(await txn.rawQuery(
-        'SELECT COUNT(*) FROM credit_platforms WHERE name = ?', [normalized])) ?? 0;
+              'SELECT COUNT(*) FROM credit_platforms WHERE name = ?',
+              [normalized])) ??
+          0;
       if (duplicate > 0) throw StateError('این پلتفرم قبلاً ثبت شده است');
       var parentId = Sqflite.firstIntValue(await txn.rawQuery(
-        "SELECT id FROM accounts WHERE type='liability' AND name='خرید اعتباری' AND parent_id IS NOT NULL LIMIT 1"));
+          "SELECT id FROM accounts WHERE type='liability' AND name='خرید اعتباری' AND parent_id IS NOT NULL LIMIT 1"));
       if (parentId == null) {
         final rootId = Sqflite.firstIntValue(await txn.rawQuery(
-          "SELECT id FROM accounts WHERE type='liability' AND parent_id IS NULL LIMIT 1"));
+            "SELECT id FROM accounts WHERE type='liability' AND parent_id IS NULL LIMIT 1"));
         if (rootId == null) throw StateError('سرفصل بدهی‌ها پیدا نشد');
-        parentId = await txn.insert('accounts', {'name':'خرید اعتباری','type':'liability','parent_id':rootId,'created_at':DateTime.now().toIso8601String()});
+        parentId = await txn.insert('accounts', {
+          'name': 'خرید اعتباری',
+          'type': 'liability',
+          'parent_id': rootId,
+          'created_at': DateTime.now().toIso8601String()
+        });
       }
       final now = DateTime.now().toIso8601String();
-      final accountId = await txn.insert('accounts', {'name':normalized,'type':'liability','parent_id':parentId,'created_at':now});
-      return txn.insert('credit_platforms', {'name':normalized,'liability_account_id':accountId,'is_active':1,'created_at':now,'updated_at':now});
+      final accountId = await txn.insert('accounts', {
+        'name': normalized,
+        'type': 'liability',
+        'parent_id': parentId,
+        'created_at': now
+      });
+      return txn.insert('credit_platforms', {
+        'name': normalized,
+        'liability_account_id': accountId,
+        'is_active': 1,
+        'created_at': now,
+        'updated_at': now
+      });
     });
   }
 
-  Future<List<Map<String,Object?>>> getCreditPlatforms({bool activeOnly = false}) async {
+  Future<List<Map<String, Object?>>> getCreditPlatforms(
+      {bool activeOnly = false}) async {
     final db = await database;
     final where = activeOnly ? 'WHERE p.is_active=1' : '';
     return db.rawQuery('''SELECT p.id,p.name,p.is_active,p.liability_account_id,
@@ -3011,193 +3733,307 @@ class DarmaDatabase {
       FROM credit_platforms p $where ORDER BY p.is_active DESC,p.name COLLATE NOCASE''');
   }
 
-  Future<void> updateCreditPlatform({required int platformId, required String name, required bool isActive}) async {
+  Future<void> updateCreditPlatform(
+      {required int platformId,
+      required String name,
+      required bool isActive}) async {
     final normalized = name.trim();
     if (normalized.isEmpty) throw ArgumentError('نام پلتفرم الزامی است');
     final db = await database;
     await db.transaction((txn) async {
-      final rows = await txn.query('credit_platforms',where:'id=?',whereArgs:[platformId],limit:1);
+      final rows = await txn.query('credit_platforms',
+          where: 'id=?', whereArgs: [platformId], limit: 1);
       if (rows.isEmpty) throw StateError('پلتفرم پیدا نشد');
       final duplicate = Sqflite.firstIntValue(await txn.rawQuery(
-        'SELECT COUNT(*) FROM credit_platforms WHERE name=? AND id<>?', [normalized,platformId])) ?? 0;
-      if (duplicate > 0) throw StateError('نام این پلتفرم قبلاً استفاده شده است');
+              'SELECT COUNT(*) FROM credit_platforms WHERE name=? AND id<>?',
+              [normalized, platformId])) ??
+          0;
+      if (duplicate > 0)
+        throw StateError('نام این پلتفرم قبلاً استفاده شده است');
       final now = DateTime.now().toIso8601String();
-      await txn.update('credit_platforms',{'name':normalized,'is_active':isActive?1:0,'updated_at':now},where:'id=?',whereArgs:[platformId]);
-      await txn.update('accounts',{'name':normalized},where:'id=?',whereArgs:[rows.first['liability_account_id']]);
+      await txn.update(
+          'credit_platforms',
+          {
+            'name': normalized,
+            'is_active': isActive ? 1 : 0,
+            'updated_at': now
+          },
+          where: 'id=?',
+          whereArgs: [platformId]);
+      await txn.update('accounts', {'name': normalized},
+          where: 'id=?', whereArgs: [rows.first['liability_account_id']]);
     });
   }
 
   DateTime _creditPurchaseNextDate(DateTime date, String period) {
-    if (period == 'weekly') return date.add(const Duration(days:7));
+    if (period == 'weekly') return date.add(const Duration(days: 7));
     final index = date.year * 12 + date.month;
     final year = index ~/ 12;
     final month = index % 12 + 1;
-    final nextMonth = month == 12 ? DateTime(year+1,1,1) : DateTime(year,month+1,1);
-    final lastDay = nextMonth.subtract(const Duration(days:1)).day;
-    return DateTime(year,month,date.day > lastDay ? lastDay : date.day,date.hour,date.minute,date.second);
+    final nextMonth =
+        month == 12 ? DateTime(year + 1, 1, 1) : DateTime(year, month + 1, 1);
+    final lastDay = nextMonth.subtract(const Duration(days: 1)).day;
+    return DateTime(year, month, date.day > lastDay ? lastDay : date.day,
+        date.hour, date.minute, date.second);
   }
 
   List<Map<String, Object?>> _validateCreditInstallmentPlan(
-    int purchaseAmount, int installmentCount, DateTime firstDueDate, String period,
+    int purchaseAmount,
+    int installmentCount,
+    DateTime firstDueDate,
+    String period,
     List<Map<String, Object?>>? requestedPlan,
   ) {
-    final plan = requestedPlan ?? (() {
-      final base = purchaseAmount ~/ installmentCount;
-      var due = firstDueDate;
-      return List.generate(installmentCount, (i) {
-        final amount = i == installmentCount - 1 ? purchaseAmount - base * (installmentCount - 1) : base;
-        final row = <String, Object?>{'amount': amount, 'due_date': due};
-        due = _creditPurchaseNextDate(due, period);
-        return row;
-      });
-    })();
-    if (plan.length != installmentCount) throw ArgumentError('تعداد ردیف‌های برنامه اقساط با تعداد اقساط برابر نیست');
+    final plan = requestedPlan ??
+        (() {
+          final base = purchaseAmount ~/ installmentCount;
+          var due = firstDueDate;
+          return List.generate(installmentCount, (i) {
+            final amount = i == installmentCount - 1
+                ? purchaseAmount - base * (installmentCount - 1)
+                : base;
+            final row = <String, Object?>{'amount': amount, 'due_date': due};
+            due = _creditPurchaseNextDate(due, period);
+            return row;
+          });
+        })();
+    if (plan.length != installmentCount)
+      throw ArgumentError(
+          'تعداد ردیف‌های برنامه اقساط با تعداد اقساط برابر نیست');
     var total = 0;
     final normalized = <Map<String, Object?>>[];
     for (final row in plan) {
       final amount = (row['amount'] as num?)?.toInt() ?? 0;
       final rawDate = row['due_date'];
-      final due = rawDate is DateTime ? rawDate : DateTime.tryParse(rawDate?.toString() ?? '');
-      if (amount <= 0 || due == null) throw ArgumentError('مبلغ و تاریخ هر قسط باید معتبر باشد');
+      final due = rawDate is DateTime
+          ? rawDate
+          : DateTime.tryParse(rawDate?.toString() ?? '');
+      if (amount <= 0 || due == null)
+        throw ArgumentError('مبلغ و تاریخ هر قسط باید معتبر باشد');
       total += amount;
       normalized.add({'amount': amount, 'due_date': due});
     }
-    if (total != purchaseAmount) throw ArgumentError('مجموع اقساط باید دقیقاً برابر مبلغ خرید باشد');
+    if (total != purchaseAmount)
+      throw ArgumentError('مجموع اقساط باید دقیقاً برابر مبلغ خرید باشد');
     return normalized;
   }
 
   Future<int> createCreditPurchase({
-    required int platformId, required String title, required int purchaseAmount,
-    required int categoryAccountId, required int installmentCount,
-    required String period, required DateTime purchasedAt, required DateTime firstDueDate,
+    required int platformId,
+    required String title,
+    required int purchaseAmount,
+    required int categoryAccountId,
+    required int installmentCount,
+    required String period,
+    required DateTime purchasedAt,
+    required DateTime firstDueDate,
     List<Map<String, Object?>>? installmentPlan,
   }) async {
     final name = title.trim();
     if (name.isEmpty) throw ArgumentError('شرح خرید الزامی است');
-    if (purchaseAmount <= 0 || installmentCount <= 0 || purchaseAmount < installmentCount) throw ArgumentError('مبلغ و تعداد اقساط باید معتبر باشند');
-    if (period != 'monthly' && period != 'weekly') throw ArgumentError('دوره اقساط نامعتبر است');
+    if (purchaseAmount <= 0 ||
+        installmentCount <= 0 ||
+        purchaseAmount < installmentCount)
+      throw ArgumentError('مبلغ و تعداد اقساط باید معتبر باشند');
+    if (period != 'monthly' && period != 'weekly')
+      throw ArgumentError('دوره اقساط نامعتبر است');
     final db = await database;
     return db.transaction((txn) async {
-      final platforms = await txn.query('credit_platforms',where:'id=? AND is_active=1',whereArgs:[platformId],limit:1);
+      final platforms = await txn.query('credit_platforms',
+          where: 'id=? AND is_active=1', whereArgs: [platformId], limit: 1);
       if (platforms.isEmpty) throw StateError('پلتفرم فعال پیدا نشد');
-      final categories = await txn.query('accounts',where:"id=? AND type='expense' AND parent_id IS NOT NULL",whereArgs:[categoryAccountId],limit:1);
+      final categories = await txn.query('accounts',
+          where: "id=? AND type='expense' AND parent_id IS NOT NULL",
+          whereArgs: [categoryAccountId],
+          limit: 1);
       if (categories.isEmpty) throw StateError('دسته هزینه معتبر نیست');
-      final children = Sqflite.firstIntValue(await txn.rawQuery('SELECT COUNT(*) FROM accounts WHERE parent_id=?',[categoryAccountId])) ?? 0;
-      if (children > 0) throw StateError('برای خرید، حساب تفصیلی هزینه را انتخاب کنید');
+      final children = Sqflite.firstIntValue(await txn.rawQuery(
+              'SELECT COUNT(*) FROM accounts WHERE parent_id=?',
+              [categoryAccountId])) ??
+          0;
+      if (children > 0)
+        throw StateError('برای خرید، حساب تفصیلی هزینه را انتخاب کنید');
       final platform = platforms.first;
       final date = purchasedAt.toIso8601String();
-      final txId = await txn.insert('journal_transactions',{
-        'title':'خرید اعتباری: $name','amount':purchaseAmount,'fee':0,
-        'kind':'expense','transaction_type':'credit_purchase','created_at':date,
+      final txId = await txn.insert('journal_transactions', {
+        'title': 'خرید اعتباری: $name',
+        'amount': purchaseAmount,
+        'fee': 0,
+        'kind': 'expense',
+        'transaction_type': 'credit_purchase',
+        'created_at': date,
       });
-      await _insertJournalEntries(txn,txId,[
-        LedgerEntry(accountId:categoryAccountId,debit:purchaseAmount),
-        LedgerEntry(accountId:platform['liability_account_id'] as int,credit:purchaseAmount),
+      await _insertJournalEntries(txn, txId, [
+        LedgerEntry(accountId: categoryAccountId, debit: purchaseAmount),
+        LedgerEntry(
+            accountId: platform['liability_account_id'] as int,
+            credit: purchaseAmount),
       ]);
-      await _assertBalanced(txn,txId);
+      await _assertBalanced(txn, txId);
       final now = DateTime.now().toIso8601String();
-      final purchaseId = await txn.insert('credit_purchases',{
-        'platform_id':platformId,'title':name,'purchase_amount':purchaseAmount,
-        'category_account_id':categoryAccountId,'installment_count':installmentCount,
-        'period':period,'first_due_date':firstDueDate.toIso8601String(),
-        'purchased_at':date,'transaction_id':txId,'status':'active',
-        'created_at':now,'updated_at':now,
+      final purchaseId = await txn.insert('credit_purchases', {
+        'platform_id': platformId,
+        'title': name,
+        'purchase_amount': purchaseAmount,
+        'category_account_id': categoryAccountId,
+        'installment_count': installmentCount,
+        'period': period,
+        'first_due_date': firstDueDate.toIso8601String(),
+        'purchased_at': date,
+        'transaction_id': txId,
+        'status': 'active',
+        'created_at': now,
+        'updated_at': now,
       });
-      final plan = _validateCreditInstallmentPlan(purchaseAmount, installmentCount, firstDueDate, period, installmentPlan);
-      for (var i=0;i<plan.length;i++) {
-        await txn.insert('credit_purchase_installments',{
-          'purchase_id':purchaseId,'installment_no':i+1,'due_date':(plan[i]['due_date'] as DateTime).toIso8601String(),
-          'amount':plan[i]['amount'],'paid_amount':0,'status':'pending',
+      final plan = _validateCreditInstallmentPlan(purchaseAmount,
+          installmentCount, firstDueDate, period, installmentPlan);
+      for (var i = 0; i < plan.length; i++) {
+        await txn.insert('credit_purchase_installments', {
+          'purchase_id': purchaseId,
+          'installment_no': i + 1,
+          'due_date': (plan[i]['due_date'] as DateTime).toIso8601String(),
+          'amount': plan[i]['amount'],
+          'paid_amount': 0,
+          'status': 'pending',
         });
       }
       return purchaseId;
     });
   }
 
-  Future<List<Map<String,Object?>>> getCreditPurchases({String status='all',int? platformId}) async {
+  Future<List<Map<String, Object?>>> getCreditPurchases(
+      {String status = 'all', int? platformId}) async {
     final db = await database;
-    return db.rawQuery('''SELECT c.*,p.name AS platform_name,p.liability_account_id,
+    return db.rawQuery(
+        '''SELECT c.*,p.name AS platform_name,p.liability_account_id,
       COALESCE((SELECT SUM(i.paid_amount) FROM credit_purchase_installments i WHERE i.purchase_id=c.id),0) AS paid_amount,
       COALESCE((SELECT SUM(i.amount-i.paid_amount) FROM credit_purchase_installments i WHERE i.purchase_id=c.id),0) AS remaining_amount,
       (SELECT COUNT(*) FROM credit_purchase_installments i WHERE i.purchase_id=c.id AND i.paid_amount<i.amount) AS remaining_installments
       FROM credit_purchases c JOIN credit_platforms p ON p.id=c.platform_id
       WHERE (?='all' OR c.status=?) AND (? IS NULL OR c.platform_id=?)
-      ORDER BY c.purchased_at DESC,c.id DESC''',[status,status,platformId,platformId]);
+      ORDER BY c.purchased_at DESC,c.id DESC''',
+        [status, status, platformId, platformId]);
   }
 
-  Future<List<Map<String,Object?>>> getCreditPurchaseInstallments({String status='all',int? purchaseId,int? platformId}) async {
+  Future<List<Map<String, Object?>>> getCreditPurchaseInstallments(
+      {String status = 'all', int? purchaseId, int? platformId}) async {
     final db = await database;
-    return db.rawQuery('''SELECT i.*,c.title AS purchase_title,c.platform_id,p.name AS platform_name,
+    return db.rawQuery(
+        '''SELECT i.*,c.title AS purchase_title,c.platform_id,p.name AS platform_name,
       c.purchase_amount,c.status AS purchase_status,(i.amount-i.paid_amount) AS remaining_amount
       FROM credit_purchase_installments i JOIN credit_purchases c ON c.id=i.purchase_id
       JOIN credit_platforms p ON p.id=c.platform_id
       WHERE (?='all' OR i.status=?) AND (? IS NULL OR c.id=?) AND (? IS NULL OR c.platform_id=?)
-      ORDER BY i.due_date,p.name,c.title,i.installment_no''',[status,status,purchaseId,purchaseId,platformId,platformId]);
+      ORDER BY i.due_date,p.name,c.title,i.installment_no''',
+        [status, status, purchaseId, purchaseId, platformId, platformId]);
   }
 
   Future<int> payCreditPurchase({
-    required int purchaseId, required int amount, required int financialAccountId,
-    int feeAmount=0, DateTime? paidAt,
+    required int purchaseId,
+    required int amount,
+    required int financialAccountId,
+    int feeAmount = 0,
+    DateTime? paidAt,
   }) async {
-    if (amount<=0 || feeAmount<0) throw ArgumentError('مبلغ پرداخت یا کارمزد نامعتبر است');
+    if (amount <= 0 || feeAmount < 0)
+      throw ArgumentError('مبلغ پرداخت یا کارمزد نامعتبر است');
     final db = await database;
     return db.transaction((txn) async {
-      await _validateAssetAccounts(txn,[financialAccountId]);
+      await _validateAssetAccounts(txn, [financialAccountId]);
       final purchases = await txn.rawQuery('''SELECT c.*,p.liability_account_id
-        FROM credit_purchases c JOIN credit_platforms p ON p.id=c.platform_id WHERE c.id=?''',[purchaseId]);
+        FROM credit_purchases c JOIN credit_platforms p ON p.id=c.platform_id WHERE c.id=?''',
+          [purchaseId]);
       if (purchases.isEmpty) throw StateError('خرید اعتباری پیدا نشد');
       final purchase = purchases.first;
       final installments = await txn.query('credit_purchase_installments',
-        where:'purchase_id=? AND paid_amount<amount',whereArgs:[purchaseId],orderBy:'due_date,installment_no');
-      final remaining = installments.fold<int>(0,(sum,row)=>sum+(row['amount'] as int)-(row['paid_amount'] as int));
-      if (amount>remaining) throw StateError('مبلغ پرداخت از مانده خرید بیشتر است');
-      final financial = await txn.query('accounts',columns:['id','name','account_kind'],where:'id=?',whereArgs:[financialAccountId],limit:1);
-      if (financial.isEmpty || (financial.first['account_kind']==null && financial.first['name']!='کیف پول نقدی')) {
+          where: 'purchase_id=? AND paid_amount<amount',
+          whereArgs: [purchaseId],
+          orderBy: 'due_date,installment_no');
+      final remaining = installments.fold<int>(
+          0,
+          (sum, row) =>
+              sum + (row['amount'] as int) - (row['paid_amount'] as int));
+      if (amount > remaining)
+        throw StateError('مبلغ پرداخت از مانده خرید بیشتر است');
+      final financial = await txn.query('accounts',
+          columns: ['id', 'name', 'account_kind'],
+          where: 'id=?',
+          whereArgs: [financialAccountId],
+          limit: 1);
+      if (financial.isEmpty ||
+          (financial.first['account_kind'] == null &&
+              financial.first['name'] != 'کیف پول نقدی')) {
         throw StateError('حساب انتخابی باید بانکی، نقدی یا کیف پول باشد');
       }
       final date = (paidAt ?? DateTime.now()).toIso8601String();
-      final txId = await txn.insert('journal_transactions',{
-        'title':'پرداخت خرید اعتباری: ' + (purchase['title'] as String),'amount':amount,
-        'fee':feeAmount,'kind':'transfer','transaction_type':'credit_purchase_payment','created_at':date,
+      final txId = await txn.insert('journal_transactions', {
+        'title': 'پرداخت خرید اعتباری: ' + (purchase['title'] as String),
+        'amount': amount,
+        'fee': feeAmount,
+        'kind': 'transfer',
+        'transaction_type': 'credit_purchase_payment',
+        'created_at': date,
       });
       final entries = <LedgerEntry>[
-        LedgerEntry(accountId:purchase['liability_account_id'] as int,debit:amount),
-        if (feeAmount>0) LedgerEntry(accountId:await _bankFeeAccountId(txn),debit:feeAmount),
-        LedgerEntry(accountId:financialAccountId,credit:amount+feeAmount),
+        LedgerEntry(
+            accountId: purchase['liability_account_id'] as int, debit: amount),
+        if (feeAmount > 0)
+          LedgerEntry(
+              accountId: await _bankFeeAccountId(txn), debit: feeAmount),
+        LedgerEntry(accountId: financialAccountId, credit: amount + feeAmount),
       ];
-      await _insertJournalEntries(txn,txId,entries);
-      await _assertBalanced(txn,txId);
-      final paymentId = await txn.insert('credit_purchase_payments',{
-        'purchase_id':purchaseId,'transaction_id':txId,'amount':amount,
-        'fee_amount':feeAmount,'paid_at':date,
+      await _insertJournalEntries(txn, txId, entries);
+      await _assertBalanced(txn, txId);
+      final paymentId = await txn.insert('credit_purchase_payments', {
+        'purchase_id': purchaseId,
+        'transaction_id': txId,
+        'amount': amount,
+        'fee_amount': feeAmount,
+        'paid_at': date,
       });
       var left = amount;
       for (final installment in installments) {
-        if (left<=0) break;
-        final due = (installment['amount'] as int)-(installment['paid_amount'] as int);
-        final allocated = left<due ? left : due;
-        await txn.insert('credit_purchase_payment_allocations',{
-          'payment_id':paymentId,'installment_id':installment['id'],'amount':allocated,
+        if (left <= 0) break;
+        final due = (installment['amount'] as int) -
+            (installment['paid_amount'] as int);
+        final allocated = left < due ? left : due;
+        await txn.insert('credit_purchase_payment_allocations', {
+          'payment_id': paymentId,
+          'installment_id': installment['id'],
+          'amount': allocated,
         });
-        final newPaid = (installment['paid_amount'] as int)+allocated;
-        await txn.update('credit_purchase_installments',{
-          'paid_amount':newPaid,'status':newPaid==(installment['amount'] as int)?'paid':'partial',
-        },where:'id=?',whereArgs:[installment['id']]);
+        final newPaid = (installment['paid_amount'] as int) + allocated;
+        await txn.update(
+            'credit_purchase_installments',
+            {
+              'paid_amount': newPaid,
+              'status': newPaid == (installment['amount'] as int)
+                  ? 'paid'
+                  : 'partial',
+            },
+            where: 'id=?',
+            whereArgs: [installment['id']]);
         left -= allocated;
       }
-      await txn.update('credit_purchases',{
-        'status':remaining-amount==0?'settled':'partial','updated_at':date,
-      },where:'id=?',whereArgs:[purchaseId]);
+      await txn.update(
+          'credit_purchases',
+          {
+            'status': remaining - amount == 0 ? 'settled' : 'partial',
+            'updated_at': date,
+          },
+          where: 'id=?',
+          whereArgs: [purchaseId]);
       return paymentId;
     });
   }
 
-  Future<List<Map<String,Object?>>> getCreditPurchasePayments(int purchaseId) async {
+  Future<List<Map<String, Object?>>> getCreditPurchasePayments(
+      int purchaseId) async {
     final db = await database;
     return db.rawQuery('''SELECT p.*,t.title AS transaction_title,
       (SELECT COUNT(*) FROM credit_purchase_payment_allocations a WHERE a.payment_id=p.id) AS allocated_installment_count
       FROM credit_purchase_payments p JOIN journal_transactions t ON t.id=p.transaction_id
-      WHERE p.purchase_id=? ORDER BY p.paid_at DESC,p.id DESC''',[purchaseId]);
+      WHERE p.purchase_id=? ORDER BY p.paid_at DESC,p.id DESC''', [purchaseId]);
   }
 
   Future<void> deleteCreditPurchasePayment(int paymentId) async {
@@ -3218,7 +4054,8 @@ class DarmaDatabase {
         whereArgs: [transactionId],
         limit: 1,
       );
-      if (documents.isEmpty) throw StateError('سند حسابداری پرداخت قابل شناسایی نیست');
+      if (documents.isEmpty)
+        throw StateError('سند حسابداری پرداخت قابل شناسایی نیست');
       await _assertBalanced(txn, transactionId);
 
       final allocations = await txn.query(
@@ -3242,10 +4079,18 @@ class DarmaDatabase {
         final paid = (installment['paid_amount'] as num).toInt() - amount;
         if (paid < 0) throw StateError('تخصیص پرداخت با مانده قسط سازگار نیست');
         final due = (installment['amount'] as num).toInt();
-        await txn.update('credit_purchase_installments', {
-          'paid_amount': paid,
-          'status': paid == 0 ? 'pending' : paid == due ? 'paid' : 'partial',
-        }, where: 'id = ?', whereArgs: [installmentId]);
+        await txn.update(
+            'credit_purchase_installments',
+            {
+              'paid_amount': paid,
+              'status': paid == 0
+                  ? 'pending'
+                  : paid == due
+                      ? 'paid'
+                      : 'partial',
+            },
+            where: 'id = ?',
+            whereArgs: [installmentId]);
       }
 
       // Removing the payment cascades its allocations and attachment metadata.
@@ -3264,96 +4109,168 @@ class DarmaDatabase {
       ''', [purchaseId])).first;
       final remaining = (totals['remaining'] as num).toInt();
       final paid = (totals['paid'] as num).toInt();
-      final status = remaining == 0 ? 'settled' : paid > 0 ? 'partial' : 'active';
-      await txn.update('credit_purchases', {
-        'status': status,
-        'updated_at': DateTime.now().toIso8601String(),
-      }, where: 'id = ?', whereArgs: [purchaseId]);
+      final status = remaining == 0
+          ? 'settled'
+          : paid > 0
+              ? 'partial'
+              : 'active';
+      await txn.update(
+          'credit_purchases',
+          {
+            'status': status,
+            'updated_at': DateTime.now().toIso8601String(),
+          },
+          where: 'id = ?',
+          whereArgs: [purchaseId]);
     });
   }
 
-  Future<void> addCreditPurchasePaymentAttachment({required int paymentId,required String fileName,required String filePath,String? mimeType}) async {
-    if(fileName.trim().isEmpty || filePath.trim().isEmpty) throw ArgumentError('مشخصات پیوست نامعتبر است');
+  Future<void> addCreditPurchasePaymentAttachment(
+      {required int paymentId,
+      required String fileName,
+      required String filePath,
+      String? mimeType}) async {
+    if (fileName.trim().isEmpty || filePath.trim().isEmpty)
+      throw ArgumentError('مشخصات پیوست نامعتبر است');
     final db = await database;
-    await db.insert('credit_purchase_payment_attachments',{
-      'payment_id':paymentId,'file_name':fileName.trim(),'file_path':filePath.trim(),
-      'mime_type':mimeType,'created_at':DateTime.now().toIso8601String(),
+    await db.insert('credit_purchase_payment_attachments', {
+      'payment_id': paymentId,
+      'file_name': fileName.trim(),
+      'file_path': filePath.trim(),
+      'mime_type': mimeType,
+      'created_at': DateTime.now().toIso8601String(),
     });
   }
 
-  Future<List<Map<String,Object?>>> getCreditPurchasePaymentAttachments(int paymentId) async {
-    final db=await database;
+  Future<List<Map<String, Object?>>> getCreditPurchasePaymentAttachments(
+      int paymentId) async {
+    final db = await database;
     return db.query('credit_purchase_payment_attachments',
-      where:'payment_id=?',whereArgs:[paymentId],orderBy:'id');
+        where: 'payment_id=?', whereArgs: [paymentId], orderBy: 'id');
   }
 
   Future<void> updateCreditPurchase({
-    required int purchaseId, required int platformId, required String title, required int purchaseAmount,
-    required int categoryAccountId, required int installmentCount,
-    required String period, required DateTime purchasedAt, required DateTime firstDueDate,
+    required int purchaseId,
+    required int platformId,
+    required String title,
+    required int purchaseAmount,
+    required int categoryAccountId,
+    required int installmentCount,
+    required String period,
+    required DateTime purchasedAt,
+    required DateTime firstDueDate,
     List<Map<String, Object?>>? installmentPlan,
   }) async {
-    final name=title.trim();
-    if(name.isEmpty || purchaseAmount<=0 || installmentCount<=0 || purchaseAmount<installmentCount || (period!='monthly' && period!='weekly')) {
+    final name = title.trim();
+    if (name.isEmpty ||
+        purchaseAmount <= 0 ||
+        installmentCount <= 0 ||
+        purchaseAmount < installmentCount ||
+        (period != 'monthly' && period != 'weekly')) {
       throw ArgumentError('اطلاعات خرید معتبر نیست');
     }
-    final db=await database;
+    final db = await database;
     await db.transaction((txn) async {
-      final rows=await txn.query('credit_purchases',where:'id=?',whereArgs:[purchaseId],limit:1);
-      if(rows.isEmpty) throw StateError('خرید اعتباری پیدا نشد');
-      final purchase=rows.first;
-      final paymentCount=Sqflite.firstIntValue(await txn.rawQuery(
-        'SELECT COUNT(*) FROM credit_purchase_payments WHERE purchase_id=?',[purchaseId]))??0;
-      if(paymentCount>0) throw StateError('خرید دارای سابقه پرداخت است؛ تغییر مبلغ یا برنامه اقساط مجاز نیست');
-      final category=await txn.query('accounts',where:"id=? AND type='expense' AND parent_id IS NOT NULL",whereArgs:[categoryAccountId],limit:1);
-      if(category.isEmpty) throw StateError('دسته هزینه معتبر نیست');
-      final childCount=Sqflite.firstIntValue(await txn.rawQuery('SELECT COUNT(*) FROM accounts WHERE parent_id=?',[categoryAccountId]))??0;
-      if(childCount>0) throw StateError('حساب تفصیلی هزینه را انتخاب کنید');
-      final platform=await txn.query('credit_platforms',where:'id=?',whereArgs:[platformId],limit:1);
-      if(platform.isEmpty) throw StateError('پلتفرم خرید پیدا نشد');
-      final txId=purchase['transaction_id'] as int;
-      await txn.update('journal_transactions',{
-        'title':'خرید اعتباری: $name','amount':purchaseAmount,'created_at':purchasedAt.toIso8601String(),
-      },where:'id=?',whereArgs:[txId]);
-      await txn.delete('journal_entries',where:'transaction_id=?',whereArgs:[txId]);
-      await _insertJournalEntries(txn,txId,[
-        LedgerEntry(accountId:categoryAccountId,debit:purchaseAmount),
-        LedgerEntry(accountId:platform.first['liability_account_id'] as int,credit:purchaseAmount),
+      final rows = await txn.query('credit_purchases',
+          where: 'id=?', whereArgs: [purchaseId], limit: 1);
+      if (rows.isEmpty) throw StateError('خرید اعتباری پیدا نشد');
+      final purchase = rows.first;
+      final paymentCount = Sqflite.firstIntValue(await txn.rawQuery(
+              'SELECT COUNT(*) FROM credit_purchase_payments WHERE purchase_id=?',
+              [purchaseId])) ??
+          0;
+      if (paymentCount > 0)
+        throw StateError(
+            'خرید دارای سابقه پرداخت است؛ تغییر مبلغ یا برنامه اقساط مجاز نیست');
+      final category = await txn.query('accounts',
+          where: "id=? AND type='expense' AND parent_id IS NOT NULL",
+          whereArgs: [categoryAccountId],
+          limit: 1);
+      if (category.isEmpty) throw StateError('دسته هزینه معتبر نیست');
+      final childCount = Sqflite.firstIntValue(await txn.rawQuery(
+              'SELECT COUNT(*) FROM accounts WHERE parent_id=?',
+              [categoryAccountId])) ??
+          0;
+      if (childCount > 0) throw StateError('حساب تفصیلی هزینه را انتخاب کنید');
+      final platform = await txn.query('credit_platforms',
+          where: 'id=?', whereArgs: [platformId], limit: 1);
+      if (platform.isEmpty) throw StateError('پلتفرم خرید پیدا نشد');
+      final txId = purchase['transaction_id'] as int;
+      await txn.update(
+          'journal_transactions',
+          {
+            'title': 'خرید اعتباری: $name',
+            'amount': purchaseAmount,
+            'created_at': purchasedAt.toIso8601String(),
+          },
+          where: 'id=?',
+          whereArgs: [txId]);
+      await txn.delete('journal_entries',
+          where: 'transaction_id=?', whereArgs: [txId]);
+      await _insertJournalEntries(txn, txId, [
+        LedgerEntry(accountId: categoryAccountId, debit: purchaseAmount),
+        LedgerEntry(
+            accountId: platform.first['liability_account_id'] as int,
+            credit: purchaseAmount),
       ]);
-      await _assertBalanced(txn,txId);
-      await txn.delete('credit_purchase_installments',where:'purchase_id=?',whereArgs:[purchaseId]);
-      final plan = _validateCreditInstallmentPlan(purchaseAmount, installmentCount, firstDueDate, period, installmentPlan);
-      for (var i=0;i<plan.length;i++){
-        await txn.insert('credit_purchase_installments',{
-          'purchase_id':purchaseId,'installment_no':i+1,'due_date':(plan[i]['due_date'] as DateTime).toIso8601String(),
-          'amount':plan[i]['amount'],'paid_amount':0,'status':'pending',
+      await _assertBalanced(txn, txId);
+      await txn.delete('credit_purchase_installments',
+          where: 'purchase_id=?', whereArgs: [purchaseId]);
+      final plan = _validateCreditInstallmentPlan(purchaseAmount,
+          installmentCount, firstDueDate, period, installmentPlan);
+      for (var i = 0; i < plan.length; i++) {
+        await txn.insert('credit_purchase_installments', {
+          'purchase_id': purchaseId,
+          'installment_no': i + 1,
+          'due_date': (plan[i]['due_date'] as DateTime).toIso8601String(),
+          'amount': plan[i]['amount'],
+          'paid_amount': 0,
+          'status': 'pending',
         });
       }
-      await txn.update('credit_purchases',{
-        'title':name,'purchase_amount':purchaseAmount,'category_account_id':categoryAccountId,
-        'installment_count':installmentCount,'period':period,
-        'first_due_date':firstDueDate.toIso8601String(),'purchased_at':purchasedAt.toIso8601String(),
-        'platform_id':platformId,'status':'active','updated_at':DateTime.now().toIso8601String(),
-      },where:'id=?',whereArgs:[purchaseId]);
+      await txn.update(
+          'credit_purchases',
+          {
+            'title': name,
+            'purchase_amount': purchaseAmount,
+            'category_account_id': categoryAccountId,
+            'installment_count': installmentCount,
+            'period': period,
+            'first_due_date': firstDueDate.toIso8601String(),
+            'purchased_at': purchasedAt.toIso8601String(),
+            'platform_id': platformId,
+            'status': 'active',
+            'updated_at': DateTime.now().toIso8601String(),
+          },
+          where: 'id=?',
+          whereArgs: [purchaseId]);
     });
   }
 
   Future<void> deleteCreditPurchase(int purchaseId) async {
     final db = await database;
     await db.transaction((txn) async {
-      final rows = await txn.query('credit_purchases',where:'id=?',whereArgs:[purchaseId],limit:1);
+      final rows = await txn.query('credit_purchases',
+          where: 'id=?', whereArgs: [purchaseId], limit: 1);
       if (rows.isEmpty) throw StateError('خرید اعتباری پیدا نشد');
       final payments = Sqflite.firstIntValue(await txn.rawQuery(
-        'SELECT COUNT(*) FROM credit_purchase_payments WHERE purchase_id=?',[purchaseId])) ?? 0;
-      if (payments>0) throw StateError('این خرید سابقه پرداخت دارد و برای حفظ اسناد حسابداری قابل حذف نیست');
+              'SELECT COUNT(*) FROM credit_purchase_payments WHERE purchase_id=?',
+              [purchaseId])) ??
+          0;
+      if (payments > 0)
+        throw StateError(
+            'این خرید سابقه پرداخت دارد و برای حفظ اسناد حسابداری قابل حذف نیست');
       final txId = rows.first['transaction_id'] as int;
-      await txn.delete('credit_purchases',where:'id=?',whereArgs:[purchaseId]);
-      await txn.delete('journal_entries',where:'transaction_id=?',whereArgs:[txId]);
-      await txn.delete('journal_transactions',where:'id=?',whereArgs:[txId]);
+      await txn
+          .delete('credit_purchases', where: 'id=?', whereArgs: [purchaseId]);
+      await txn.delete('journal_entries',
+          where: 'transaction_id=?', whereArgs: [txId]);
+      await txn
+          .delete('journal_transactions', where: 'id=?', whereArgs: [txId]);
     });
   }
 
-  Future<Map<String,Object?>> getCreditPurchaseSummary() async {
+  Future<Map<String, Object?>> getCreditPurchaseSummary() async {
     final db = await database;
     final rows = await db.rawQuery('''SELECT
       COALESCE(SUM(i.amount-i.paid_amount),0) AS remaining_amount,
@@ -3361,12 +4278,12 @@ class DarmaDatabase {
       COALESCE(SUM(CASE WHEN i.paid_amount<i.amount AND date(i.due_date)<date('now','localtime') THEN 1 ELSE 0 END),0) AS overdue_count,
       COALESCE(SUM(CASE WHEN i.paid_amount<i.amount AND date(i.due_date)>=date('now','localtime') AND date(i.due_date)<=date('now','localtime','+7 day') THEN 1 ELSE 0 END),0) AS due_soon_count
       FROM credit_purchase_installments i JOIN credit_purchases c ON c.id=i.purchase_id WHERE c.status!='cancelled' ''');
-    return rows.isEmpty ? <String,Object?>{} : rows.first;
+    return rows.isEmpty ? <String, Object?>{} : rows.first;
   }
 
-
   Future<List<Map<String, Object?>>> getBudgetAccounts(String type) async {
-    if (type != 'expense' && type != 'income') throw ArgumentError('نوع بودجه نامعتبر است');
+    if (type != 'expense' && type != 'income')
+      throw ArgumentError('نوع بودجه نامعتبر است');
     final db = await database;
     return db.rawQuery('''
       SELECT a.id, a.name, a.parent_id,
@@ -3384,7 +4301,10 @@ class DarmaDatabase {
   DateTime _budgetNextMonthStart(String key) {
     final parts = key.split('-');
     var year = int.parse(parts[0]), month = int.parse(parts[1]) + 1;
-    if (month > 12) { month = 1; year++; }
+    if (month > 12) {
+      month = 1;
+      year++;
+    }
     return Jalali(year, month, 1).toDateTime();
   }
 
@@ -3410,16 +4330,24 @@ class DarmaDatabase {
         JOIN journal_transactions t ON t.id=e.transaction_id
         WHERE t.created_at >= ? AND t.created_at < ?
       ''', [row['account_id'], row['account_type'], start, end]);
-      result.add({...row, 'actual': (actual.first['actual'] as num?)?.toInt() ?? 0});
+      result.add(
+          {...row, 'actual': (actual.first['actual'] as num?)?.toInt() ?? 0});
     }
     return result;
   }
 
-  Future<void> saveMonthlyBudget({required String monthKey, required int accountId, required int amount, String? note}) async {
+  Future<void> saveMonthlyBudget(
+      {required String monthKey,
+      required int accountId,
+      required int amount,
+      String? note}) async {
     if (amount <= 0) throw ArgumentError('مبلغ بودجه باید بیشتر از صفر باشد');
     final db = await database;
     await db.transaction((txn) async {
-      final account = await txn.query('accounts', where: "id=? AND type IN ('expense','income')", whereArgs: [accountId], limit: 1);
+      final account = await txn.query('accounts',
+          where: "id=? AND type IN ('expense','income')",
+          whereArgs: [accountId],
+          limit: 1);
       if (account.isEmpty) throw StateError('سرفصل انتخاب‌شده معتبر نیست');
       final overlap = Sqflite.firstIntValue(await txn.rawQuery('''
         WITH RECURSIVE descendants(id) AS (
@@ -3433,18 +4361,35 @@ class DarmaDatabase {
         WHERE b.month_key = ? AND b.account_id != ?
           AND b.account_id IN (SELECT id FROM descendants UNION SELECT id FROM ancestors WHERE id IS NOT NULL)
       ''', [accountId, accountId, monthKey, accountId])) ?? 0;
-      if (overlap > 0) throw StateError('برای جلوگیری از دوباره‌شماری، بودجه سرفصل والد و زیرمجموعه آن را هم‌زمان ثبت نکنید');
-      final rows = await txn.query('budgets', where: 'month_key=? AND account_id=?', whereArgs: [monthKey, accountId], limit: 1);
+      if (overlap > 0)
+        throw StateError(
+            'برای جلوگیری از دوباره‌شماری، بودجه سرفصل والد و زیرمجموعه آن را هم‌زمان ثبت نکنید');
+      final rows = await txn.query('budgets',
+          where: 'month_key=? AND account_id=?',
+          whereArgs: [monthKey, accountId],
+          limit: 1);
       final now = DateTime.now().toIso8601String();
       if (rows.isEmpty) {
-        await txn.insert('budgets', {'month_key':monthKey,'account_id':accountId,'amount':amount,'created_at':now,'updated_at':now});
+        await txn.insert('budgets', {
+          'month_key': monthKey,
+          'account_id': accountId,
+          'amount': amount,
+          'created_at': now,
+          'updated_at': now
+        });
       } else {
-        await txn.update('budgets', {'amount':amount,'updated_at':now}, where:'id=?', whereArgs:[rows.first['id']]);
+        await txn.update('budgets', {'amount': amount, 'updated_at': now},
+            where: 'id=?', whereArgs: [rows.first['id']]);
       }
       await txn.insert('budget_history', {
-        'month_key':monthKey,'account_id':accountId,'action':rows.isEmpty?'create':'update',
-        'amount':amount,'old_amount':rows.isEmpty?null:rows.first['amount'],'new_amount':amount,
-        'note':note,'created_at':now,
+        'month_key': monthKey,
+        'account_id': accountId,
+        'action': rows.isEmpty ? 'create' : 'update',
+        'amount': amount,
+        'old_amount': rows.isEmpty ? null : rows.first['amount'],
+        'new_amount': amount,
+        'note': note,
+        'created_at': now,
       });
     });
   }
@@ -3452,25 +4397,45 @@ class DarmaDatabase {
   Future<void> deleteMonthlyBudget(int budgetId) async {
     final db = await database;
     await db.transaction((txn) async {
-      final rows = await txn.query('budgets', where:'id=?', whereArgs:[budgetId], limit:1);
+      final rows = await txn.query('budgets',
+          where: 'id=?', whereArgs: [budgetId], limit: 1);
       if (rows.isEmpty) return;
       final row = rows.first, now = DateTime.now().toIso8601String();
-      await txn.insert('budget_history', {'month_key':row['month_key'],'account_id':row['account_id'],
-        'action':'delete','amount':row['amount'],'old_amount':row['amount'],'new_amount':0,'created_at':now});
-      await txn.delete('budgets', where:'id=?', whereArgs:[budgetId]);
+      await txn.insert('budget_history', {
+        'month_key': row['month_key'],
+        'account_id': row['account_id'],
+        'action': 'delete',
+        'amount': row['amount'],
+        'old_amount': row['amount'],
+        'new_amount': 0,
+        'created_at': now
+      });
+      await txn.delete('budgets', where: 'id=?', whereArgs: [budgetId]);
     });
   }
 
-  Future<void> transferMonthlyBudget({required String monthKey, required int fromAccountId, required int toAccountId, required int amount}) async {
-    if (fromAccountId == toAccountId || amount <= 0) throw ArgumentError('مبدأ، مقصد و مبلغ انتقال را بررسی کنید');
+  Future<void> transferMonthlyBudget(
+      {required String monthKey,
+      required int fromAccountId,
+      required int toAccountId,
+      required int amount}) async {
+    if (fromAccountId == toAccountId || amount <= 0)
+      throw ArgumentError('مبدأ، مقصد و مبلغ انتقال را بررسی کنید');
     final db = await database;
     await db.transaction((txn) async {
-      final sourceRows = await txn.query('budgets', where:'month_key=? AND account_id=?', whereArgs:[monthKey,fromAccountId], limit:1);
-      if (sourceRows.isEmpty) throw StateError('برای سرفصل مبدأ بودجه‌ای ثبت نشده است');
+      final sourceRows = await txn.query('budgets',
+          where: 'month_key=? AND account_id=?',
+          whereArgs: [monthKey, fromAccountId],
+          limit: 1);
+      if (sourceRows.isEmpty)
+        throw StateError('برای سرفصل مبدأ بودجه‌ای ثبت نشده است');
       final source = sourceRows.first, sourceAmount = source['amount'] as int;
-      if (amount > sourceAmount) throw StateError('مبلغ انتقال از بودجه مبدأ بیشتر است');
-      final accounts = await txn.query('accounts', where:'id IN (?,?)', whereArgs:[fromAccountId,toAccountId]);
-      if (accounts.length != 2 || accounts[0]['type'] != accounts[1]['type']) throw StateError('انتقال فقط بین سرفصل‌های هم‌نوع مجاز است');
+      if (amount > sourceAmount)
+        throw StateError('مبلغ انتقال از بودجه مبدأ بیشتر است');
+      final accounts = await txn.query('accounts',
+          where: 'id IN (?,?)', whereArgs: [fromAccountId, toAccountId]);
+      if (accounts.length != 2 || accounts[0]['type'] != accounts[1]['type'])
+        throw StateError('انتقال فقط بین سرفصل‌های هم‌نوع مجاز است');
       final hierarchyOverlap = Sqflite.firstIntValue(await txn.rawQuery('''
         WITH RECURSIVE descendants(id) AS (
           SELECT id FROM accounts WHERE id = ?
@@ -3483,31 +4448,62 @@ class DarmaDatabase {
           SELECT id FROM descendants UNION SELECT id FROM ancestors WHERE id IS NOT NULL
         ) WHERE id = ?
       ''', [fromAccountId, fromAccountId, toAccountId])) ?? 0;
-      if (hierarchyOverlap > 0) throw StateError('انتقال بین سرفصل والد و زیرمجموعه مجاز نیست');
-      final targets = await txn.query('budgets', where:'month_key=? AND account_id=?', whereArgs:[monthKey,toAccountId], limit:1);
+      if (hierarchyOverlap > 0)
+        throw StateError('انتقال بین سرفصل والد و زیرمجموعه مجاز نیست');
+      final targets = await txn.query('budgets',
+          where: 'month_key=? AND account_id=?',
+          whereArgs: [monthKey, toAccountId],
+          limit: 1);
       final targetOld = targets.isEmpty ? 0 : targets.first['amount'] as int;
-      final sourceNew = sourceAmount - amount, now = DateTime.now().toIso8601String();
+      final sourceNew = sourceAmount - amount,
+          now = DateTime.now().toIso8601String();
       if (sourceNew == 0) {
-        await txn.delete('budgets', where:'id=?', whereArgs:[source['id']]);
+        await txn.delete('budgets', where: 'id=?', whereArgs: [source['id']]);
       } else {
-        await txn.update('budgets', {'amount':sourceNew,'updated_at':now}, where:'id=?', whereArgs:[source['id']]);
+        await txn.update('budgets', {'amount': sourceNew, 'updated_at': now},
+            where: 'id=?', whereArgs: [source['id']]);
       }
       if (targets.isEmpty) {
-        await txn.insert('budgets', {'month_key':monthKey,'account_id':toAccountId,'amount':targetOld+amount,'created_at':now,'updated_at':now});
+        await txn.insert('budgets', {
+          'month_key': monthKey,
+          'account_id': toAccountId,
+          'amount': targetOld + amount,
+          'created_at': now,
+          'updated_at': now
+        });
       } else {
-        await txn.update('budgets', {'amount':targetOld+amount,'updated_at':now}, where:'id=?', whereArgs:[targets.first['id']]);
+        await txn.update(
+            'budgets', {'amount': targetOld + amount, 'updated_at': now},
+            where: 'id=?', whereArgs: [targets.first['id']]);
       }
-      await txn.insert('budget_history', {'month_key':monthKey,'account_id':fromAccountId,'action':'transfer_out','amount':amount,'old_amount':sourceAmount,'new_amount':sourceNew,'created_at':now});
-      await txn.insert('budget_history', {'month_key':monthKey,'account_id':toAccountId,'action':'transfer_in','amount':amount,'old_amount':targetOld,'new_amount':targetOld+amount,'created_at':now});
+      await txn.insert('budget_history', {
+        'month_key': monthKey,
+        'account_id': fromAccountId,
+        'action': 'transfer_out',
+        'amount': amount,
+        'old_amount': sourceAmount,
+        'new_amount': sourceNew,
+        'created_at': now
+      });
+      await txn.insert('budget_history', {
+        'month_key': monthKey,
+        'account_id': toAccountId,
+        'action': 'transfer_in',
+        'amount': amount,
+        'old_amount': targetOld,
+        'new_amount': targetOld + amount,
+        'created_at': now
+      });
     });
   }
 
   Future<List<Map<String, Object?>>> getBudgetHistory(String monthKey) async {
     final db = await database;
-    return db.rawQuery('''SELECT h.*, a.name AS account_name FROM budget_history h
-      LEFT JOIN accounts a ON a.id=h.account_id WHERE h.month_key=? ORDER BY h.id DESC''', [monthKey]);
+    return db.rawQuery(
+        '''SELECT h.*, a.name AS account_name FROM budget_history h
+      LEFT JOIN accounts a ON a.id=h.account_id WHERE h.month_key=? ORDER BY h.id DESC''',
+        [monthKey]);
   }
-
 
   Future<int> createFinancialGoal({
     required String title,
@@ -3518,22 +4514,30 @@ class DarmaDatabase {
     String? note,
   }) async {
     final cleanTitle = title.trim();
-    if (cleanTitle.isEmpty || targetAmount <= 0 || manualProgress != 0 || accountId == null) {
-      throw ArgumentError('عنوان، مبلغ هدف و حساب اختصاصی الزامی است؛ پیشرفت دستی پشتیبانی نمی‌شود');
+    if (cleanTitle.isEmpty ||
+        targetAmount <= 0 ||
+        manualProgress != 0 ||
+        accountId == null) {
+      throw ArgumentError(
+          'عنوان، مبلغ هدف و حساب اختصاصی الزامی است؛ پیشرفت دستی پشتیبانی نمی‌شود');
     }
     final db = await database;
     final duplicate = Sqflite.firstIntValue(await db.rawQuery(
-      'SELECT COUNT(*) FROM financial_goals WHERE account_id=?',
-      [accountId],
-    )) ?? 0;
-    if (duplicate > 0) throw ArgumentError('این حساب قبلاً به یک هدف مالی متصل شده است');
+          'SELECT COUNT(*) FROM financial_goals WHERE account_id=?',
+          [accountId],
+        )) ??
+        0;
+    if (duplicate > 0)
+      throw ArgumentError('این حساب قبلاً به یک هدف مالی متصل شده است');
     final rows = await db.rawQuery("""
       SELECT a.id FROM accounts a
       WHERE a.id=? AND a.type='asset' AND a.parent_id IS NOT NULL
         AND a.account_kind IN ('bank','cash','wallet','other')
         AND NOT EXISTS (SELECT 1 FROM accounts c WHERE c.parent_id=a.id)
     """, [accountId]);
-    if (rows.isEmpty) throw ArgumentError('حساب هدف باید یک حساب بانکی، صندوق یا کیف پول نهایی باشد');
+    if (rows.isEmpty)
+      throw ArgumentError(
+          'حساب هدف باید یک حساب بانکی، صندوق یا کیف پول نهایی باشد');
     final now = DateTime.now().toIso8601String();
     return db.insert('financial_goals', {
       'title': cleanTitle,
@@ -3558,45 +4562,65 @@ class DarmaDatabase {
     String? note,
   }) async {
     final cleanTitle = title.trim();
-    if (cleanTitle.isEmpty || targetAmount <= 0 || manualProgress != 0 || accountId == null) {
-      throw ArgumentError('عنوان، مبلغ هدف و حساب اختصاصی الزامی است؛ پیشرفت دستی پشتیبانی نمی‌شود');
+    if (cleanTitle.isEmpty ||
+        targetAmount <= 0 ||
+        manualProgress != 0 ||
+        accountId == null) {
+      throw ArgumentError(
+          'عنوان، مبلغ هدف و حساب اختصاصی الزامی است؛ پیشرفت دستی پشتیبانی نمی‌شود');
     }
     final db = await database;
-    final oldGoal=await db.query('financial_goals',where:'id=?',whereArgs:[goalId],limit:1);
-    if(oldGoal.isEmpty) throw StateError('هدف مالی پیدا نشد');
-    final oldAccountId=oldGoal.first['account_id'] as int?;
-    if(oldAccountId!=accountId && oldAccountId!=null){
-      final oldBalance=Sqflite.firstIntValue(await db.rawQuery(
-        'SELECT COALESCE(a.opening_balance,0)+COALESCE((SELECT SUM(e.debit-e.credit) FROM journal_entries e WHERE e.account_id=a.id),0) FROM accounts a WHERE a.id=?',
-        [oldAccountId],
-      ))??0;
-      if(oldBalance!=0) throw StateError('ابتدا موجودی حساب قبلی هدف را به حساب دیگری منتقل کنید');
-      final oldEntries=Sqflite.firstIntValue(await db.rawQuery(
-        'SELECT COUNT(*) FROM journal_entries WHERE account_id=?',[oldAccountId],
-      ))??0;
-      if(oldEntries>0) throw StateError('پس از ثبت سابقه مالی، حساب اختصاصی هدف قابل تعویض نیست؛ برای حساب جدید هدف جداگانه بسازید');
+    final oldGoal = await db.query('financial_goals',
+        where: 'id=?', whereArgs: [goalId], limit: 1);
+    if (oldGoal.isEmpty) throw StateError('هدف مالی پیدا نشد');
+    final oldAccountId = oldGoal.first['account_id'] as int?;
+    if (oldAccountId != accountId && oldAccountId != null) {
+      final oldBalance = Sqflite.firstIntValue(await db.rawQuery(
+            'SELECT COALESCE(a.opening_balance,0)+COALESCE((SELECT SUM(e.debit-e.credit) FROM journal_entries e WHERE e.account_id=a.id),0) FROM accounts a WHERE a.id=?',
+            [oldAccountId],
+          )) ??
+          0;
+      if (oldBalance != 0)
+        throw StateError(
+            'ابتدا موجودی حساب قبلی هدف را به حساب دیگری منتقل کنید');
+      final oldEntries = Sqflite.firstIntValue(await db.rawQuery(
+            'SELECT COUNT(*) FROM journal_entries WHERE account_id=?',
+            [oldAccountId],
+          )) ??
+          0;
+      if (oldEntries > 0)
+        throw StateError(
+            'پس از ثبت سابقه مالی، حساب اختصاصی هدف قابل تعویض نیست؛ برای حساب جدید هدف جداگانه بسازید');
     }
     final duplicate = Sqflite.firstIntValue(await db.rawQuery(
-      'SELECT COUNT(*) FROM financial_goals WHERE account_id=? AND id!=?',
-      [accountId,goalId],
-    )) ?? 0;
-    if (duplicate > 0) throw ArgumentError('این حساب قبلاً به یک هدف مالی متصل شده است');
+          'SELECT COUNT(*) FROM financial_goals WHERE account_id=? AND id!=?',
+          [accountId, goalId],
+        )) ??
+        0;
+    if (duplicate > 0)
+      throw ArgumentError('این حساب قبلاً به یک هدف مالی متصل شده است');
     final rows = await db.rawQuery("""
       SELECT a.id FROM accounts a
       WHERE a.id=? AND a.type='asset' AND a.parent_id IS NOT NULL
         AND a.account_kind IN ('bank','cash','wallet','other')
         AND NOT EXISTS (SELECT 1 FROM accounts c WHERE c.parent_id=a.id)
     """, [accountId]);
-    if (rows.isEmpty) throw ArgumentError('حساب هدف باید یک حساب بانکی، صندوق یا کیف پول نهایی باشد');
-    final changed = await db.update('financial_goals', {
-      'title': cleanTitle,
-      'target_amount': targetAmount,
-      'target_date': targetDate?.toIso8601String(),
-      'account_id': accountId,
-      'manual_progress': manualProgress,
-      'note': note?.trim().isEmpty == true ? null : note?.trim(),
-      'updated_at': DateTime.now().toIso8601String(),
-    }, where: 'id=?', whereArgs: [goalId]);
+    if (rows.isEmpty)
+      throw ArgumentError(
+          'حساب هدف باید یک حساب بانکی، صندوق یا کیف پول نهایی باشد');
+    final changed = await db.update(
+        'financial_goals',
+        {
+          'title': cleanTitle,
+          'target_amount': targetAmount,
+          'target_date': targetDate?.toIso8601String(),
+          'account_id': accountId,
+          'manual_progress': manualProgress,
+          'note': note?.trim().isEmpty == true ? null : note?.trim(),
+          'updated_at': DateTime.now().toIso8601String(),
+        },
+        where: 'id=?',
+        whereArgs: [goalId]);
     if (changed == 0) throw StateError('هدف مالی پیدا نشد');
   }
 
@@ -3605,29 +4629,38 @@ class DarmaDatabase {
       throw ArgumentError('وضعیت هدف نامعتبر است');
     }
     final db = await database;
-    final changed = await db.update('financial_goals', {
-      'status': status,
-      'updated_at': DateTime.now().toIso8601String(),
-    }, where: 'id=?', whereArgs: [goalId]);
+    final changed = await db.update(
+        'financial_goals',
+        {
+          'status': status,
+          'updated_at': DateTime.now().toIso8601String(),
+        },
+        where: 'id=?',
+        whereArgs: [goalId]);
     if (changed == 0) throw StateError('هدف مالی پیدا نشد');
   }
 
   Future<void> deleteFinancialGoal(int goalId) async {
     final db = await database;
-    final rows=await db.query('financial_goals',where:'id=?',whereArgs:[goalId],limit:1);
-    if(rows.isEmpty) return;
-    final accountId=rows.first['account_id'] as int?;
-    if(accountId!=null){
-      final balance=Sqflite.firstIntValue(await db.rawQuery(
-        'SELECT COALESCE(a.opening_balance,0)+COALESCE((SELECT SUM(e.debit-e.credit) FROM journal_entries e WHERE e.account_id=a.id),0) FROM accounts a WHERE a.id=?',
-        [accountId],
-      ))??0;
-      if(balance!=0) throw StateError('برای حذف هدف، ابتدا موجودی حساب اختصاصی آن را منتقل کنید');
+    final rows = await db.query('financial_goals',
+        where: 'id=?', whereArgs: [goalId], limit: 1);
+    if (rows.isEmpty) return;
+    final accountId = rows.first['account_id'] as int?;
+    if (accountId != null) {
+      final balance = Sqflite.firstIntValue(await db.rawQuery(
+            'SELECT COALESCE(a.opening_balance,0)+COALESCE((SELECT SUM(e.debit-e.credit) FROM journal_entries e WHERE e.account_id=a.id),0) FROM accounts a WHERE a.id=?',
+            [accountId],
+          )) ??
+          0;
+      if (balance != 0)
+        throw StateError(
+            'برای حذف هدف، ابتدا موجودی حساب اختصاصی آن را منتقل کنید');
     }
     await db.delete('financial_goals', where: 'id=?', whereArgs: [goalId]);
   }
 
-  Future<List<Map<String, Object?>>> getFinancialGoals({bool includeInactive = true}) async {
+  Future<List<Map<String, Object?>>> getFinancialGoals(
+      {bool includeInactive = true}) async {
     final db = await database;
     return db.rawQuery("""
       SELECT g.*, a.name AS account_name, g.manual_progress AS legacy_progress,
@@ -3648,10 +4681,14 @@ class DarmaDatabase {
     required DateTime endDate,
     bool includeOverdue = false,
   }) async {
-    if (endDate.isBefore(startDate)) throw ArgumentError('بازه تقویم معتبر نیست');
+    if (endDate.isBefore(startDate))
+      throw ArgumentError('بازه تقویم معتبر نیست');
     final db = await database;
-    final from = DateTime(startDate.year, startDate.month, startDate.day).toIso8601String();
-    final to = DateTime(endDate.year, endDate.month, endDate.day).add(const Duration(days: 1)).toIso8601String();
+    final from = DateTime(startDate.year, startDate.month, startDate.day)
+        .toIso8601String();
+    final to = DateTime(endDate.year, endDate.month, endDate.day)
+        .add(const Duration(days: 1))
+        .toIso8601String();
     final events = <Map<String, Object?>>[];
     final transactions = await db.rawQuery("""
       SELECT id AS source_id, created_at AS event_date, title,
@@ -3701,21 +4738,23 @@ class DarmaDatabase {
     """, [to, includeOverdue ? 1 : 0, from]);
     events.addAll(counterparties);
     if (includeOverdue) {
-      final startBoundary = DateTime(startDate.year, startDate.month, startDate.day);
+      final startBoundary =
+          DateTime(startDate.year, startDate.month, startDate.day);
       for (var index = 0; index < events.length; index++) {
         // sqflite may return immutable QueryRow instances; normalize before editing.
         final event = Map<String, Object?>.from(events[index]);
-        final eventDate = DateTime.tryParse(event['event_date'] as String? ?? '');
+        final eventDate =
+            DateTime.tryParse(event['event_date'] as String? ?? '');
         if (eventDate != null && eventDate.isBefore(startBoundary)) {
           event['event_date'] = from;
         }
         events[index] = event;
       }
     }
-    events.sort((a,b) => (a['event_date'] as String).compareTo(b['event_date'] as String));
+    events.sort((a, b) =>
+        (a['event_date'] as String).compareTo(b['event_date'] as String));
     return events;
   }
-
 
   Future<int> createPlannedFinancialEvent({
     required String title,
@@ -3728,82 +4767,122 @@ class DarmaDatabase {
     String? note,
   }) async {
     final cleanTitle = title.trim();
-    if (cleanTitle.isEmpty || amount <= 0 ||
-        !{'income','expense'}.contains(direction) ||
-        !{'none','weekly','monthly','yearly'}.contains(recurrence) ||
-        reminderDaysBefore < 0 || reminderDaysBefore > 365) {
+    if (cleanTitle.isEmpty ||
+        amount <= 0 ||
+        !{'income', 'expense'}.contains(direction) ||
+        !{'none', 'weekly', 'monthly', 'yearly'}.contains(recurrence) ||
+        reminderDaysBefore < 0 ||
+        reminderDaysBefore > 365) {
       throw ArgumentError('اطلاعات رویداد مالی معتبر نیست');
     }
     final now = DateTime.now().toIso8601String();
     return (await database).insert('planned_financial_events', {
-      'title': cleanTitle, 'amount': amount, 'direction': direction,
-      'event_date': DateTime(eventDate.year,eventDate.month,eventDate.day).toIso8601String(),
-      'recurrence': recurrence, 'reminder_enabled': reminderEnabled ? 1 : 0,
-      'reminder_days_before': reminderDaysBefore, 'status': 'planned',
+      'title': cleanTitle,
+      'amount': amount,
+      'direction': direction,
+      'event_date': DateTime(eventDate.year, eventDate.month, eventDate.day)
+          .toIso8601String(),
+      'recurrence': recurrence,
+      'reminder_enabled': reminderEnabled ? 1 : 0,
+      'reminder_days_before': reminderDaysBefore,
+      'status': 'planned',
       'note': note?.trim().isEmpty == true ? null : note?.trim(),
-      'created_at': now, 'updated_at': now,
+      'created_at': now,
+      'updated_at': now,
     });
   }
 
   Future<void> updatePlannedFinancialEvent({
-    required int id, required String title, required int amount,
-    required String direction, required DateTime eventDate,
-    required String recurrence, required bool reminderEnabled,
-    required int reminderDaysBefore, String? note,
+    required int id,
+    required String title,
+    required int amount,
+    required String direction,
+    required DateTime eventDate,
+    required String recurrence,
+    required bool reminderEnabled,
+    required int reminderDaysBefore,
+    String? note,
   }) async {
     final cleanTitle = title.trim();
-    if (cleanTitle.isEmpty || amount <= 0 ||
-        !{'income','expense'}.contains(direction) ||
-        !{'none','weekly','monthly','yearly'}.contains(recurrence) ||
-        reminderDaysBefore < 0 || reminderDaysBefore > 365) {
+    if (cleanTitle.isEmpty ||
+        amount <= 0 ||
+        !{'income', 'expense'}.contains(direction) ||
+        !{'none', 'weekly', 'monthly', 'yearly'}.contains(recurrence) ||
+        reminderDaysBefore < 0 ||
+        reminderDaysBefore > 365) {
       throw ArgumentError('اطلاعات رویداد مالی معتبر نیست');
     }
-    final changed = await (await database).update('planned_financial_events', {
-      'title': cleanTitle, 'amount': amount, 'direction': direction,
-      'event_date': DateTime(eventDate.year,eventDate.month,eventDate.day).toIso8601String(),
-      'recurrence': recurrence, 'reminder_enabled': reminderEnabled ? 1 : 0,
-      'reminder_days_before': reminderDaysBefore,
-      'note': note?.trim().isEmpty == true ? null : note?.trim(),
-      'updated_at': DateTime.now().toIso8601String(),
-    }, where: 'id=? AND status != ?', whereArgs: [id,'cancelled']);
+    final changed = await (await database).update(
+        'planned_financial_events',
+        {
+          'title': cleanTitle,
+          'amount': amount,
+          'direction': direction,
+          'event_date': DateTime(eventDate.year, eventDate.month, eventDate.day)
+              .toIso8601String(),
+          'recurrence': recurrence,
+          'reminder_enabled': reminderEnabled ? 1 : 0,
+          'reminder_days_before': reminderDaysBefore,
+          'note': note?.trim().isEmpty == true ? null : note?.trim(),
+          'updated_at': DateTime.now().toIso8601String(),
+        },
+        where: 'id=? AND status != ?',
+        whereArgs: [id, 'cancelled']);
     if (changed == 0) throw StateError('رویداد مالی پیدا نشد');
   }
 
   Future<void> setPlannedFinancialEventStatus(int id, String status) async {
-    if (!{'planned','completed','cancelled'}.contains(status)) {
+    if (!{'planned', 'completed', 'cancelled'}.contains(status)) {
       throw ArgumentError('وضعیت رویداد معتبر نیست');
     }
-    final changed = await (await database).update('planned_financial_events', {
-      'status': status, 'updated_at': DateTime.now().toIso8601String(),
-    }, where: 'id=?', whereArgs: [id]);
+    final changed = await (await database).update(
+        'planned_financial_events',
+        {
+          'status': status,
+          'updated_at': DateTime.now().toIso8601String(),
+        },
+        where: 'id=?',
+        whereArgs: [id]);
     if (changed == 0) throw StateError('رویداد مالی پیدا نشد');
   }
 
   Future<void> deletePlannedFinancialEvent(int id) async {
-    await (await database).delete('planned_financial_events', where: 'id=?', whereArgs: [id]);
+    await (await database)
+        .delete('planned_financial_events', where: 'id=?', whereArgs: [id]);
   }
 
   Future<void> setPlannedFinancialEventOccurrenceStatus({
-    required int eventId, required DateTime occurrenceDate, required String status,
+    required int eventId,
+    required DateTime occurrenceDate,
+    required String status,
   }) async {
-    if (!{'completed','skipped'}.contains(status)) {
+    if (!{'completed', 'skipped'}.contains(status)) {
       throw ArgumentError('وضعیت نوبت رویداد معتبر نیست');
     }
     final db = await database;
-    final date = DateTime(occurrenceDate.year,occurrenceDate.month,occurrenceDate.day).toIso8601String();
-    final exists = await db.query('planned_financial_events',where:'id=? AND status=?',whereArgs:[eventId,'planned'],limit:1);
+    final date =
+        DateTime(occurrenceDate.year, occurrenceDate.month, occurrenceDate.day)
+            .toIso8601String();
+    final exists = await db.query('planned_financial_events',
+        where: 'id=? AND status=?', whereArgs: [eventId, 'planned'], limit: 1);
     if (exists.isEmpty) throw StateError('برنامه مالی فعال پیدا نشد');
-    await db.insert('planned_event_occurrences',{
-      'event_id':eventId,'occurrence_date':date,'status':status,
-      'updated_at':DateTime.now().toIso8601String(),
-    },conflictAlgorithm:ConflictAlgorithm.replace);
+    await db.insert(
+        'planned_event_occurrences',
+        {
+          'event_id': eventId,
+          'occurrence_date': date,
+          'status': status,
+          'updated_at': DateTime.now().toIso8601String(),
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   DateTime _recurrenceDate(DateTime base, int occurrence, String recurrence) {
     if (recurrence == 'weekly') return base.add(Duration(days: occurrence * 7));
     if (recurrence == 'yearly') {
       final year = base.year + occurrence;
-      final day = base.day.clamp(1, DateTime(year, base.month + 1, 0).day).toInt();
+      final day =
+          base.day.clamp(1, DateTime(year, base.month + 1, 0).day).toInt();
       return DateTime(year, base.month, day);
     }
     if (recurrence == 'monthly') {
@@ -3815,71 +4894,116 @@ class DarmaDatabase {
     return base;
   }
 
-  Future<List<Map<String,Object?>>> getPlannedFinancialEvents({
-    DateTime? startDate, DateTime? endDate, bool includeInactive = false,
+  Future<List<Map<String, Object?>>> getPlannedFinancialEvents({
+    DateTime? startDate,
+    DateTime? endDate,
+    bool includeInactive = false,
   }) async {
     final db = await database;
     final rows = await db.query('planned_financial_events',
-      where: includeInactive ? null : 'status=?', whereArgs: includeInactive ? null : ['planned'],
-      orderBy: 'event_date,id');
+        where: includeInactive ? null : 'status=?',
+        whereArgs: includeInactive ? null : ['planned'],
+        orderBy: 'event_date,id');
     final occurrenceRows = await db.query('planned_event_occurrences');
-    final occurrenceStatuses = <String,String>{
+    final occurrenceStatuses = <String, String>{
       for (final item in occurrenceRows)
-        '${item['event_id']}:${(item['occurrence_date'] as String).substring(0,10)}': item['status'] as String,
+        '${item['event_id']}:${(item['occurrence_date'] as String).substring(0, 10)}':
+            item['status'] as String,
     };
-    final start = startDate == null ? null : DateTime(startDate.year,startDate.month,startDate.day);
-    final end = endDate == null ? null : DateTime(endDate.year,endDate.month,endDate.day);
-    final result = <Map<String,Object?>>[];
+    final start = startDate == null
+        ? null
+        : DateTime(startDate.year, startDate.month, startDate.day);
+    final end = endDate == null
+        ? null
+        : DateTime(endDate.year, endDate.month, endDate.day);
+    final result = <Map<String, Object?>>[];
     for (final row in rows) {
       final base = DateTime.tryParse(row['event_date'] as String? ?? '');
       if (base == null) continue;
       final recurrence = row['recurrence'] as String? ?? 'none';
       if (recurrence == 'none') {
-        if ((start == null || !base.isBefore(start)) && (end == null || !base.isAfter(end))) {
-          result.add({...row,'occurrence_date':base.toIso8601String(),'occurrence_key':'${row['id']}:${base.toIso8601String().substring(0,10)}','occurrence_status':occurrenceStatuses['${row['id']}:${base.toIso8601String().substring(0,10)}'] ?? row['status']});
+        if ((start == null || !base.isBefore(start)) &&
+            (end == null || !base.isAfter(end))) {
+          result.add({
+            ...row,
+            'occurrence_date': base.toIso8601String(),
+            'occurrence_key':
+                '${row['id']}:${base.toIso8601String().substring(0, 10)}',
+            'occurrence_status': occurrenceStatuses[
+                    '${row['id']}:${base.toIso8601String().substring(0, 10)}'] ??
+                row['status']
+          });
         }
         continue;
       }
       var occurrence = 0;
       var date = base;
       if (start != null && date.isBefore(start)) {
-        if (recurrence == 'weekly') occurrence = start.difference(base).inDays ~/ 7;
-        if (recurrence == 'monthly') occurrence = ((start.year-base.year)*12 + start.month-base.month).clamp(0,100000).toInt();
-        if (recurrence == 'yearly') occurrence = (start.year-base.year).clamp(0,100000).toInt();
-        date = _recurrenceDate(base,occurrence,recurrence);
-        while (date.isBefore(start)) { occurrence++; date = _recurrenceDate(base,occurrence,recurrence); }
+        if (recurrence == 'weekly')
+          occurrence = start.difference(base).inDays ~/ 7;
+        if (recurrence == 'monthly')
+          occurrence =
+              ((start.year - base.year) * 12 + start.month - base.month)
+                  .clamp(0, 100000)
+                  .toInt();
+        if (recurrence == 'yearly')
+          occurrence = (start.year - base.year).clamp(0, 100000).toInt();
+        date = _recurrenceDate(base, occurrence, recurrence);
+        while (date.isBefore(start)) {
+          occurrence++;
+          date = _recurrenceDate(base, occurrence, recurrence);
+        }
       }
       var guard = 0;
       while ((end == null || !date.isAfter(end)) && guard++ < 5000) {
-        result.add({...row,'occurrence_date':date.toIso8601String(),'occurrence_key':'${row['id']}:${date.toIso8601String().substring(0,10)}','occurrence_status':occurrenceStatuses['${row['id']}:${date.toIso8601String().substring(0,10)}'] ?? row['status']});
-        if (recurrence == 'weekly') occurrence++;
-        else if (recurrence == 'monthly') occurrence++;
-        else occurrence++;
-        date = _recurrenceDate(base,occurrence,recurrence);
+        result.add({
+          ...row,
+          'occurrence_date': date.toIso8601String(),
+          'occurrence_key':
+              '${row['id']}:${date.toIso8601String().substring(0, 10)}',
+          'occurrence_status': occurrenceStatuses[
+                  '${row['id']}:${date.toIso8601String().substring(0, 10)}'] ??
+              row['status']
+        });
+        if (recurrence == 'weekly')
+          occurrence++;
+        else if (recurrence == 'monthly')
+          occurrence++;
+        else
+          occurrence++;
+        date = _recurrenceDate(base, occurrence, recurrence);
         if (start != null && date.isBefore(start)) continue;
       }
     }
-    result.sort((a,b)=>(a['occurrence_date'] as String).compareTo(b['occurrence_date'] as String));
+    result.sort((a, b) => (a['occurrence_date'] as String)
+        .compareTo(b['occurrence_date'] as String));
     return result;
   }
 
   Future<int> addFinancialGoalContribution({
-    required int goalId, required int amount, DateTime? contributionDate, String? note,
+    required int goalId,
+    required int amount,
+    DateTime? contributionDate,
+    String? note,
   }) async {
     if (amount <= 0) throw ArgumentError('مبلغ واریز باید بیشتر از صفر باشد');
     final db = await database;
-    final goal = await db.query('financial_goals',where:'id=?',whereArgs:[goalId],limit:1);
+    final goal = await db.query('financial_goals',
+        where: 'id=?', whereArgs: [goalId], limit: 1);
     if (goal.isEmpty) throw StateError('هدف مالی پیدا نشد');
     final date = contributionDate ?? DateTime.now();
-    return db.insert('financial_goal_contributions',{
-      'goal_id':goalId,'amount':amount,
-      'contribution_date':DateTime(date.year,date.month,date.day).toIso8601String(),
-      'note':note?.trim().isEmpty == true ? null : note?.trim(),
-      'created_at':DateTime.now().toIso8601String(),
+    return db.insert('financial_goal_contributions', {
+      'goal_id': goalId,
+      'amount': amount,
+      'contribution_date':
+          DateTime(date.year, date.month, date.day).toIso8601String(),
+      'note': note?.trim().isEmpty == true ? null : note?.trim(),
+      'created_at': DateTime.now().toIso8601String(),
     });
   }
 
-  Future<List<Map<String,Object?>>> getFinancialGoalContributions(int goalId) async {
+  Future<List<Map<String, Object?>>> getFinancialGoalContributions(
+      int goalId) async {
     return (await database).rawQuery("""
       SELECT c.*, s.name AS source_account_name, d.name AS counter_account_name,
         t.title AS transaction_title
@@ -3889,59 +5013,96 @@ class DarmaDatabase {
       LEFT JOIN journal_transactions t ON t.id=c.transaction_id
       WHERE c.goal_id=?
       ORDER BY c.contribution_date DESC,c.id DESC
-    """,[goalId]);
+    """, [goalId]);
   }
 
   Future<void> deleteFinancialGoalContribution(int contributionId) async {
-    final db=await database;
-    final rows=await db.query('financial_goal_contributions',
-      where:'id=?',whereArgs:[contributionId],limit:1);
-    if(rows.isEmpty)return;
-    if(rows.first['transaction_id']!=null){
-      throw StateError('این سابقه به انتقال واقعی متصل است؛ برای اصلاح، خود تراکنش انتقال را ویرایش یا حذف کنید');
+    final db = await database;
+    final rows = await db.query('financial_goal_contributions',
+        where: 'id=?', whereArgs: [contributionId], limit: 1);
+    if (rows.isEmpty) return;
+    if (rows.first['transaction_id'] != null) {
+      throw StateError(
+          'این سابقه به انتقال واقعی متصل است؛ برای اصلاح، خود تراکنش انتقال را ویرایش یا حذف کنید');
     }
-    await db.delete('financial_goal_contributions',where:'id=?',whereArgs:[contributionId]);
+    await db.delete('financial_goal_contributions',
+        where: 'id=?', whereArgs: [contributionId]);
   }
 
-  Future<Map<String,Object?>> getFinancialCashflowForecast({
-    int days = 30, DateTime? fromDate,
+  Future<Map<String, Object?>> getFinancialCashflowForecast({
+    int days = 30,
+    DateTime? fromDate,
   }) async {
-    if (days < 1 || days > 365) throw ArgumentError('بازه پیش‌بینی باید بین ۱ تا ۳۶۵ روز باشد');
+    if (days < 1 || days > 365)
+      throw ArgumentError('بازه پیش‌بینی باید بین ۱ تا ۳۶۵ روز باشد');
     final from = fromDate ?? DateTime.now();
-    final start = DateTime(from.year,from.month,from.day);
-    final end = start.add(Duration(days:days - 1));
+    final start = DateTime(from.year, from.month, from.day);
+    final end = start.add(Duration(days: days - 1));
     final accounts = await getTransactionAccounts('asset');
-    final cashAccounts = accounts.where((a)=>(a['child_count'] as num?)?.toInt()==0 && a['account_kind'] != null).toList();
-    final opening = cashAccounts.fold<int>(0,(sum,a)=>sum+((a['balance'] as num?)?.toInt()??0));
+    final cashAccounts = accounts
+        .where((a) =>
+            (a['child_count'] as num?)?.toInt() == 0 &&
+            a['account_kind'] != null)
+        .toList();
+    final opening = cashAccounts.fold<int>(
+        0, (sum, a) => sum + ((a['balance'] as num?)?.toInt() ?? 0));
     final events = await getFinancialCalendarEvents(
-      startDate:start, endDate:end, includeOverdue:true,
+      startDate: start,
+      endDate: end,
+      includeOverdue: true,
     );
-    final planned = await getPlannedFinancialEvents(startDate:start,endDate:end);
-    final combined = <Map<String,Object?>>[
-      ...events.where((e)=>e['event_status']!='انجام‌شده'),
-      ...planned.where((e)=>e['occurrence_status']=='planned').map((e)=> <String,Object?>{
-        'event_date':e['occurrence_date'],'title':e['title'],'amount':e['amount'],
-        'direction':e['direction'],'event_type':'planned','event_status':'برنامه‌ریزی‌شده',
-      }),
+    final planned =
+        await getPlannedFinancialEvents(startDate: start, endDate: end);
+    final combined = <Map<String, Object?>>[
+      ...events.where((e) => e['event_status'] != 'انجام‌شده'),
+      ...planned
+          .where((e) => e['occurrence_status'] == 'planned')
+          .map((e) => <String, Object?>{
+                'event_date': e['occurrence_date'],
+                'title': e['title'],
+                'amount': e['amount'],
+                'direction': e['direction'],
+                'event_type': 'planned',
+                'event_status': 'برنامه‌ریزی‌شده',
+              }),
     ];
-    combined.sort((a,b)=>(a['event_date'] as String).compareTo(b['event_date'] as String));
+    combined.sort((a, b) =>
+        (a['event_date'] as String).compareTo(b['event_date'] as String));
     var balance = opening;
-    final daily = <Map<String,Object?>>[];
-    for (var i=0;i<days;i++) {
-      final date = start.add(Duration(days:i));
-      var inflow=0, outflow=0;
+    final daily = <Map<String, Object?>>[];
+    for (var i = 0; i < days; i++) {
+      final date = start.add(Duration(days: i));
+      var inflow = 0, outflow = 0;
       for (final event in combined) {
-        final d=DateTime.tryParse(event['event_date'] as String? ?? '');
-        if (d==null || d.year!=date.year || d.month!=date.month || d.day!=date.day) continue;
-        final amount=(event['amount'] as num?)?.toInt()??0;
-        final direction=event['direction'] as String? ?? '';
-        if (direction=='income' || direction=='receivable') inflow+=amount;
-        else outflow+=amount;
+        final d = DateTime.tryParse(event['event_date'] as String? ?? '');
+        if (d == null ||
+            d.year != date.year ||
+            d.month != date.month ||
+            d.day != date.day) continue;
+        final amount = (event['amount'] as num?)?.toInt() ?? 0;
+        final direction = event['direction'] as String? ?? '';
+        if (direction == 'income' || direction == 'receivable')
+          inflow += amount;
+        else
+          outflow += amount;
       }
-      balance += inflow-outflow;
-      daily.add({'date':date.toIso8601String(),'inflow':inflow,'outflow':outflow,'net_change':inflow-outflow,'projected_balance':balance});
+      balance += inflow - outflow;
+      daily.add({
+        'date': date.toIso8601String(),
+        'inflow': inflow,
+        'outflow': outflow,
+        'net_change': inflow - outflow,
+        'projected_balance': balance
+      });
     }
-    return {'opening_balance':opening,'ending_balance':balance,'minimum_balance':daily.fold<int>(opening,(m,d)=>min(m,(d['projected_balance'] as num).toInt()).toInt()),'days':days,'daily':daily,'events':combined};
+    return {
+      'opening_balance': opening,
+      'ending_balance': balance,
+      'minimum_balance': daily.fold<int>(opening,
+          (m, d) => min(m, (d['projected_balance'] as num).toInt()).toInt()),
+      'days': days,
+      'daily': daily,
+      'events': combined
+    };
   }
-
 }

@@ -184,7 +184,8 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
       .replaceFirst('Bad state: ', '')
       .replaceFirst('Exception: ', '');
 
-  int? _parseInteger(String raw) => int.tryParse(normalizeDigits(raw).replaceAll(RegExp(r'[^0-9-]'), ''));
+  int? _parseInteger(String raw) =>
+      int.tryParse(normalizeDigits(raw).replaceAll(RegExp(r'[^0-9-]'), ''));
 
   void _message(String message) {
     if (mounted)
@@ -238,7 +239,8 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
     if (parent.isNotEmpty &&
         const {'طلب از اشخاص', 'بدهی به اشخاص', 'وام‌ها و تسهیلات'}
             .contains(parent.first['name'])) {
-      _message('تفصیلی این سرفصل به‌صورت خودکار از ماژول مربوط ایجاد و مدیریت می‌شود.');
+      _message(
+          'تفصیلی این سرفصل به‌صورت خودکار از ماژول مربوط ایجاد و مدیریت می‌شود.');
       return;
     }
     if (widget.type != 'asset') {
@@ -329,7 +331,7 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                       TextFormField(
                         controller: card,
                         keyboardType: TextInputType.number,
-                      inputFormatters: [PersianDigitsInputFormatter()],
+                        inputFormatters: [PersianDigitsInputFormatter()],
                         decoration: const InputDecoration(
                             labelText: 'شماره کارت (اختیاری)',
                             border: OutlineInputBorder()),
@@ -404,7 +406,8 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
     final card =
         TextEditingController(text: account['card_number'] as String? ?? '');
     final opening = TextEditingController(
-      text: formatPersianNumber((account['opening_balance'] as num?)?.toInt() ?? 0),
+      text: formatPersianNumber(
+          (account['opening_balance'] as num?)?.toInt() ?? 0),
     );
     String kind = account['account_kind'] as String? ?? 'bank';
     final hasEntries = ((account['entry_count'] as num?)?.toInt() ?? 0) > 0;
@@ -474,7 +477,7 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                       TextFormField(
                         controller: card,
                         keyboardType: TextInputType.number,
-                      inputFormatters: [PersianDigitsInputFormatter()],
+                        inputFormatters: [PersianDigitsInputFormatter()],
                         decoration: const InputDecoration(
                             labelText: 'شماره کارت (اختیاری)',
                             border: OutlineInputBorder()),
@@ -605,7 +608,6 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
   }
 
   Widget _menu(Map<String, Object?> account) {
-    final locked = account['is_system'] == 1;
     return PopupMenuButton<String>(
       tooltip: 'مدیریت حساب',
       onSelected: (value) {
@@ -624,17 +626,15 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
             value: 'edit_financial',
             child: Text('ویرایش اطلاعات حساب'),
           ),
-        if (account['person_id'] == null)
-          const PopupMenuItem(value: 'rename', child: Text('ویرایش نام')),
+        const PopupMenuItem(value: 'rename', child: Text('ویرایش نام')),
         PopupMenuItem(
           value: 'delete',
-          enabled: !locked,
           child: const Text('حذف'),
         ),
       ],
       child: Padding(
         padding: const EdgeInsets.all(8),
-        child: Icon(locked ? Icons.lock_outline : Icons.more_vert),
+        child: const Icon(Icons.more_vert),
       ),
     );
   }
