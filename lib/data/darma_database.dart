@@ -47,8 +47,10 @@ class DarmaDatabase {
       final file = File('$path$suffix');
       if (await file.exists()) await file.delete();
     }
-    final attachments = Directory(p.join(p.dirname(path), 'loan_attachments'));
-    if (await attachments.exists()) await attachments.delete(recursive: true);
+    if (_databasePath == null) {
+      final attachments = Directory(p.join(p.dirname(path), 'loan_attachments'));
+      if (await attachments.exists()) await attachments.delete(recursive: true);
+    }
     await database;
   }
 
@@ -864,9 +866,39 @@ class DarmaDatabase {
       await db.update('accounts', {'name': 'وام‌ها و تسهیلات', 'is_system': 1},
         where: 'id=?', whereArgs: [legacy.first['id']]);
     } else if (targetId != null && legacy.isNotEmpty) {
+      final legacyId = legacy.first['id'] as int;
+      final legacyBalance = (legacy.first['opening_balance'] as num?)?.toInt() ?? 0;
+      if (legacyBalance != 0) {
+        await db.rawUpdate(
+          'UPDATE accounts SET opening_balance = COALESCE(opening_balance, 0) + ? WHERE id = ?',
+          [legacyBalance, targetId],
+        );
+      }
       await db.update('accounts', {'parent_id': targetId},
-        where: 'parent_id=?', whereArgs: [legacy.first['id']]);
-      await db.delete('accounts', where: 'id=?', whereArgs: [legacy.first['id']]);
+        where: 'parent_id=?', whereArgs: [legacyId]);
+
+      // Preserve references to the legacy control account (journal, budget,
+      // reconciliation and platform records) before removing the duplicate.
+      const linkedColumns = {
+        'account_id', 'control_account_id', 'category_account_id',
+        'liability_account_id', 'source_account_id', 'counter_account_id',
+      };
+      final tables = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+      );
+      for (final tableRow in tables) {
+        final table = tableRow['name'] as String;
+        final columns = await db.rawQuery('PRAGMA table_info("$table")');
+        for (final column in columns) {
+          final columnName = column['name'] as String;
+          if (!linkedColumns.contains(columnName)) continue;
+          await db.rawUpdate(
+            'UPDATE "$table" SET "$columnName" = ? WHERE "$columnName" = ?',
+            [targetId, legacyId],
+          );
+        }
+      }
+      await db.delete('accounts', where: 'id=?', whereArgs: [legacyId]);
     }
   }
 
