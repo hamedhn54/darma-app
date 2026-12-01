@@ -25,7 +25,7 @@ void main() {
       accountKind: 'bank', bankName: 'بانک آزمایش', openingBalance: 1000000,
     );
     expenseId = Sqflite.firstIntValue(await raw.rawQuery(
-      "SELECT id FROM accounts WHERE name='خوراک و مواد غذایی' AND type='expense'"))!;
+      "SELECT id FROM accounts WHERE name='اغذیه و خوراک' AND type='expense'"))!;
   });
 
   tearDown(() async => db.close());
