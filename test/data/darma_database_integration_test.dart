@@ -256,6 +256,12 @@ void main() {
           {'receivable', 'payable'});
       expect(linkedAccounts.map((row) => row['name']).toSet(),
           {'طرف حساب مستقیم'});
+      final selectableAssets = await database.getTransactionAccounts('asset');
+      expect(
+        selectableAssets.any((row) =>
+            linkedAccounts.any((linked) => linked['id'] == row['id'])),
+        isFalse,
+      );
 
       var person = (await database.getPeople()).single;
       expect(person['receivable_balance'], 50000);
