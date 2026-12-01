@@ -22,6 +22,13 @@ void main() {
     expect(loans.single['remaining_amount'],110000);
     var accounts=await db.getAccountSummaries();
     expect(accounts.singleWhere((a)=>a['name']=='وام آزمایشی')['balance'],100000);
+    final loanAccount = (await raw.query(
+      "SELECT id, parent_id FROM accounts WHERE name='وام آزمایشی' AND type='liability'"
+    )).single;
+    final loanMain = (await raw.query(
+      'SELECT name FROM accounts WHERE id=?', [loanAccount['parent_id']]
+    )).single;
+    expect(loanMain['name'], 'وام‌ها و تسهیلات');
     expect(accounts.singleWhere((a)=>a['id']==bankId)['balance'],1100000);
     final installment=(await db.getLoanInstallments(loanId)).first;
     await db.payLoanInstallment(installmentId:installment['id'] as int,financialAccountId:bankId,principalAmount:5000,interestAmount:500,feeAmount:100,paidAt:DateTime(2026,2,2));
