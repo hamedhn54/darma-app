@@ -117,6 +117,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
         }else{
           await DarmaDatabase.instance.updatePlannedFinancialEvent(id:event['id'] as int,title:title.text,amount:value,direction:direction,eventDate:date,recurrence:recurrence,reminderEnabled:reminder,reminderDaysBefore:reminderDays,note:note.text);
         }
+        if(reminder) await LoanNotificationService.instance.requestPermission();
         await LoanNotificationService.instance.syncAllReminders();
         await load();
       }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
@@ -389,7 +390,7 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
               Padding(padding:const EdgeInsets.only(top:6),child:Builder(builder:(context){
                 final rows=contributionsByGoal[g['id'] as int]??[];
                 final cutoff=DateTime.now().subtract(const Duration(days:90));
-                final recent=rows.where((r){final d=DateTime.tryParse(r['contribution_date'] as String? ?? '');return d!=null&&!d.isBefore(cutoff);}).fold<int>(0,(s,r)=>s+(r['amount'] as num).toInt());
+                final recent=rows.where((r){final d=DateTime.tryParse(r['contribution_date'] as String? ?? '');return d!=null&&!d.isBefore(cutoff)&&!d.isAfter(DateTime.now());}).fold<int>(0,(s,r)=>s+(r['amount'] as num).toInt());
                 final remaining=(target-current).clamp(0,target);
                 final estimateDays=recent>0?(remaining*90/recent).ceil():0;
                 final forecastDate=estimateDays>0?DateTime.now().add(Duration(days:estimateDays)):null;
