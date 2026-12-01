@@ -275,7 +275,10 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
     final amount=TextEditingController(text:goal==null?'':(goal['target_amount'] as num).toInt().toString());
     final note=TextEditingController(text:goal?['note'] as String? ?? '');
     DateTime? date=DateTime.tryParse(goal?['target_date'] as String? ?? '');
-    int? accountId=goal!=null && accounts.any((a)=>a['id']==goal['account_id'])?goal['account_id'] as int?:null;
+    int? accountId;
+    if(goal!=null && accounts.any((a)=>a['id']==goal['account_id'])){
+      accountId=goal['account_id'] as int?;
+    }
     final formKey=GlobalKey<FormState>();
     final saved=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(
       title:Text(goal==null?'هدف مالی جدید':'ویرایش هدف مالی'),
