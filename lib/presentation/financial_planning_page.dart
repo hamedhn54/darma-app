@@ -44,6 +44,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
     if (!mounted) return;
     final plannedRows = planned.map((e) => <String,Object?>{
       ...e,
+      'base_event_date': e['event_date'],
       'event_date': e['occurrence_date'],
       'event_type': 'planned',
       'event_status': e['status']=='completed' ? 'انجام‌شده' : 'برنامه‌ریزی‌شده',
@@ -72,7 +73,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
     final title = TextEditingController(text:event?['title'] as String? ?? '');
     final amount = TextEditingController(text:event==null?'':(event['amount'] as num).toInt().toString());
     final note = TextEditingController(text:event?['note'] as String? ?? '');
-    DateTime date = DateTime.tryParse(event?['event_date'] as String? ?? '') ?? selected;
+    DateTime date = DateTime.tryParse(event?['base_event_date'] as String? ?? event?['event_date'] as String? ?? '') ?? selected;
     String direction = event?['direction'] as String? ?? 'expense';
     String recurrence = event?['recurrence'] as String? ?? 'none';
     bool reminder = (event?['reminder_enabled'] as num?)?.toInt()!=0;
@@ -389,7 +390,7 @@ class _FinancialCashflowPageState extends State<FinancialCashflowPage> {
     try {
       final result=await DarmaDatabase.instance.getFinancialCashflowForecast(days:days);
       if(!mounted)return;
-      setState(()=>{forecast=result,loading=false});
+      setState(() { forecast=result; loading=false; });
     } catch(e) {
       if(!mounted)return;
       setState(()=>loading=false);
