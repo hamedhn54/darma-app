@@ -70,7 +70,19 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     "acknowledgeReceivedSms" -> {
-                        getSharedPreferences("darma_bank_sms", MODE_PRIVATE).edit().remove("pending_messages").apply()
+                        val acknowledged = call.argument<List<String>>("ids")?.toSet() ?: emptySet()
+                        val prefs = getSharedPreferences("darma_bank_sms", MODE_PRIVATE)
+                        synchronized(BankSmsReceiver.LOCK) {
+                            val queue = JSONArray(prefs.getString("pending_messages", "[]"))
+                            val remaining = JSONArray()
+                            for (index in 0 until queue.length()) {
+                                val item = queue.optJSONObject(index) ?: continue
+                                if (!acknowledged.contains(item.optString("id"))) {
+                                    remaining.put(item)
+                                }
+                            }
+                            prefs.edit().putString("pending_messages", remaining.toString()).apply()
+                        }
                         result.success(true)
                     }
                     else -> result.notImplemented()
