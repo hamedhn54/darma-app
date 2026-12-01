@@ -461,7 +461,7 @@ class LoanNotificationService {
     final ids = <int>[];
     for (final event in rows) {
       if ((event['reminder_enabled'] as num?)?.toInt()!=1 ||
-          event['status']!='planned') continue;
+          event['occurrence_status']!='planned') continue;
       final date = DateTime.tryParse(event['occurrence_date'] as String? ?? '');
       if (date==null) continue;
       final days = (event['reminder_days_before'] as num?)?.toInt() ?? 1;
