@@ -1131,6 +1131,7 @@ class DarmaDatabase {
       WHERE a.id IN ($placeholders)
         AND a.type = 'asset'
         AND a.parent_id IS NOT NULL
+        AND a.person_id IS NULL
         AND NOT EXISTS (SELECT 1 FROM accounts c WHERE c.parent_id = a.id)
     ''', ids);
     if (rows.length != ids.length)
