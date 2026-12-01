@@ -26,7 +26,6 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
   DateTime selected = DateTime.now();
   bool loading = true;
   List<Map<String,Object?>> events = [];
-  List<Map<String,Object?>> plannedEvents = [];
   String eventFilter = 'all';
   final money = NumberFormat('#,###', 'en_US');
   static const monthNames = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
@@ -51,7 +50,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
       'event_status': e['occurrence_status']=='completed' ? 'انجام‌شده' : e['occurrence_status']=='skipped' ? 'لغوشده' : 'برنامه‌ریزی‌شده',
       'source_id': e['id'],
     }).toList();
-    setState(() { events = [...rows,...plannedRows]..sort((a,b)=>(a['event_date'] as String).compareTo(b['event_date'] as String)); plannedEvents=plannedRows; loading = false; });
+    setState(() { events = [...rows,...plannedRows]..sort((a,b)=>(a['event_date'] as String).compareTo(b['event_date'] as String)); loading = false; });
   }
 
   void shift(int delta) {
