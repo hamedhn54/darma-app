@@ -465,6 +465,17 @@ class DarmaDatabase {
     ''');
     await db.execute('CREATE INDEX idx_planned_events_date ON planned_financial_events(event_date,status)');
     await db.execute('''
+      CREATE TABLE planned_event_occurrences (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_id INTEGER NOT NULL,
+        occurrence_date TEXT NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('completed','skipped')),
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(event_id) REFERENCES planned_financial_events(id) ON DELETE CASCADE,
+        UNIQUE(event_id,occurrence_date)
+      )
+    ''');
+    await db.execute('''
       CREATE TABLE financial_goal_contributions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         goal_id INTEGER NOT NULL,
@@ -3391,6 +3402,22 @@ class DarmaDatabase {
     await (await database).delete('planned_financial_events', where: 'id=?', whereArgs: [id]);
   }
 
+  Future<void> setPlannedFinancialEventOccurrenceStatus({
+    required int eventId, required DateTime occurrenceDate, required String status,
+  }) async {
+    if (!{'completed','skipped'}.contains(status)) {
+      throw ArgumentError('وضعیت نوبت رویداد معتبر نیست');
+    }
+    final db = await database;
+    final date = DateTime(occurrenceDate.year,occurrenceDate.month,occurrenceDate.day).toIso8601String();
+    final exists = await db.query('planned_financial_events',where:'id=? AND status=?',whereArgs:[eventId,'planned'],limit:1);
+    if (exists.isEmpty) throw StateError('برنامه مالی فعال پیدا نشد');
+    await db.insert('planned_event_occurrences',{
+      'event_id':eventId,'occurrence_date':date,'status':status,
+      'updated_at':DateTime.now().toIso8601String(),
+    },conflictAlgorithm:ConflictAlgorithm.replace);
+  }
+
   DateTime _recurrenceDate(DateTime base, int occurrence, String recurrence) {
     if (recurrence == 'weekly') return base.add(Duration(days: occurrence * 7));
     if (recurrence == 'yearly') {
@@ -3414,6 +3441,11 @@ class DarmaDatabase {
     final rows = await db.query('planned_financial_events',
       where: includeInactive ? null : 'status=?', whereArgs: includeInactive ? null : ['planned'],
       orderBy: 'event_date,id');
+    final occurrenceRows = await db.query('planned_event_occurrences');
+    final occurrenceStatuses = <String,String>{
+      for (final item in occurrenceRows)
+        '${item['event_id']}:${(item['occurrence_date'] as String).substring(0,10)}': item['status'] as String,
+    };
     final start = startDate == null ? null : DateTime(startDate.year,startDate.month,startDate.day);
     final end = endDate == null ? null : DateTime(endDate.year,endDate.month,endDate.day);
     final result = <Map<String,Object?>>[];
@@ -3423,7 +3455,7 @@ class DarmaDatabase {
       final recurrence = row['recurrence'] as String? ?? 'none';
       if (recurrence == 'none') {
         if ((start == null || !base.isBefore(start)) && (end == null || !base.isAfter(end))) {
-          result.add({...row,'occurrence_date':base.toIso8601String(),'occurrence_key':'${row['id']}: ${base.toIso8601String().substring(0,10)}'});
+          result.add({...row,'occurrence_date':base.toIso8601String(),'occurrence_key':'${row['id']}:${base.toIso8601String().substring(0,10)}','occurrence_status':occurrenceStatuses['${row['id']}:${base.toIso8601String().substring(0,10)}'] ?? row['status']});
         }
         continue;
       }
@@ -3438,7 +3470,7 @@ class DarmaDatabase {
       }
       var guard = 0;
       while ((end == null || !date.isAfter(end)) && guard++ < 5000) {
-        result.add({...row,'occurrence_date':date.toIso8601String(),'occurrence_key':'${row['id']}:${date.toIso8601String().substring(0,10)}'});
+        result.add({...row,'occurrence_date':date.toIso8601String(),'occurrence_key':'${row['id']}:${date.toIso8601String().substring(0,10)}','occurrence_status':occurrenceStatuses['${row['id']}:${date.toIso8601String().substring(0,10)}'] ?? row['status']});
         if (recurrence == 'weekly') occurrence++;
         else if (recurrence == 'monthly') occurrence++;
         else occurrence++;
@@ -3490,7 +3522,7 @@ class DarmaDatabase {
     final planned = await getPlannedFinancialEvents(startDate:start,endDate:end);
     final combined = <Map<String,Object?>>[
       ...events.where((e)=>e['event_status']!='انجام‌شده'),
-      ...planned.map((e)=> <String,Object?>{
+      ...planned.where((e)=>e['occurrence_status']=='planned').map((e)=> <String,Object?>{
         'event_date':e['occurrence_date'],'title':e['title'],'amount':e['amount'],
         'direction':e['direction'],'event_type':'planned','event_status':'برنامه‌ریزی‌شده',
       }),
