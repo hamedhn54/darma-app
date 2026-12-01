@@ -200,8 +200,9 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
     }).toList();
     return Column(children:[
       SingleChildScrollView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.all(8),child:Row(children:[
-        ['all','همه'],['overdue','معوق'],['pending','پرداخت‌نشده'],['partial','جزئی'],['paid','پرداخت‌شده']
-          .map((x)=>Padding(padding:const EdgeInsets.only(left:5),child:ChoiceChip(label:Text(x[1]),selected:_filter==x[0],onSelected:(_)=>setState(()=>_filter=x[0])))).toList(),
+        ...[
+          ['all','همه'],['overdue','معوق'],['pending','پرداخت‌نشده'],['partial','جزئی'],['paid','پرداخت‌شده'],
+        ].map((x)=>Padding(padding:const EdgeInsets.only(left:5),child:ChoiceChip(label:Text(x[1]),selected:_filter==x[0],onSelected:(_)=>setState(()=>_filter=x[0])))),
       ])),
       Expanded(child:list.isEmpty?_empty('قسطی در این فیلتر وجود ندارد','فیلتر دیگری را انتخاب کنید.'):RefreshIndicator(onRefresh:_load,child:ListView.builder(
         padding:const EdgeInsets.fromLTRB(12,2,12,100),itemCount:list.length,
