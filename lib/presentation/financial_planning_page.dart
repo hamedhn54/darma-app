@@ -348,7 +348,15 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
       title:Text('تاریخچه تأمین مالی • ${goal['title']}'),
       content:SizedBox(width:420,child:rows.isEmpty?const Text('هنوز سابقه‌ای ثبت نشده است'):ListView(shrinkWrap:true,children:rows.map((r){
         final date=DateTime.tryParse(r['contribution_date'] as String? ?? '');
-        return ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text('${money.format((r['amount'] as num).toInt())} ریال',style:const TextStyle(fontWeight:FontWeight.w800)),subtitle:Text('${date==null?'':_jalaliLabel(date)} • ${r['note'] ?? ''}',style:const TextStyle(fontSize:10)),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()async{await DarmaDatabase.instance.deleteFinancialGoalContribution(r['id'] as int);if(ctx.mounted)Navigator.pop(ctx);await load();if(mounted)showContributionHistory(goal);}));}).toList())),
+        final movement=r['movement_type'] as String? ?? 'legacy';
+        final withdrawal=movement=='withdrawal';
+        final label=movement=='funding'?'تأمین مالی':withdrawal?'برداشت از هدف':'سابقه قدیمی';
+        final sign=withdrawal?'−':'+';
+        return ListTile(dense:true,contentPadding:EdgeInsets.zero,
+          leading:Icon(withdrawal?Icons.north_east:Icons.south_west,color:withdrawal?Colors.orange:Colors.green),
+          title:Text('$sign${money.format((r['amount'] as num).toInt())} ریال',style:const TextStyle(fontWeight:FontWeight.w800)),
+          subtitle:Text('$label • ${date==null?'':_jalaliLabel(date)} • ${r['source_account_name']??''} ${r['note']??''}',style:const TextStyle(fontSize:10)),
+          trailing:r['transaction_id']==null?IconButton(icon:const Icon(Icons.delete_outline),onPressed:()async{await DarmaDatabase.instance.deleteFinancialGoalContribution(r['id'] as int);if(ctx.mounted)Navigator.pop(ctx);await load();if(mounted)showContributionHistory(goal);}):const Icon(Icons.verified_outlined));}).toList())),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن'))],
     ));
   }
