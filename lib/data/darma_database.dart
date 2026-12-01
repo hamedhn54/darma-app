@@ -3422,13 +3422,13 @@ class DarmaDatabase {
     if (recurrence == 'weekly') return base.add(Duration(days: occurrence * 7));
     if (recurrence == 'yearly') {
       final year = base.year + occurrence;
-      final day = base.day.clamp(1, DateTime(year, base.month + 1, 0).day);
+      final day = base.day.clamp(1, DateTime(year, base.month + 1, 0).day).toInt();
       return DateTime(year, base.month, day);
     }
     if (recurrence == 'monthly') {
       final index = base.year * 12 + base.month - 1 + occurrence;
       final year = index ~/ 12, month = index % 12 + 1;
-      final day = base.day.clamp(1, DateTime(year, month + 1, 0).day);
+      final day = base.day.clamp(1, DateTime(year, month + 1, 0).day).toInt();
       return DateTime(year, month, day);
     }
     return base;
@@ -3462,9 +3462,9 @@ class DarmaDatabase {
       var occurrence = 0;
       var date = base;
       if (start != null && date.isBefore(start)) {
-        if (recurrence == 'weekly') occurrence = (start.difference(base).inDays ~/ 7);
-        if (recurrence == 'monthly') occurrence = ((start.year-base.year)*12 + start.month-base.month).clamp(0,100000);
-        if (recurrence == 'yearly') occurrence = (start.year-base.year).clamp(0,100000);
+        if (recurrence == 'weekly') occurrence = start.difference(base).inDays ~/ 7;
+        if (recurrence == 'monthly') occurrence = ((start.year-base.year)*12 + start.month-base.month).clamp(0,100000).toInt();
+        if (recurrence == 'yearly') occurrence = (start.year-base.year).clamp(0,100000).toInt();
         date = _recurrenceDate(base,occurrence,recurrence);
         while (date.isBefore(start)) { occurrence++; date = _recurrenceDate(base,occurrence,recurrence); }
       }
