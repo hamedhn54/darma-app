@@ -165,7 +165,7 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
                 FilledButton.icon(
                   onPressed: () async {
                     final parsed = parseLocalizedInteger(amount.text);
-                    if (title.text.trim().isEmpty || parsed == null || parsed <= 0 || accountId == null || categoryId == null) {
+                    if (title.text.trim().isEmpty || parsed <= 0 || accountId == null || categoryId == null) {
                       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('شرح، مبلغ و حساب‌های معتبر را وارد کنید.')));
                       return;
                     }

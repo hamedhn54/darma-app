@@ -161,12 +161,12 @@ void main() {
       throwsStateError,
     );
   });
-  test('version 12 database migrates by adding reconciliation history and suspense account', () async {
+  test('version 6 database migrates through reconciliation and current schema', () async {
     final path = 'bank_reconciliation_migration_${DateTime.now().microsecondsSinceEpoch}.db';
     final legacy = await databaseFactory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 12,
+        version: 6,
         onCreate: (db, version) async {
           await db.execute('''
             CREATE TABLE accounts (
@@ -175,6 +175,10 @@ void main() {
               type TEXT NOT NULL,
               parent_id INTEGER,
               is_system INTEGER NOT NULL DEFAULT 0,
+              account_kind TEXT,
+              bank_name TEXT,
+              card_number TEXT,
+              opening_balance INTEGER NOT NULL DEFAULT 0,
               created_at TEXT NOT NULL
             )
           ''');
@@ -183,17 +187,34 @@ void main() {
               id INTEGER PRIMARY KEY AUTOINCREMENT,
               title TEXT NOT NULL,
               amount INTEGER NOT NULL,
+              fee INTEGER NOT NULL DEFAULT 0,
               kind TEXT NOT NULL,
+              note TEXT,
               created_at TEXT NOT NULL
             )
           ''');
-          await db.insert('accounts', {
-            'name': 'بدهی‌ها',
-            'type': 'liability',
-            'parent_id': null,
-            'is_system': 1,
-            'created_at': DateTime(2026, 1, 1).toIso8601String(),
-          });
+          await db.execute('''
+            CREATE TABLE journal_entries (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              transaction_id INTEGER NOT NULL,
+              account_id INTEGER NOT NULL,
+              debit INTEGER NOT NULL DEFAULT 0,
+              credit INTEGER NOT NULL DEFAULT 0
+            )
+          ''');
+          for (final root in [
+            {'name': 'دارایی‌ها', 'type': 'asset'},
+            {'name': 'بدهی‌ها', 'type': 'liability'},
+            {'name': 'درآمدها', 'type': 'income'},
+            {'name': 'هزینه‌ها', 'type': 'expense'},
+          ]) {
+            await db.insert('accounts', {
+              ...root,
+              'parent_id': null,
+              'is_system': 1,
+              'created_at': DateTime(2026, 1, 1).toIso8601String(),
+            });
+          }
         },
       ),
     );
