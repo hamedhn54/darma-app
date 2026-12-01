@@ -210,4 +210,46 @@ void main() {
   });
 
 
+
+  test('cashflow forecast carries overdue counterparty balances into the first day', () async {
+    final personId = await db.createPerson(fullName: 'بدهکار معوق');
+    await db.createCounterpartyItem(
+      personId: personId,
+      direction: 'payable',
+      title: 'بدهی معوق',
+      amount: 30000,
+      categoryAccountId: expenseId,
+      dueDate: DateTime(2026, 11, 20),
+      transactionDate: DateTime(2026, 11, 1),
+    );
+
+    final forecast = await db.getFinancialCashflowForecast(
+      days: 30,
+      fromDate: DateTime(2026, 12, 1),
+    );
+    final overdue = (forecast['events'] as List<Map<String, Object?>>)
+        .where((event) => event['event_type'] == 'counterparty')
+        .single;
+    expect(overdue['event_date'], '2026-12-01T00:00:00.000');
+    expect(overdue['event_status'], 'معوق');
+    expect(forecast['ending_balance'], 70000);
+    expect((forecast['daily'] as List), hasLength(30));
+  });
+
+  test('linked asset account cannot be deleted while a financial goal uses it', () async {
+    await db.createFinancialGoal(
+      title: 'هدف حساب بانکی',
+      targetAmount: 500000,
+      accountId: bankId,
+    );
+
+    await expectLater(
+      db.deleteAccount(bankId),
+      throwsA(isA<StateError>()),
+    );
+    final raw = await db.database;
+    expect(await raw.query('accounts', where: 'id=?', whereArgs: [bankId]),
+        hasLength(1));
+  });
+
 }
