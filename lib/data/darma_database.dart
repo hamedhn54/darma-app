@@ -43,7 +43,7 @@ class DarmaDatabase {
     final path = _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
     _db = await openDatabase(
       path,
-      version: 17,
+      version: 18,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -118,6 +118,13 @@ class DarmaDatabase {
         if (oldVersion < 15) await _createBankSmsInboxSchema(db);
         if (oldVersion < 16) await _createFinancialGoalsSchema(db);
         if (oldVersion < 17) await _createFinancialPlanningV2Schema(db);
+        if (oldVersion < 18) {
+          await db.execute("ALTER TABLE financial_goal_contributions ADD COLUMN movement_type TEXT NOT NULL DEFAULT 'legacy'");
+          await db.execute("ALTER TABLE financial_goal_contributions ADD COLUMN transaction_id INTEGER REFERENCES journal_transactions(id) ON DELETE CASCADE");
+          await db.execute("ALTER TABLE financial_goal_contributions ADD COLUMN source_account_id INTEGER");
+          await db.execute("ALTER TABLE financial_goal_contributions ADD COLUMN counter_account_id INTEGER");
+          await db.execute('CREATE INDEX idx_goal_contribution_transaction ON financial_goal_contributions(transaction_id)');
+        }
         if (oldVersion < 11) {
           await db.execute("ALTER TABLE journal_transactions ADD COLUMN recorded_at TEXT NOT NULL DEFAULT ''");
           await db.execute("UPDATE journal_transactions SET recorded_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE recorded_at = ''");
@@ -446,6 +453,40 @@ class DarmaDatabase {
   }
 
 
+  Future<void> _syncFinancialGoalTransferMovements(
+    DatabaseExecutor txn, {
+    required int transactionId,
+    required int fromAccountId,
+    required int toAccountId,
+    required int amount,
+    required DateTime transferDate,
+    String? note,
+  }) async {
+    final goals = await txn.query('financial_goals',
+      where:'account_id IN (?,?)',whereArgs:[fromAccountId,toAccountId]);
+    for(final goal in goals){
+      final accountId=goal['account_id'] as int;
+      final isFunding=accountId==toAccountId;
+      await txn.insert('financial_goal_contributions',{
+        'goal_id':goal['id'],
+        'amount':amount,
+        'contribution_date':DateTime(transferDate.year,transferDate.month,transferDate.day).toIso8601String(),
+        'note':note?.trim().isEmpty==true?null:note?.trim(),
+        'movement_type':isFunding?'funding':'withdrawal',
+        'transaction_id':transactionId,
+        'source_account_id':isFunding?fromAccountId:fromAccountId,
+        'counter_account_id':isFunding?toAccountId:toAccountId,
+        'created_at':DateTime.now().toIso8601String(),
+      });
+    }
+  }
+
+  Future<String?> getFinancialGoalTitleForAccount(int accountId) async {
+    final rows=await (await database).query('financial_goals',
+      columns:['title'],where:'account_id=?',whereArgs:[accountId],limit:1);
+    return rows.isEmpty?null:rows.first['title'] as String?;
+  }
+
   Future<void> _createFinancialPlanningV2Schema(DatabaseExecutor db) async {
     await db.execute('''
       CREATE TABLE planned_financial_events (
@@ -482,11 +523,16 @@ class DarmaDatabase {
         amount INTEGER NOT NULL CHECK(amount > 0),
         contribution_date TEXT NOT NULL,
         note TEXT,
+        movement_type TEXT NOT NULL DEFAULT 'legacy' CHECK(movement_type IN ('legacy','funding','withdrawal')),
+        transaction_id INTEGER REFERENCES journal_transactions(id) ON DELETE CASCADE,
+        source_account_id INTEGER,
+        counter_account_id INTEGER,
         created_at TEXT NOT NULL,
         FOREIGN KEY(goal_id) REFERENCES financial_goals(id) ON DELETE CASCADE
       )
     ''');
     await db.execute('CREATE INDEX idx_goal_contributions_goal_date ON financial_goal_contributions(goal_id,contribution_date,id)');
+    await db.execute('CREATE INDEX idx_goal_contribution_transaction ON financial_goal_contributions(transaction_id)');
   }
 
   Future<void> _createBankReconciliationSchema(DatabaseExecutor db) async {
@@ -671,7 +717,8 @@ class DarmaDatabase {
           SELECT SUM(e.debit - e.credit) FROM journal_entries e
           WHERE e.account_id = a.id
         ), 0) AS balance,
-        (SELECT COUNT(*) FROM accounts child WHERE child.parent_id = a.id) AS child_count
+        (SELECT COUNT(*) FROM accounts child WHERE child.parent_id = a.id) AS child_count,
+        (SELECT g.title FROM financial_goals g WHERE g.account_id=a.id LIMIT 1) AS linked_goal_title
       FROM accounts a
       WHERE a.type = ? AND a.parent_id IS NOT NULL
       ORDER BY a.parent_id, a.id
@@ -1021,6 +1068,11 @@ class DarmaDatabase {
       await _insertJournalEntries(txn, id, entries);
 
       await _assertBalanced(txn, id);
+      await _syncFinancialGoalTransferMovements(
+        txn, transactionId:id, fromAccountId:fromAccountId,
+        toAccountId:toAccountId, amount:amount,
+        transferDate:transactionDate ?? DateTime.now(), note:null,
+      );
     });
   }
 
@@ -1081,6 +1133,13 @@ class DarmaDatabase {
       await _insertJournalEntries(txn, transactionId, entries);
 
       await _assertBalanced(txn, transactionId);
+      await txn.delete('financial_goal_contributions',
+          where:'transaction_id=?',whereArgs:[transactionId]);
+      await _syncFinancialGoalTransferMovements(
+        txn, transactionId:transactionId, fromAccountId:fromAccountId,
+        toAccountId:toAccountId, amount:amount,
+        transferDate:transactionDate ?? DateTime.now(), note:null,
+      );
     });
   }
 
@@ -3174,23 +3233,22 @@ class DarmaDatabase {
     String? note,
   }) async {
     final cleanTitle = title.trim();
-    if (cleanTitle.isEmpty || targetAmount <= 0 || manualProgress < 0) {
-      throw ArgumentError('عنوان و مبلغ هدف یا پیشرفت اولیه معتبر نیست');
+    if (cleanTitle.isEmpty || targetAmount <= 0 || manualProgress != 0 || accountId == null) {
+      throw ArgumentError('عنوان، مبلغ هدف و حساب اختصاصی الزامی است؛ پیشرفت دستی پشتیبانی نمی‌شود');
     }
     final db = await database;
-    if (accountId != null) {
-      final duplicate = Sqflite.firstIntValue(await db.rawQuery(
-        'SELECT COUNT(*) FROM financial_goals WHERE account_id=? AND status!=?',
-        [accountId,'completed'],
-      )) ?? 0;
-      if (duplicate > 0) throw ArgumentError('این حساب قبلاً به یک هدف فعال متصل شده است');
-      final rows = await db.rawQuery("""
-        SELECT a.id FROM accounts a
-        WHERE a.id=? AND a.type='asset' AND a.parent_id IS NOT NULL
-          AND NOT EXISTS (SELECT 1 FROM accounts c WHERE c.parent_id=a.id)
-      """, [accountId]);
-      if (rows.isEmpty) throw ArgumentError('حساب متصل باید یک حساب داراییِ نهایی باشد');
-    }
+    final duplicate = Sqflite.firstIntValue(await db.rawQuery(
+      'SELECT COUNT(*) FROM financial_goals WHERE account_id=?',
+      [accountId],
+    )) ?? 0;
+    if (duplicate > 0) throw ArgumentError('این حساب قبلاً به یک هدف مالی متصل شده است');
+    final rows = await db.rawQuery("""
+      SELECT a.id FROM accounts a
+      WHERE a.id=? AND a.type='asset' AND a.parent_id IS NOT NULL
+        AND a.account_kind IN ('bank','cash','wallet','other')
+        AND NOT EXISTS (SELECT 1 FROM accounts c WHERE c.parent_id=a.id)
+    """, [accountId]);
+    if (rows.isEmpty) throw ArgumentError('حساب هدف باید یک حساب بانکی، صندوق یا کیف پول نهایی باشد');
     final now = DateTime.now().toIso8601String();
     return db.insert('financial_goals', {
       'title': cleanTitle,
@@ -3215,23 +3273,32 @@ class DarmaDatabase {
     String? note,
   }) async {
     final cleanTitle = title.trim();
-    if (cleanTitle.isEmpty || targetAmount <= 0 || manualProgress < 0) {
-      throw ArgumentError('عنوان و مبلغ هدف یا پیشرفت اولیه معتبر نیست');
+    if (cleanTitle.isEmpty || targetAmount <= 0 || manualProgress != 0 || accountId == null) {
+      throw ArgumentError('عنوان، مبلغ هدف و حساب اختصاصی الزامی است؛ پیشرفت دستی پشتیبانی نمی‌شود');
     }
     final db = await database;
-    if (accountId != null) {
-      final duplicate = Sqflite.firstIntValue(await db.rawQuery(
-        'SELECT COUNT(*) FROM financial_goals WHERE account_id=? AND id!=? AND status!=?',
-        [accountId,goalId,'completed'],
-      )) ?? 0;
-      if (duplicate > 0) throw ArgumentError('این حساب قبلاً به یک هدف فعال متصل شده است');
-      final rows = await db.rawQuery("""
-        SELECT a.id FROM accounts a
-        WHERE a.id=? AND a.type='asset' AND a.parent_id IS NOT NULL
-          AND NOT EXISTS (SELECT 1 FROM accounts c WHERE c.parent_id=a.id)
-      """, [accountId]);
-      if (rows.isEmpty) throw ArgumentError('حساب متصل باید یک حساب داراییِ نهایی باشد');
+    final oldGoal=await db.query('financial_goals',where:'id=?',whereArgs:[goalId],limit:1);
+    if(oldGoal.isEmpty) throw StateError('هدف مالی پیدا نشد');
+    final oldAccountId=oldGoal.first['account_id'] as int?;
+    if(oldAccountId!=accountId && oldAccountId!=null){
+      final oldBalance=Sqflite.firstIntValue(await db.rawQuery(
+        'SELECT COALESCE(a.opening_balance,0)+COALESCE((SELECT SUM(e.debit-e.credit) FROM journal_entries e WHERE e.account_id=a.id),0) FROM accounts a WHERE a.id=?',
+        [oldAccountId],
+      ))??0;
+      if(oldBalance!=0) throw StateError('ابتدا موجودی حساب قبلی هدف را به حساب دیگری منتقل کنید');
     }
+    final duplicate = Sqflite.firstIntValue(await db.rawQuery(
+      'SELECT COUNT(*) FROM financial_goals WHERE account_id=? AND id!=?',
+      [accountId,goalId],
+    )) ?? 0;
+    if (duplicate > 0) throw ArgumentError('این حساب قبلاً به یک هدف مالی متصل شده است');
+    final rows = await db.rawQuery("""
+      SELECT a.id FROM accounts a
+      WHERE a.id=? AND a.type='asset' AND a.parent_id IS NOT NULL
+        AND a.account_kind IN ('bank','cash','wallet','other')
+        AND NOT EXISTS (SELECT 1 FROM accounts c WHERE c.parent_id=a.id)
+    """, [accountId]);
+    if (rows.isEmpty) throw ArgumentError('حساب هدف باید یک حساب بانکی، صندوق یا کیف پول نهایی باشد');
     final changed = await db.update('financial_goals', {
       'title': cleanTitle,
       'target_amount': targetAmount,
@@ -3258,6 +3325,16 @@ class DarmaDatabase {
 
   Future<void> deleteFinancialGoal(int goalId) async {
     final db = await database;
+    final rows=await db.query('financial_goals',where:'id=?',whereArgs:[goalId],limit:1);
+    if(rows.isEmpty) return;
+    final accountId=rows.first['account_id'] as int?;
+    if(accountId!=null){
+      final balance=Sqflite.firstIntValue(await db.rawQuery(
+        'SELECT COALESCE(a.opening_balance,0)+COALESCE((SELECT SUM(e.debit-e.credit) FROM journal_entries e WHERE e.account_id=a.id),0) FROM accounts a WHERE a.id=?',
+        [accountId],
+      ))??0;
+      if(balance!=0) throw StateError('برای حذف هدف، ابتدا موجودی حساب اختصاصی آن را منتقل کنید');
+    }
     await db.delete('financial_goals', where: 'id=?', whereArgs: [goalId]);
   }
 
@@ -3265,9 +3342,7 @@ class DarmaDatabase {
     final db = await database;
     return db.rawQuery("""
       SELECT g.*, a.name AS account_name,
-        CASE WHEN g.account_id IS NULL THEN g.manual_progress + COALESCE((
-            SELECT SUM(c.amount) FROM financial_goal_contributions c WHERE c.goal_id=g.id
-          ),0)
+        CASE WHEN g.account_id IS NULL THEN 0
           ELSE MAX(0, COALESCE(a.opening_balance,0) + COALESCE((
             SELECT SUM(e.debit-e.credit) FROM journal_entries e WHERE e.account_id=a.id
           ),0)) END AS current_progress
@@ -3513,12 +3588,27 @@ class DarmaDatabase {
   }
 
   Future<List<Map<String,Object?>>> getFinancialGoalContributions(int goalId) async {
-    return (await database).query('financial_goal_contributions',
-      where:'goal_id=?',whereArgs:[goalId],orderBy:'contribution_date DESC,id DESC');
+    return (await database).rawQuery("""
+      SELECT c.*, s.name AS source_account_name, d.name AS counter_account_name,
+        t.title AS transaction_title
+      FROM financial_goal_contributions c
+      LEFT JOIN accounts s ON s.id=c.source_account_id
+      LEFT JOIN accounts d ON d.id=c.counter_account_id
+      LEFT JOIN journal_transactions t ON t.id=c.transaction_id
+      WHERE c.goal_id=?
+      ORDER BY c.contribution_date DESC,c.id DESC
+    """,[goalId]);
   }
 
   Future<void> deleteFinancialGoalContribution(int contributionId) async {
-    await (await database).delete('financial_goal_contributions',where:'id=?',whereArgs:[contributionId]);
+    final db=await database;
+    final rows=await db.query('financial_goal_contributions',
+      where:'id=?',whereArgs:[contributionId],limit:1);
+    if(rows.isEmpty)return;
+    if(rows.first['transaction_id']!=null){
+      throw StateError('این سابقه به انتقال واقعی متصل است؛ برای اصلاح، خود تراکنش انتقال را ویرایش یا حذف کنید');
+    }
+    await db.delete('financial_goal_contributions',where:'id=?',whereArgs:[contributionId]);
   }
 
   Future<Map<String,Object?>> getFinancialCashflowForecast({
