@@ -3291,7 +3291,7 @@ class DarmaDatabase {
     final events = <Map<String, Object?>>[];
     final transactions = await db.rawQuery("""
       SELECT id AS source_id, created_at AS event_date, title,
-        amount+fee AS amount, kind AS direction, transaction_type,
+        amount+fee AS amount, fee, kind AS direction, transaction_type,
         'transaction' AS event_type, 'انجام‌شده' AS event_status
       FROM journal_transactions
       WHERE created_at>=? AND created_at<?
