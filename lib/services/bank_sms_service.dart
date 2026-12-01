@@ -63,6 +63,10 @@ class BankSmsService {
     }
     return parsed;
   }
+
+  Future<void> acknowledgeReceivedMessages() async {
+    await _channel.invokeMethod<void>('acknowledgeReceivedSms');
+  }
 }
 
 class BankSmsParser {
