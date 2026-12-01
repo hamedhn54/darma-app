@@ -188,4 +188,26 @@ void main() {
   });
 
 
+
+  test('recurring event completion applies to one occurrence only', () async {
+    final id = await db.createPlannedFinancialEvent(
+      title: 'قسط دوره‌ای', amount: 10000, direction: 'expense',
+      eventDate: DateTime(2026, 12, 1), recurrence: 'monthly',
+    );
+    await db.setPlannedFinancialEventOccurrenceStatus(
+      eventId: id, occurrenceDate: DateTime(2026, 12, 1), status: 'completed',
+    );
+    final rows = await db.getPlannedFinancialEvents(
+      startDate: DateTime(2026, 12, 1), endDate: DateTime(2027, 2, 1),
+    );
+    expect(rows, hasLength(3));
+    expect(rows[0]['occurrence_status'], 'completed');
+    expect(rows[1]['occurrence_status'], 'planned');
+    final forecast = await db.getFinancialCashflowForecast(
+      days: 30, fromDate: DateTime(2026, 12, 1),
+    );
+    expect((forecast['events'] as List).where((e) => e['title']=='قسط دوره‌ای'), hasLength(0));
+  });
+
+
 }
