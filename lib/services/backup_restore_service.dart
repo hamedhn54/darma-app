@@ -19,7 +19,7 @@ class BackupArchiveData {
 
 class BackupArchiveCodec {
   static const formatVersion = 1;
-  static const databaseVersion = 19;
+  static const databaseVersion = 20;
   static const _manifestPath = 'manifest.json';
 
   static Uint8List encode(Map<String, Uint8List> files) {
@@ -43,7 +43,7 @@ class BackupArchiveCodec {
       'format': 'DARMA_BACKUP',
       'format_version': formatVersion,
       'database_version': databaseVersion,
-      'app_version': '0.8.0+8',
+      'app_version': '0.9.0+9',
       'created_at': DateTime.now().toUtc().toIso8601String(),
       'files': entries,
     };
