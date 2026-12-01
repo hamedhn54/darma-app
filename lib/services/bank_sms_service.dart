@@ -68,6 +68,11 @@ class BankSmsService {
     return parsed;
   }
 
+  Future<void> clearPendingMessages() async {
+    await _channel.invokeMethod<void>('clearReceivedSmsQueue');
+    _lastDrainedKeys = const [];
+  }
+
   Future<void> acknowledgeReceivedMessages() async {
     await _channel.invokeMethod<void>('acknowledgeReceivedSms', {'ids': _lastDrainedKeys});
     _lastDrainedKeys = const [];
