@@ -277,6 +277,20 @@ void main() {
           {'receivable', 'payable'});
       expect(linkedAccounts.map((row) => row['name']).toSet(),
           {'طرف حساب مستقیم'});
+      for (final linked in linkedAccounts) {
+        final parent = (await rawDatabase.query(
+          'accounts',
+          columns: ['name'],
+          where: 'id = ?',
+          whereArgs: [linked['parent_id']],
+        )).single;
+        expect(
+          parent['name'],
+          linked['person_balance_type'] == 'receivable'
+              ? 'طلب از اشخاص'
+              : 'بدهی به اشخاص',
+        );
+      }
       final selectableAssets = await database.getTransactionAccounts('asset');
       expect(
         selectableAssets.any((row) =>
