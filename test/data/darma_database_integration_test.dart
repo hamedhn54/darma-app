@@ -215,7 +215,7 @@ void main() {
         phone: '',
         note: 'یادداشت جدید',
       );
-      linkedAccounts = await rawDatabase.query(
+      final linkedAccounts = await rawDatabase.query(
         'accounts', where: 'person_id = ?', whereArgs: [personId],
       );
       expect(linkedAccounts.map((row) => row['name']).toSet(),

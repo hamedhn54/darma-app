@@ -92,7 +92,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
       content:SizedBox(width:420,child:SingleChildScrollView(child:Form(key:key,child:Column(mainAxisSize:MainAxisSize.min,children:[
         TextFormField(controller:title,decoration:const InputDecoration(labelText:'عنوان رویداد'),validator:(v)=>v==null||v.trim().isEmpty?'عنوان الزامی است':null),
         const SizedBox(height:10),
-        TextFormField(controller:amount,keyboardType:TextInputType.number,inputFormatters:const [PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ (ریال)'),validator:(v)=>parseLocalizedInteger(v??'')<=0?'مبلغ معتبر وارد کنید':null),
+        TextFormField(controller:amount,keyboardType:TextInputType.number,inputFormatters: [PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ (ریال)'),validator:(v)=>parseLocalizedInteger(v??'')<=0?'مبلغ معتبر وارد کنید':null),
         const SizedBox(height:10),
         SegmentedButton<String>(segments:const [ButtonSegment(value:'expense',label:Text('پرداخت'),icon:Icon(Icons.north_east)),ButtonSegment(value:'income',label:Text('دریافت'),icon:Icon(Icons.south_west))],selected:{direction},onSelectionChanged:(v)=>setDialog(()=>direction=v.first)),
         const SizedBox(height:10),
@@ -286,7 +286,7 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
       content:SizedBox(width:420,child:SingleChildScrollView(child:Form(key:formKey,child:Column(mainAxisSize:MainAxisSize.min,children:[
         TextFormField(controller:title,decoration:const InputDecoration(labelText:'عنوان هدف'),validator:(v)=>v==null||v.trim().isEmpty?'عنوان را وارد کنید':null),
         const SizedBox(height:10),
-        TextFormField(controller:amount,keyboardType:TextInputType.number,inputFormatters:const [PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ هدف (ریال)'),validator:(v)=>parseLocalizedInteger(v??'')<=0?'مبلغ معتبر وارد کنید':null),
+        TextFormField(controller:amount,keyboardType:TextInputType.number,inputFormatters: [PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ هدف (ریال)'),validator:(v)=>parseLocalizedInteger(v??'')<=0?'مبلغ معتبر وارد کنید':null),
         const SizedBox(height:10),
         DropdownButtonFormField<int>(value:accountId,isExpanded:true,decoration:const InputDecoration(labelText:'حساب اختصاصی هدف *'),items:accounts.map((a)=>DropdownMenuItem<int>(value:a['id'] as int,child:Text(a['name'] as String))).toList(),onChanged:(v)=>setDialog(()=>accountId=v),validator:(v)=>v==null?'اتصال هدف به حساب بانکی، صندوق یا کیف پول الزامی است':null),
         if(goal!=null && goal['account_id']==null && ((goal['legacy_progress'] as num?)?.toInt()??0)>0)
@@ -331,7 +331,7 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
     final saved=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(
       title:const Text('تأمین مالی هدف'),
       content:Form(key:key,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-        TextFormField(controller:amount,keyboardType:TextInputType.number,inputFormatters:const [PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ انتقال (ریال)'),validator:(v)=>parseLocalizedInteger(v??'')<=0?'مبلغ معتبر وارد کنید':null),
+        TextFormField(controller:amount,keyboardType:TextInputType.number,inputFormatters: [PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ انتقال (ریال)'),validator:(v)=>parseLocalizedInteger(v??'')<=0?'مبلغ معتبر وارد کنید':null),
         const SizedBox(height:10),
         DropdownButtonFormField<int>(value:sourceId,isExpanded:true,decoration:const InputDecoration(labelText:'حساب مبدأ'),items:sourceAccounts.map((a)=>DropdownMenuItem<int>(value:a['id'] as int,child:Text(a['name'] as String))).toList(),onChanged:(v)=>setDialog(()=>sourceId=v??sourceId)),
         OutlinedButton.icon(onPressed:()async{final p=await showDatePicker(context:ctx,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(p!=null)setDialog(()=>date=p);},icon:const Icon(Icons.event),label:Text(_jalaliLabel(date))),

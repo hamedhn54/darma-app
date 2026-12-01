@@ -28,7 +28,7 @@ void main() {
     final loanAccount = (await raw.query(
       "SELECT id, parent_id FROM accounts WHERE name='وام آزمایشی' AND type='liability'"
     )).single;
-    final loanMain = (await raw.query(
+    final loanMain = (await raw.rawQuery(
       'SELECT name FROM accounts WHERE id=?', [loanAccount['parent_id']]
     )).single;
     expect(loanMain['name'], 'وام‌ها و تسهیلات');

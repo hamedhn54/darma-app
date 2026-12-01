@@ -22,10 +22,7 @@ String normalizeDigits(String value) {
 
 int parseLocalizedInteger(String value) {
   final normalized = normalizeDigits(value)
-      .replaceAll(',', '')
-      .replaceAll('٬', '')
-      .replaceAll('،', '')
-      .replaceAll(' ', '');
+      .replaceAll(RegExp(r'[^0-9-]'), '');
   return int.tryParse(normalized) ?? 0;
 }
 

@@ -23,7 +23,7 @@ void main() {
       "SELECT id FROM accounts WHERE name='کیف پول نقدی' AND type='asset'",
     ))!;
     incomeId = Sqflite.firstIntValue(await raw.rawQuery(
-      "SELECT id FROM accounts WHERE name='حقوق' AND type='income'",
+      "SELECT id FROM accounts WHERE name='حقوق ماهیانه' AND type='income'",
     ))!;
   });
 

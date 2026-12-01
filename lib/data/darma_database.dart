@@ -136,11 +136,35 @@ class DarmaDatabase {
         if (oldVersion < 16) await _createFinancialGoalsSchema(db);
         if (oldVersion < 17) await _createFinancialPlanningV2Schema(db);
         if (oldVersion < 18) {
-          await db.execute("ALTER TABLE financial_goal_contributions ADD COLUMN movement_type TEXT NOT NULL DEFAULT 'legacy'");
-          await db.execute("ALTER TABLE financial_goal_contributions ADD COLUMN transaction_id INTEGER REFERENCES journal_transactions(id) ON DELETE CASCADE");
-          await db.execute("ALTER TABLE financial_goal_contributions ADD COLUMN source_account_id INTEGER");
-          await db.execute("ALTER TABLE financial_goal_contributions ADD COLUMN counter_account_id INTEGER");
-          await db.execute('CREATE INDEX idx_goal_contribution_transaction ON financial_goal_contributions(transaction_id)');
+          final contributionColumns = await db.rawQuery(
+            'PRAGMA table_info(financial_goal_contributions)',
+          );
+          final existingContributionColumns = contributionColumns
+              .map((column) => column['name'] as String)
+              .toSet();
+          if (!existingContributionColumns.contains('movement_type')) {
+            await db.execute(
+              "ALTER TABLE financial_goal_contributions ADD COLUMN movement_type TEXT NOT NULL DEFAULT 'legacy'",
+            );
+          }
+          if (!existingContributionColumns.contains('transaction_id')) {
+            await db.execute(
+              'ALTER TABLE financial_goal_contributions ADD COLUMN transaction_id INTEGER REFERENCES journal_transactions(id) ON DELETE CASCADE',
+            );
+          }
+          if (!existingContributionColumns.contains('source_account_id')) {
+            await db.execute(
+              'ALTER TABLE financial_goal_contributions ADD COLUMN source_account_id INTEGER',
+            );
+          }
+          if (!existingContributionColumns.contains('counter_account_id')) {
+            await db.execute(
+              'ALTER TABLE financial_goal_contributions ADD COLUMN counter_account_id INTEGER',
+            );
+          }
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_goal_contribution_transaction ON financial_goal_contributions(transaction_id)',
+          );
         }
         if (oldVersion < 19) await _createFinancialGoalMovementTriggers(db);
         if (oldVersion < 11) {

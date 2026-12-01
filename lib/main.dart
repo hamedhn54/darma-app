@@ -1592,7 +1592,6 @@ class _DarmaHomeState extends State<DarmaHome> {
           color: const Color(0xFF4C9BCE),
           title: 'تعاریف و حساب‌ها',
           subtitle: 'حساب‌های بانکی، صندوق و سرفصل‌ها',
-          count: 'مدیریت حساب‌ها',
           initiallyExpanded: true,
           children: [
             _moreMenuItem(
