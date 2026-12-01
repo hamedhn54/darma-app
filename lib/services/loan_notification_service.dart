@@ -301,6 +301,22 @@ class LoanNotificationService {
     }
   }
 
+  Future<void> clearUserSchedules() async {
+    await initialize();
+    await _plugin.cancelAll();
+    final prefs = await _prefs;
+    final keys = prefs.getKeys().where((key) =>
+      key.startsWith(_loanConfigPrefix) ||
+      key.startsWith(_loanIdsPrefix) ||
+      key == _counterpartyIdsKey ||
+      key == _dailyActivityIdsKey ||
+      key == _plannedEventIdsKey
+    ).toList();
+    for (final key in keys) {
+      await prefs.remove(key);
+    }
+  }
+
   Future<void> syncAllReminders() async {
     try {
       await initialize();
