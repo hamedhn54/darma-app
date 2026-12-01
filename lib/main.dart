@@ -15,6 +15,7 @@ import 'presentation/budgets_page.dart';
 import 'presentation/widgets/amount_calculator.dart';
 import 'presentation/notification_settings_page.dart';
 import 'presentation/backup_restore_page.dart';
+import 'presentation/bank_sms_inbox_page.dart';
 import 'services/loan_notification_service.dart';
 
 void main() async {
@@ -194,6 +195,7 @@ class _DarmaHomeState extends State<DarmaHome> {
   Map<String, Object?> _loanSummary = {};
   Map<String, Object?> _creditPurchaseSummary = {};
   Map<String, int> _budgetSummary = {'budget': 0, 'actual': 0};
+  int _pendingBankSmsCount = 0;
   final _money = NumberFormat('#,###', 'en_US');
 
   @override
@@ -230,6 +232,7 @@ class _DarmaHomeState extends State<DarmaHome> {
     );
     final transactions = await DarmaDatabase.instance.getTransactions();
     await LoanNotificationService.instance.syncDailyActivityReminder();
+    final pendingBankSmsCount = await DarmaDatabase.instance.getPendingBankSmsCount();
     final loanSummary = await DarmaDatabase.instance.getLoanDashboard();
     final creditPurchaseSummary = await DarmaDatabase.instance.getCreditPurchaseSummary();
     final currentJalali = Jalali.now();
@@ -251,6 +254,7 @@ class _DarmaHomeState extends State<DarmaHome> {
         _balance = total;
         _recent = recent;
         _transactions = transactions;
+        _pendingBankSmsCount = pendingBankSmsCount;
         _loanSummary = loanSummary;
         _creditPurchaseSummary = creditPurchaseSummary;
         _budgetSummary = budgetSummary;
@@ -385,6 +389,14 @@ class _DarmaHomeState extends State<DarmaHome> {
             ],
           ),
           actions: [
+            IconButton(
+                tooltip: 'صندوق پیامک‌های بانکی',
+                onPressed: _openBankSmsInbox,
+                icon: Badge(
+                  isLabelVisible: _pendingBankSmsCount > 0,
+                  label: Text(_pendingBankSmsCount > 99 ? '99+' : '$_pendingBankSmsCount'),
+                  child: const Icon(Icons.sms_outlined),
+                )),
             IconButton(
                 onPressed: _showThemes,
                 icon: const Icon(Icons.palette_outlined)),
@@ -860,6 +872,13 @@ class _DarmaHomeState extends State<DarmaHome> {
         ),
       ),
     );
+  }
+
+  Future<void> _openBankSmsInbox() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const BankSmsInboxPage()),
+    );
+    await _refresh();
   }
 
   Future<void> _openLoans() async {
@@ -1726,6 +1745,12 @@ class _DarmaHomeState extends State<DarmaHome> {
           subtitle: 'انتخاب پوسته و شخصی‌سازی محیط',
           count: 'فعال',
           children: [
+            _moreMenuItem(
+                'صندوق پیامک‌های بانکی',
+                'بررسی پیامک‌های بانکی و ثبت تراکنش پس از تأیید',
+                Icons.sms_outlined,
+                true,
+                _openBankSmsInbox),
             _moreMenuItem('انتخاب پوسته', 'تم‌های روشن، تیره و رنگی دارما',
                 Icons.color_lens_outlined, true, _showThemes),
             _moreMenuItem(
