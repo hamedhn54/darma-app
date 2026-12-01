@@ -15,8 +15,14 @@ class FinancialReportsPage extends StatefulWidget {
 
 class _FinancialReportsPageState extends State<FinancialReportsPage> {
   static DateTime _jalaliMonthStart(int year, int month) {
-    while (month < 1) { year--; month += 12; }
-    while (month > 12) { year++; month -= 12; }
+    while (month < 1) {
+      year--;
+      month += 12;
+    }
+    while (month > 12) {
+      year++;
+      month -= 12;
+    }
     return Jalali(year, month, 1).toDateTime();
   }
 
@@ -28,10 +34,14 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
   String? error;
   Map<String, Object?> report = {};
   List<Map<String, Object?>> accounts = [];
-  DateTime compareAStart = _jalaliMonthStart(Jalali.now().year, Jalali.now().month - 1);
-  DateTime compareAEnd = _jalaliMonthStart(Jalali.now().year, Jalali.now().month);
-  DateTime compareBStart = _jalaliMonthStart(Jalali.now().year, Jalali.now().month);
-  DateTime compareBEnd = _jalaliMonthStart(Jalali.now().year, Jalali.now().month + 1);
+  DateTime compareAStart =
+      _jalaliMonthStart(Jalali.now().year, Jalali.now().month - 1);
+  DateTime compareAEnd =
+      _jalaliMonthStart(Jalali.now().year, Jalali.now().month);
+  DateTime compareBStart =
+      _jalaliMonthStart(Jalali.now().year, Jalali.now().month);
+  DateTime compareBEnd =
+      _jalaliMonthStart(Jalali.now().year, Jalali.now().month + 1);
   Map<String, Object?>? comparisonA;
   Map<String, Object?>? comparisonB;
   bool comparing = false;
@@ -111,7 +121,9 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
         end = Jalali(n.year + 1, 1, 1).toDateTime();
       } else {
         start = Jalali(1300, 1, 1).toDateTime();
-        end = Jalali(n.year, n.month, n.day).toDateTime().add(const Duration(days: 1));
+        end = Jalali(n.year, n.month, n.day)
+            .toDateTime()
+            .add(const Duration(days: 1));
       }
     });
     load();
@@ -452,15 +464,23 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
                               label: const Text('بازه دلخواه'),
                               avatar: const Icon(Icons.date_range, size: 17),
                               onPressed: () async {
-                                final pickedStart = await showDarmaJalaliDatePicker(
-                                  context, initialDate: start);
-                                if (pickedStart == null || !context.mounted) return;
-                                final pickedEnd = await showDarmaJalaliDatePicker(
-                                  context, initialDate: end.subtract(const Duration(days: 1)));
-                                if (pickedEnd != null && !pickedEnd.isBefore(pickedStart)) {
+                                final pickedStart =
+                                    await showDarmaJalaliDatePicker(context,
+                                        initialDate: start);
+                                if (pickedStart == null || !context.mounted)
+                                  return;
+                                final pickedEnd =
+                                    await showDarmaJalaliDatePicker(context,
+                                        initialDate: end
+                                            .subtract(const Duration(days: 1)));
+                                if (pickedEnd != null &&
+                                    !pickedEnd.isBefore(pickedStart)) {
                                   setState(() {
-                                    start = DateTime(pickedStart.year, pickedStart.month, pickedStart.day);
-                                    end = DateTime(pickedEnd.year, pickedEnd.month, pickedEnd.day).add(const Duration(days: 1));
+                                    start = DateTime(pickedStart.year,
+                                        pickedStart.month, pickedStart.day);
+                                    end = DateTime(pickedEnd.year,
+                                            pickedEnd.month, pickedEnd.day)
+                                        .add(const Duration(days: 1));
                                     period = 'custom';
                                   });
                                   load();
@@ -481,7 +501,6 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
               const CreditPurchaseReportsSection(),
               const SizedBox(height: 10),
               const BudgetReportsSection(),
-
               const SizedBox(height: 10),
               card(
                   'تنظیمات تحلیل',
@@ -758,16 +777,22 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                              fontSize: 11, fontWeight: FontWeight.bold)))
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              decoration: TextDecoration.none)))
                 ]),
                 FittedBox(
                     child: Text(money(value),
                         style: TextStyle(
                             color: color,
                             fontSize: 21,
-                            fontWeight: FontWeight.w900))),
+                            fontWeight: FontWeight.w900,
+                            decoration: TextDecoration.none))),
                 Text(title == 'تعداد تراکنش‌ها' ? 'مورد' : 'ریال',
-                    style: TextStyle(color: color, fontSize: 10))
+                    style: TextStyle(
+                        color: color,
+                        fontSize: 10,
+                        decoration: TextDecoration.none))
               ]));
   Widget chartPicker() => SegmentedButton<String>(
       showSelectedIcon: false,
@@ -1010,250 +1035,781 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
   }
 }
 
-
 class ReportsPage extends StatelessWidget {
   const ReportsPage({super.key});
   @override
   Widget build(BuildContext context) {
-    final entries = <(String,String,IconData,Widget)>[
-      ('گزارش مالی','درآمد، هزینه و جریان نقدی',Icons.account_balance_wallet_outlined,const FinancialReportsPage()),
-      ('گزارش وام‌ها','بدهی، اقساط، سود و تعهدات آینده',Icons.account_balance_outlined,const LoanReportsPage()),
-      ('گزارش اشخاص','مطالبات، بدهی‌ها و مانده افراد',Icons.people_outline,const PeopleReportsPage()),
-      ('گزارش حساب‌ها','موجودی و وضعیت دارایی و بدهی',Icons.account_tree_outlined,const AccountsReportsPage()),
+    final entries = <(String, String, IconData, Widget)>[
+      (
+        'گزارش مالی',
+        'درآمد، هزینه و جریان نقدی',
+        Icons.account_balance_wallet_outlined,
+        const FinancialReportsPage()
+      ),
+      (
+        'گزارش وام‌ها',
+        'بدهی، اقساط، سود و تعهدات آینده',
+        Icons.account_balance_outlined,
+        const LoanReportsPage()
+      ),
+      (
+        'گزارش اشخاص',
+        'مطالبات، بدهی‌ها و مانده افراد',
+        Icons.people_outline,
+        const PeopleReportsPage()
+      ),
+      (
+        'گزارش حساب‌ها',
+        'موجودی و وضعیت دارایی و بدهی',
+        Icons.account_tree_outlined,
+        const AccountsReportsPage()
+      ),
     ];
-    return ListView(padding:const EdgeInsets.fromLTRB(16,16,16,110),children:[
-      Text('مرکز گزارش‌ها',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w900)),
-      const SizedBox(height:5),
-      const Text('گزارش‌های دارما را بر اساس موضوع انتخاب کنید.',style:TextStyle(color:Colors.grey,fontSize:11)),
-      const SizedBox(height:14),
-      ...entries.map((e)=>Card(child:ListTile(
-        leading:CircleAvatar(child:Icon(e.$3)),
-        title:Text(e.$1,style:const TextStyle(fontWeight:FontWeight.w900)),
-        subtitle:Text(e.$2),trailing:const Icon(Icons.chevron_left),
-        onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>e.$4)),
-      ))),
-    ]);
+    return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
+        children: [
+          Text('مرکز گزارش‌ها',
+              style: Theme.of(context)
+                  .textTheme
+                  .headlineSmall
+                  ?.copyWith(fontWeight: FontWeight.w900)),
+          const SizedBox(height: 5),
+          const Text('گزارش‌های دارما را بر اساس موضوع انتخاب کنید.',
+              style: TextStyle(color: Colors.grey, fontSize: 11)),
+          const SizedBox(height: 14),
+          ...entries.map((e) => Card(
+                  child: ListTile(
+                leading: CircleAvatar(child: Icon(e.$3)),
+                title: Text(e.$1,
+                    style: const TextStyle(fontWeight: FontWeight.w900)),
+                subtitle: Text(e.$2),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context)
+                    .push(MaterialPageRoute(builder: (_) => e.$4)),
+              ))),
+        ]);
   }
 }
 
-Widget _reportSummaryCard(BuildContext context,String title,String value,String unit){
-  final scheme=Theme.of(context).colorScheme;
+Widget _reportSummaryCard(
+    BuildContext context, String title, String value, String unit) {
+  final scheme = Theme.of(context).colorScheme;
   return Container(
-    padding:const EdgeInsets.symmetric(horizontal:11,vertical:10),
-    decoration:BoxDecoration(
-      gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,
-        colors:[scheme.primary.withValues(alpha:.16),scheme.surface,scheme.secondary.withValues(alpha:.07)]),
-      borderRadius:BorderRadius.circular(16),
-      border:Border.all(color:scheme.primary.withValues(alpha:.20)),
+    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            scheme.primary.withValues(alpha: .16),
+            scheme.surface,
+            scheme.secondary.withValues(alpha: .07)
+          ]),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: scheme.primary.withValues(alpha: .20)),
     ),
-    child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
-      Text(title,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:10,color:scheme.onSurfaceVariant,fontWeight:FontWeight.w600,decoration:TextDecoration.none)),
-      const SizedBox(height:5),
-      SizedBox(width:double.infinity,child:FittedBox(fit:BoxFit.scaleDown,alignment:Alignment.centerRight,
-        child:Text(value,style:TextStyle(fontWeight:FontWeight.w900,fontSize:17,color:scheme.onSurface,decoration:TextDecoration.none)))),
-      Text(unit,style:TextStyle(fontSize:9,color:scheme.onSurfaceVariant,decoration:TextDecoration.none)),
-    ]),
+    child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: 10,
+                  color: scheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                  decoration: TextDecoration.none)),
+          const SizedBox(height: 5),
+          SizedBox(
+              width: double.infinity,
+              child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(value,
+                      style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 17,
+                          color: scheme.onSurface,
+                          decoration: TextDecoration.none)))),
+          Text(unit,
+              style: TextStyle(
+                  fontSize: 9,
+                  color: scheme.onSurfaceVariant,
+                  decoration: TextDecoration.none)),
+        ]),
   );
 }
 
-typedef PeriodMetricsLoader = Future<Map<String, int>> Function(DateTime start, DateTime end);
+typedef PeriodMetricsLoader = Future<Map<String, int>> Function(
+    DateTime start, DateTime end);
 
 class PeriodComparisonPanel extends StatefulWidget {
   final String title;
-  final List<(String,String)> metrics;
+  final List<(String, String)> metrics;
   final PeriodMetricsLoader loadMetrics;
-  const PeriodComparisonPanel({super.key,required this.title,required this.metrics,required this.loadMetrics});
-  @override State<PeriodComparisonPanel> createState()=>_PeriodComparisonPanelState();
+  const PeriodComparisonPanel(
+      {super.key,
+      required this.title,
+      required this.metrics,
+      required this.loadMetrics});
+  @override
+  State<PeriodComparisonPanel> createState() => _PeriodComparisonPanelState();
 }
 
-class _PeriodComparisonPanelState extends State<PeriodComparisonPanel>{
-  late DateTime aStart,aEnd,bStart,bEnd;
-  Map<String,int>? a,b;
-  bool busy=false;
-  @override void initState(){
+class _PeriodComparisonPanelState extends State<PeriodComparisonPanel> {
+  late DateTime aStart, aEnd, bStart, bEnd;
+  Map<String, int>? a, b;
+  bool busy = false;
+  @override
+  void initState() {
     super.initState();
-    final j=Jalali.now();
-    DateTime month(int y,int m){while(m<1){y--;m+=12;}while(m>12){y++;m-=12;}return Jalali(y,m,1).toDateTime();}
-    aStart=month(j.year,j.month-1);aEnd=month(j.year,j.month);
-    bStart=month(j.year,j.month);bEnd=month(j.year,j.month+1);
+    final j = Jalali.now();
+    DateTime month(int y, int m) {
+      while (m < 1) {
+        y--;
+        m += 12;
+      }
+      while (m > 12) {
+        y++;
+        m -= 12;
+      }
+      return Jalali(y, m, 1).toDateTime();
+    }
+
+    aStart = month(j.year, j.month - 1);
+    aEnd = month(j.year, j.month);
+    bStart = month(j.year, j.month);
+    bEnd = month(j.year, j.month + 1);
   }
-  String date(DateTime d){final j=Jalali.fromDateTime(d);return '${j.year}/${j.month.toString().padLeft(2,'0')}/${j.day.toString().padLeft(2,'0')}';}
-  String money(int n)=>formatPersianNumber(n);
-  Future<void> pick(int which,bool start)async{
-    final old=which==0?(start?aStart:aEnd.subtract(const Duration(days:1))):(start?bStart:bEnd.subtract(const Duration(days:1)));
-    final value=await showDarmaJalaliDatePicker(context,initialDate:old);
-    if(value==null)return;
-    final d=DateTime(value.year,value.month,value.day);
-    setState((){
-      if(which==0){if(start)aStart=d;else aEnd=d.add(const Duration(days:1));}
-      else{if(start)bStart=d;else bEnd=d.add(const Duration(days:1));}
-      a=null;b=null;
+
+  String date(DateTime d) {
+    final j = Jalali.fromDateTime(d);
+    return '${j.year}/${j.month.toString().padLeft(2, '0')}/${j.day.toString().padLeft(2, '0')}';
+  }
+
+  String money(int n) => formatPersianNumber(n);
+  Future<void> pick(int which, bool start) async {
+    final old = which == 0
+        ? (start ? aStart : aEnd.subtract(const Duration(days: 1)))
+        : (start ? bStart : bEnd.subtract(const Duration(days: 1)));
+    final value = await showDarmaJalaliDatePicker(context, initialDate: old);
+    if (value == null) return;
+    final d = DateTime(value.year, value.month, value.day);
+    setState(() {
+      if (which == 0) {
+        if (start)
+          aStart = d;
+        else
+          aEnd = d.add(const Duration(days: 1));
+      } else {
+        if (start)
+          bStart = d;
+        else
+          bEnd = d.add(const Duration(days: 1));
+      }
+      a = null;
+      b = null;
     });
   }
-  Future<void> compare()async{
-    if(!aStart.isBefore(aEnd)||!bStart.isBefore(bEnd)){
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('بازه‌های انتخاب‌شده معتبر نیستند')));return;
+
+  Future<void> compare() async {
+    if (!aStart.isBefore(aEnd) || !bStart.isBefore(bEnd)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('بازه‌های انتخاب‌شده معتبر نیستند')));
+      return;
     }
-    setState(()=>busy=true);
-    try{
-      final x=await widget.loadMetrics(aStart,aEnd.subtract(const Duration(days:1)));
-      final y=await widget.loadMetrics(bStart,bEnd.subtract(const Duration(days:1)));
-      if(mounted)setState(() { a=x; b=y; busy=false; });
-    }catch(e){if(mounted){setState(()=>busy=false);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
+    setState(() => busy = true);
+    try {
+      final x = await widget.loadMetrics(
+          aStart, aEnd.subtract(const Duration(days: 1)));
+      final y = await widget.loadMetrics(
+          bStart, bEnd.subtract(const Duration(days: 1)));
+      if (mounted)
+        setState(() {
+          a = x;
+          b = y;
+          busy = false;
+        });
+    } catch (e) {
+      if (mounted) {
+        setState(() => busy = false);
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    }
   }
-  Widget dateButton(String label,int which,bool start,DateTime value)=>OutlinedButton(
-    onPressed:()=>pick(which,start),
-    child:Text('$label: ${date(start?value:value.subtract(const Duration(days:1)))}',style:const TextStyle(fontSize:10)));
-  @override Widget build(BuildContext context)=>Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-    Text(widget.title,style:const TextStyle(fontWeight:FontWeight.w900)),
-    const SizedBox(height:8),
-    Row(children:[Expanded(child:Column(children:[const Text('دوره اول',style:TextStyle(fontWeight:FontWeight.bold)),dateButton('از',0,true,aStart),dateButton('تا',0,false,aEnd)])),const SizedBox(width:8),Expanded(child:Column(children:[const Text('دوره دوم',style:TextStyle(fontWeight:FontWeight.bold)),dateButton('از',1,true,bStart),dateButton('تا',1,false,bEnd)]))]),
-    const SizedBox(height:8),
-    FilledButton.icon(onPressed:busy?null:compare,icon:busy?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.compare_arrows),label:const Text('مقایسه بازه‌ها')),
-    if(a!=null&&b!=null)...[
-      const Divider(),
-      const Row(children:[Expanded(flex:2,child:Text('شاخص',style:TextStyle(fontSize:9,fontWeight:FontWeight.bold))),Expanded(child:Text('دوره اول',textAlign:TextAlign.center,style:TextStyle(fontSize:9,fontWeight:FontWeight.bold))),Expanded(child:Text('دوره دوم',textAlign:TextAlign.center,style:TextStyle(fontSize:9,fontWeight:FontWeight.bold))),Expanded(child:Text('تغییر',textAlign:TextAlign.end,style:TextStyle(fontSize:9,fontWeight:FontWeight.bold)))]),
-      for(final item in widget.metrics)
-        Builder(builder:(context){
-          final x=a![item.$2]??0,y=b![item.$2]??0,d=y-x;
-          final pct=x==0?null:d/x.abs()*100;
-          return Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[
-            Expanded(flex:2,child:Text(item.$1,style:const TextStyle(fontSize:11))),
-            Expanded(child:Text(money(x),textAlign:TextAlign.center,style:const TextStyle(fontSize:10))),
-            Expanded(child:Text(money(y),textAlign:TextAlign.center,style:const TextStyle(fontSize:10))),
-            Expanded(child:Text('${d>0?'+':''}${money(d)}\\n${pct==null?'—':'${pct.toStringAsFixed(1)}٪'}',textAlign:TextAlign.end,style:TextStyle(fontSize:10,color:d>0?Colors.green:d<0?Colors.red:Colors.grey))),
-          ]));
-        }),
-      const Text('ترتیب ارقام: دوره اول، دوره دوم، اختلاف و درصد تغییر',style:TextStyle(fontSize:9,color:Colors.grey)),
-    ],
-  ])));
+
+  Widget dateButton(String label, int which, bool start, DateTime value) =>
+      OutlinedButton(
+          onPressed: () => pick(which, start),
+          child: Text(
+              '$label: ${date(start ? value : value.subtract(const Duration(days: 1)))}',
+              style: const TextStyle(fontSize: 10)));
+  @override
+  Widget build(BuildContext context) => Card(
+      child: Padding(
+          padding: const EdgeInsets.all(14),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(widget.title,
+                style: const TextStyle(fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(
+                  child: Column(children: [
+                const Text('دوره اول',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                dateButton('از', 0, true, aStart),
+                dateButton('تا', 0, false, aEnd)
+              ])),
+              const SizedBox(width: 8),
+              Expanded(
+                  child: Column(children: [
+                const Text('دوره دوم',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                dateButton('از', 1, true, bStart),
+                dateButton('تا', 1, false, bEnd)
+              ]))
+            ]),
+            const SizedBox(height: 8),
+            FilledButton.icon(
+                onPressed: busy ? null : compare,
+                icon: busy
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.compare_arrows),
+                label: const Text('مقایسه بازه‌ها')),
+            if (a != null && b != null) ...[
+              const Divider(),
+              const Row(children: [
+                Expanded(
+                    flex: 2,
+                    child: Text('شاخص',
+                        style: TextStyle(
+                            fontSize: 9, fontWeight: FontWeight.bold))),
+                Expanded(
+                    child: Text('دوره اول',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            fontSize: 9, fontWeight: FontWeight.bold))),
+                Expanded(
+                    child: Text('دوره دوم',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            fontSize: 9, fontWeight: FontWeight.bold))),
+                Expanded(
+                    child: Text('تغییر',
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                            fontSize: 9, fontWeight: FontWeight.bold)))
+              ]),
+              for (final item in widget.metrics)
+                Builder(builder: (context) {
+                  final x = a![item.$2] ?? 0, y = b![item.$2] ?? 0, d = y - x;
+                  final pct = x == 0 ? null : d / x.abs() * 100;
+                  return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Row(children: [
+                        Expanded(
+                            flex: 2,
+                            child: Text(item.$1,
+                                style: const TextStyle(fontSize: 11))),
+                        Expanded(
+                            child: Text(money(x),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontSize: 10))),
+                        Expanded(
+                            child: Text(money(y),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontSize: 10))),
+                        Expanded(
+                            child: Text(
+                                '${d > 0 ? '+' : ''}${money(d)}\\n${pct == null ? '—' : '${pct.toStringAsFixed(1)}٪'}',
+                                textAlign: TextAlign.end,
+                                style: TextStyle(
+                                    fontSize: 10,
+                                    color: d > 0
+                                        ? Colors.green
+                                        : d < 0
+                                            ? Colors.red
+                                            : Colors.grey))),
+                      ]));
+                }),
+              const Text('ترتیب ارقام: دوره اول، دوره دوم، اختلاف و درصد تغییر',
+                  style: TextStyle(fontSize: 9, color: Colors.grey)),
+            ],
+          ])));
 }
 
 class LoanReportsPage extends StatefulWidget {
   const LoanReportsPage({super.key});
-  @override State<LoanReportsPage> createState()=>_LoanReportsPageState();
+  @override
+  State<LoanReportsPage> createState() => _LoanReportsPageState();
 }
-class _LoanReportsPageState extends State<LoanReportsPage>{
-  bool loading=true;
-  List<Map<String,Object?>> loans=[],upcoming=[];
-  Map<String,Object?> analytics={};
-  int paidPrincipal=0,paidInterest=0,fees=0;
-  late DateTime reportStart,reportEnd;
-  @override void initState(){super.initState();final j=Jalali.now();reportStart=Jalali(j.year,1,1).toDateTime();reportEnd=Jalali(j.year+1,1,1).toDateTime();load();}
-  Future<void> load()async{
-    setState(()=>loading=true);
-    try{
-      final all=await DarmaDatabase.instance.getLoans();
-      final schedule=await DarmaDatabase.instance.getLoanInstallmentsOverview(status:'all');
-      final data=await DarmaDatabase.instance.getLoanAnalytics(startDate:reportStart,endDate:reportEnd.subtract(const Duration(days:1)));
-      var principal=0,interest=0,fee=0;
-      for(final loan in all){
-        final payments=await DarmaDatabase.instance.getLoanPayments(loan['id'] as int);
-        for(final p in payments){principal+=(p['principal_amount'] as num).toInt();interest+=(p['interest_amount'] as num).toInt();fee+=(p['fee_amount'] as num).toInt();}
+
+class _LoanReportsPageState extends State<LoanReportsPage> {
+  bool loading = true;
+  List<Map<String, Object?>> loans = [], upcoming = [];
+  Map<String, Object?> analytics = {};
+  int paidPrincipal = 0, paidInterest = 0, fees = 0;
+  late DateTime reportStart, reportEnd;
+  @override
+  void initState() {
+    super.initState();
+    final j = Jalali.now();
+    reportStart = Jalali(j.year, 1, 1).toDateTime();
+    reportEnd = Jalali(j.year + 1, 1, 1).toDateTime();
+    load();
+  }
+
+  Future<void> load() async {
+    setState(() => loading = true);
+    try {
+      final all = await DarmaDatabase.instance.getLoans();
+      final schedule = await DarmaDatabase.instance
+          .getLoanInstallmentsOverview(status: 'all');
+      final data = await DarmaDatabase.instance.getLoanAnalytics(
+          startDate: reportStart,
+          endDate: reportEnd.subtract(const Duration(days: 1)));
+      var principal = 0, interest = 0, fee = 0;
+      for (final loan in all) {
+        final payments =
+            await DarmaDatabase.instance.getLoanPayments(loan['id'] as int);
+        for (final p in payments) {
+          principal += (p['principal_amount'] as num).toInt();
+          interest += (p['interest_amount'] as num).toInt();
+          fee += (p['fee_amount'] as num).toInt();
+        }
       }
-      if(mounted)setState(() { loans=all; upcoming=schedule; paidPrincipal=principal; paidInterest=interest; fees=fee; analytics=data; loading=false; });
-    }catch(e){if(mounted)setState(()=>loading=false);}
+      if (mounted)
+        setState(() {
+          loans = all;
+          upcoming = schedule;
+          paidPrincipal = principal;
+          paidInterest = interest;
+          fees = fee;
+          analytics = data;
+          loading = false;
+        });
+    } catch (e) {
+      if (mounted) setState(() => loading = false);
+    }
   }
-  String fa(String s){const a='0123456789',b='۰۱۲۳۴۵۶۷۸۹';for(var i=0;i<10;i++){s=s.replaceAll(a[i],b[i]);}return s;}
-  String money(int n)=>formatPersianNumber(n);
-  String date(Object? raw){if(raw is! String)return '—';final d=DateTime.tryParse(raw);if(d==null)return '—';final j=Jalali.fromDateTime(d);return fa(j.year.toString())+'/'+fa(j.month.toString().padLeft(2,'0'))+'/'+fa(j.day.toString().padLeft(2,'0'));}
-  Future<Map<String,int>> _loanMetrics(DateTime start,DateTime end)async{
-    final r=await DarmaDatabase.instance.getLoanAnalytics(startDate:start,endDate:end);
-    return {'principal':(r['principal_paid'] as num).toInt(),'interest':(r['interest_paid'] as num).toInt(),'fees':(r['fees_paid'] as num).toInt(),'payments':(r['payment_count'] as num).toInt()};
+
+  String fa(String s) {
+    const a = '0123456789', b = '۰۱۲۳۴۵۶۷۸۹';
+    for (var i = 0; i < 10; i++) {
+      s = s.replaceAll(a[i], b[i]);
+    }
+    return s;
   }
-  @override Widget build(BuildContext context){
-    final remaining=loans.fold<int>(0,(a,l)=>a+((l['remaining_amount'] as num?)?.toInt()??0));
-    final scheduled=upcoming.fold<int>(0,(a,i)=>a+((i['remaining_amount'] as num?)?.toInt()??0));
-    final trend=((analytics['trend'] as List?)??[]).whereType<Map<String,Object?>>().toList();
-    final maxValue=trend.fold<double>(0,(m,r)=>math.max(m,((r['principal'] as num?)?.toDouble()??0)+((r['interest'] as num?)?.toDouble()??0)));
-    return Scaffold(appBar:AppBar(title:const Text('گزارش وام‌ها'),actions:[IconButton(onPressed:load,icon:const Icon(Icons.refresh))]),
-      body:loading?const Center(child:CircularProgressIndicator()):RefreshIndicator(onRefresh:load,child:ListView(padding:const EdgeInsets.all(14),children:[
-        GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:2,childAspectRatio:2.05,mainAxisSpacing:7,crossAxisSpacing:7,children:[
-          _reportSummaryCard(context,'بدهی باقی‌مانده',money(remaining),'ریال'),
-          _reportSummaryCard(context,'اصل پرداخت‌شده',money(paidPrincipal),'ریال'),
-          _reportSummaryCard(context,'سود پرداخت‌شده',money(paidInterest),'ریال'),
-          _reportSummaryCard(context,'کارمزد پرداخت‌شده',money(fees),'ریال'),
+
+  String money(int n) => formatPersianNumber(n);
+  String date(Object? raw) {
+    if (raw is! String) return '—';
+    final d = DateTime.tryParse(raw);
+    if (d == null) return '—';
+    final j = Jalali.fromDateTime(d);
+    return fa(j.year.toString()) +
+        '/' +
+        fa(j.month.toString().padLeft(2, '0')) +
+        '/' +
+        fa(j.day.toString().padLeft(2, '0'));
+  }
+
+  Future<Map<String, int>> _loanMetrics(DateTime start, DateTime end) async {
+    final r = await DarmaDatabase.instance
+        .getLoanAnalytics(startDate: start, endDate: end);
+    return {
+      'principal': (r['principal_paid'] as num).toInt(),
+      'interest': (r['interest_paid'] as num).toInt(),
+      'fees': (r['fees_paid'] as num).toInt(),
+      'payments': (r['payment_count'] as num).toInt()
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final remaining = loans.fold<int>(
+        0, (a, l) => a + ((l['remaining_amount'] as num?)?.toInt() ?? 0));
+    final scheduled = upcoming.fold<int>(
+        0, (a, i) => a + ((i['remaining_amount'] as num?)?.toInt() ?? 0));
+    final trend = ((analytics['trend'] as List?) ?? [])
+        .whereType<Map<String, Object?>>()
+        .toList();
+    final maxValue = trend.fold<double>(
+        0,
+        (m, r) => math.max(
+            m,
+            ((r['principal'] as num?)?.toDouble() ?? 0) +
+                ((r['interest'] as num?)?.toDouble() ?? 0)));
+    return Scaffold(
+        appBar: AppBar(title: const Text('گزارش وام‌ها'), actions: [
+          IconButton(onPressed: load, icon: const Icon(Icons.refresh))
         ]),
-        Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          const Text('تحلیل روند پرداخت اقساط',style:TextStyle(fontWeight:FontWeight.w900)),
-          const SizedBox(height:10),
-          if(trend.isEmpty)const Text('در این بازه پرداختی ثبت نشده است.')
-          else SizedBox(height:220,child:BarChart(BarChartData(
-            maxY:maxValue<=0?10:maxValue*1.2,
-            gridData:const FlGridData(show:true,drawVerticalLine:false),borderData:FlBorderData(show:false),
-            titlesData:FlTitlesData(topTitles:const AxisTitles(sideTitles:SideTitles(showTitles:false)),rightTitles:const AxisTitles(sideTitles:SideTitles(showTitles:false)),
-              bottomTitles:AxisTitles(sideTitles:SideTitles(showTitles:true,getTitlesWidget:(v,_) {final i=v.toInt();if(i<0||i>=trend.length)return const SizedBox.shrink();final d=DateTime.tryParse('${trend[i]['month_key']}-01');return Text(d==null?'':fa(Jalali.fromDateTime(d).month.toString()),style:const TextStyle(fontSize:9));}))),
-            barGroups:List.generate(trend.length,(i)=>BarChartGroupData(x:i,barsSpace:3,barRods:[
-              BarChartRodData(toY:(trend[i]['principal'] as num).toDouble(),width:9,color:Colors.blue,borderRadius:BorderRadius.circular(3)),
-              BarChartRodData(toY:(trend[i]['interest'] as num).toDouble(),width:9,color:Colors.orange,borderRadius:BorderRadius.circular(3)),
-              BarChartRodData(toY:(trend[i]['fees'] as num).toDouble(),width:9,color:Colors.red,borderRadius:BorderRadius.circular(3)),
-            ])),
-          ))),
-          const Text('آبی: اصل • نارنجی: سود • قرمز: کارمزد',style:TextStyle(fontSize:9,color:Colors.grey)),
-        ]))),
-        PeriodComparisonPanel(title:'مقایسه پرداخت وام‌ها در دو بازه',metrics:const [('اصل پرداختی','principal'),('سود پرداختی','interest'),('کارمزد','fees'),('تعداد پرداخت','payments')],loadMetrics:_loanMetrics),
-        Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          const Text('مقایسه وام‌ها و پیشرفت بازپرداخت',style:TextStyle(fontWeight:FontWeight.w900)),
-          const SizedBox(height:8),
-          if(loans.isEmpty)const Text('اطلاعاتی برای گزارش وجود ندارد.')
-          else ...loans.map((l){final principal=(l['principal_amount'] as num).toInt();final left=(l['remaining_principal'] as num).toInt();final progress=principal<=0?0.0:(1-left/principal).clamp(0.0,1.0).toDouble();return Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Row(children:[Expanded(child:Text(l['title'] as String,style:const TextStyle(fontWeight:FontWeight.bold))),Text(money((l['remaining_amount'] as num).toInt())+' ریال')]),
-            const SizedBox(height:4),SizedBox(height:5,child:ClipRRect(borderRadius:BorderRadius.circular(8),child:LinearProgressIndicator(value:progress))),
-            Text('اصل پرداخت‌شده '+money(principal-left)+' • اقساط مانده '+fa(l['remaining_installments'].toString())+' • پایان '+date(l['final_due_date']),style:const TextStyle(fontSize:10,color:Colors.grey)),
-          ]));}),
-        ]))),
-        Card(child:Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          const Text('تعهدات اقساط باقی‌مانده',style:TextStyle(fontWeight:FontWeight.w900,fontSize:13)),
-          const SizedBox(height:4),
-          Text('مجموع تعهدات: '+money(scheduled)+' ریال • '+fa(upcoming.length.toString())+' قسط در '+fa(loans.length.toString())+' وام',
-            style:TextStyle(fontSize:10,color:Theme.of(context).colorScheme.onSurfaceVariant)),
-          if(upcoming.isEmpty)const Padding(padding:EdgeInsets.all(10),child:Text('تعهد پرداخت‌نشده‌ای وجود ندارد.'))
-          else ...loans.map((loan){
-            final rows=upcoming.where((i)=>i['loan_id']==loan['id']).toList()
-              ..sort((a,b)=>(a['due_date'] as String).compareTo(b['due_date'] as String));
-            if(rows.isEmpty)return const SizedBox.shrink();
-            final total=rows.fold<int>(0,(sum,i)=>sum+((i['remaining_amount'] as num?)?.toInt()??0));
-            return Theme(
-              data:Theme.of(context).copyWith(dividerColor:Colors.transparent),
-              child:ExpansionTile(
-                tilePadding:EdgeInsets.zero,childrenPadding:const EdgeInsets.only(bottom:6),
-                dense:true,visualDensity:const VisualDensity(vertical:-2),
-                title:Text(loan['title'] as String,style:const TextStyle(fontSize:11,fontWeight:FontWeight.w700)),
-                subtitle:Text(fa(rows.length.toString())+' قسط • سررسید بعدی '+date(rows.first['due_date']),style:const TextStyle(fontSize:9)),
-                trailing:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.end,children:[
-                  Text(money(total)+' ریال',style:const TextStyle(fontSize:10,fontWeight:FontWeight.w800)),
-                  const Icon(Icons.expand_more,size:17),
-                ]),
-                children:rows.map((i)=>ListTile(
-                  dense:true,visualDensity:const VisualDensity(vertical:-3),contentPadding:const EdgeInsets.only(right:12,left:4),
-                  title:Text('قسط '+fa(i['installment_no'].toString()),style:const TextStyle(fontSize:10)),
-                  subtitle:Text(date(i['due_date']),style:const TextStyle(fontSize:9)),
-                  trailing:Text(money((i['remaining_amount'] as num).toInt())+' ریال',style:const TextStyle(fontSize:10)),
-                )).toList(),
-              ),
-            );
-          }),
-        ]))),
-      ])));
+        body: loading
+            ? const Center(child: CircularProgressIndicator())
+            : RefreshIndicator(
+                onRefresh: load,
+                child: ListView(padding: const EdgeInsets.all(14), children: [
+                  GridView.count(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      crossAxisCount: 2,
+                      childAspectRatio: 2.05,
+                      mainAxisSpacing: 7,
+                      crossAxisSpacing: 7,
+                      children: [
+                        _reportSummaryCard(context, 'بدهی باقی‌مانده',
+                            money(remaining), 'ریال'),
+                        _reportSummaryCard(context, 'اصل پرداخت‌شده',
+                            money(paidPrincipal), 'ریال'),
+                        _reportSummaryCard(context, 'سود پرداخت‌شده',
+                            money(paidInterest), 'ریال'),
+                        _reportSummaryCard(
+                            context, 'کارمزد پرداخت‌شده', money(fees), 'ریال'),
+                      ]),
+                  Card(
+                      child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text('تحلیل روند پرداخت اقساط',
+                                    style:
+                                        TextStyle(fontWeight: FontWeight.w900)),
+                                const SizedBox(height: 10),
+                                if (trend.isEmpty)
+                                  const Text(
+                                      'در این بازه پرداختی ثبت نشده است.')
+                                else
+                                  SizedBox(
+                                      height: 220,
+                                      child: BarChart(BarChartData(
+                                        maxY:
+                                            maxValue <= 0 ? 10 : maxValue * 1.2,
+                                        gridData: const FlGridData(
+                                            show: true,
+                                            drawVerticalLine: false),
+                                        borderData: FlBorderData(show: false),
+                                        titlesData: FlTitlesData(
+                                            topTitles: const AxisTitles(
+                                                sideTitles: SideTitles(
+                                                    showTitles: false)),
+                                            rightTitles: const AxisTitles(
+                                                sideTitles: SideTitles(
+                                                    showTitles: false)),
+                                            bottomTitles: AxisTitles(
+                                                sideTitles: SideTitles(
+                                                    showTitles: true,
+                                                    getTitlesWidget: (v, _) {
+                                                      final i = v.toInt();
+                                                      if (i < 0 ||
+                                                          i >= trend.length)
+                                                        return const SizedBox
+                                                            .shrink();
+                                                      final d = DateTime.tryParse(
+                                                          '${trend[i]['month_key']}-01');
+                                                      return Text(
+                                                          d == null
+                                                              ? ''
+                                                              : fa(Jalali
+                                                                      .fromDateTime(
+                                                                          d)
+                                                                  .month
+                                                                  .toString()),
+                                                          style:
+                                                              const TextStyle(
+                                                                  fontSize: 9));
+                                                    }))),
+                                        barGroups: List.generate(
+                                            trend.length,
+                                            (i) => BarChartGroupData(
+                                                    x: i,
+                                                    barsSpace: 3,
+                                                    barRods: [
+                                                      BarChartRodData(
+                                                          toY: (trend[i][
+                                                                      'principal']
+                                                                  as num)
+                                                              .toDouble(),
+                                                          width: 9,
+                                                          color: Colors.blue,
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(3)),
+                                                      BarChartRodData(
+                                                          toY: (trend[i][
+                                                                      'interest']
+                                                                  as num)
+                                                              .toDouble(),
+                                                          width: 9,
+                                                          color: Colors.orange,
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(3)),
+                                                      BarChartRodData(
+                                                          toY: (trend[i]['fees']
+                                                                  as num)
+                                                              .toDouble(),
+                                                          width: 9,
+                                                          color: Colors.red,
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(3)),
+                                                    ])),
+                                      ))),
+                                const Text(
+                                    'آبی: اصل • نارنجی: سود • قرمز: کارمزد',
+                                    style: TextStyle(
+                                        fontSize: 9, color: Colors.grey)),
+                              ]))),
+                  PeriodComparisonPanel(
+                      title: 'مقایسه پرداخت وام‌ها در دو بازه',
+                      metrics: const [
+                        ('اصل پرداختی', 'principal'),
+                        ('سود پرداختی', 'interest'),
+                        ('کارمزد', 'fees'),
+                        ('تعداد پرداخت', 'payments')
+                      ],
+                      loadMetrics: _loanMetrics),
+                  Card(
+                      child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text('مقایسه وام‌ها و پیشرفت بازپرداخت',
+                                    style:
+                                        TextStyle(fontWeight: FontWeight.w900)),
+                                const SizedBox(height: 8),
+                                if (loans.isEmpty)
+                                  const Text('اطلاعاتی برای گزارش وجود ندارد.')
+                                else
+                                  ...loans.map((l) {
+                                    final principal =
+                                        (l['principal_amount'] as num).toInt();
+                                    final left =
+                                        (l['remaining_principal'] as num)
+                                            .toInt();
+                                    final progress = principal <= 0
+                                        ? 0.0
+                                        : (1 - left / principal)
+                                            .clamp(0.0, 1.0)
+                                            .toDouble();
+                                    return Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 5),
+                                        child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(children: [
+                                                Expanded(
+                                                    child: Text(
+                                                        l['title'] as String,
+                                                        style: const TextStyle(
+                                                            fontWeight:
+                                                                FontWeight
+                                                                    .bold))),
+                                                Text(money(
+                                                        (l['remaining_amount']
+                                                                as num)
+                                                            .toInt()) +
+                                                    ' ریال')
+                                              ]),
+                                              const SizedBox(height: 4),
+                                              SizedBox(
+                                                  height: 5,
+                                                  child: ClipRRect(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              8),
+                                                      child:
+                                                          LinearProgressIndicator(
+                                                              value:
+                                                                  progress))),
+                                              Text(
+                                                  'اصل پرداخت‌شده ' +
+                                                      money(principal - left) +
+                                                      ' • اقساط مانده ' +
+                                                      fa(l['remaining_installments']
+                                                          .toString()) +
+                                                      ' • پایان ' +
+                                                      date(l['final_due_date']),
+                                                  style: const TextStyle(
+                                                      fontSize: 10,
+                                                      color: Colors.grey)),
+                                            ]));
+                                  }),
+                              ]))),
+                  Card(
+                      child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 10),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text('تعهدات اقساط باقی‌مانده',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 13)),
+                                const SizedBox(height: 4),
+                                Text(
+                                    'مجموع تعهدات: ' +
+                                        money(scheduled) +
+                                        ' ریال • ' +
+                                        fa(upcoming.length.toString()) +
+                                        ' قسط در ' +
+                                        fa(loans.length.toString()) +
+                                        ' وام',
+                                    style: TextStyle(
+                                        fontSize: 10,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant)),
+                                if (upcoming.isEmpty)
+                                  const Padding(
+                                      padding: EdgeInsets.all(10),
+                                      child: Text(
+                                          'تعهد پرداخت‌نشده‌ای وجود ندارد.'))
+                                else
+                                  ...loans.map((loan) {
+                                    final rows = upcoming
+                                        .where(
+                                            (i) => i['loan_id'] == loan['id'])
+                                        .toList()
+                                      ..sort((a, b) => (a['due_date'] as String)
+                                          .compareTo(b['due_date'] as String));
+                                    if (rows.isEmpty)
+                                      return const SizedBox.shrink();
+                                    final total = rows.fold<int>(
+                                        0,
+                                        (sum, i) =>
+                                            sum +
+                                            ((i['remaining_amount'] as num?)
+                                                    ?.toInt() ??
+                                                0));
+                                    return Theme(
+                                      data: Theme.of(context).copyWith(
+                                          dividerColor: Colors.transparent),
+                                      child: ExpansionTile(
+                                        tilePadding: EdgeInsets.zero,
+                                        childrenPadding:
+                                            const EdgeInsets.only(bottom: 6),
+                                        dense: true,
+                                        visualDensity:
+                                            const VisualDensity(vertical: -2),
+                                        title: Text(loan['title'] as String,
+                                            style: const TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w700)),
+                                        subtitle: Text(
+                                            fa(rows.length.toString()) +
+                                                ' قسط • سررسید بعدی ' +
+                                                date(rows.first['due_date']),
+                                            style:
+                                                const TextStyle(fontSize: 9)),
+                                        trailing: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.end,
+                                            children: [
+                                              Text(money(total) + ' ریال',
+                                                  style: const TextStyle(
+                                                      fontSize: 10,
+                                                      fontWeight:
+                                                          FontWeight.w800)),
+                                              const Icon(Icons.expand_more,
+                                                  size: 17),
+                                            ]),
+                                        children: rows
+                                            .map((i) => ListTile(
+                                                  dense: true,
+                                                  visualDensity:
+                                                      const VisualDensity(
+                                                          vertical: -3),
+                                                  contentPadding:
+                                                      const EdgeInsets.only(
+                                                          right: 12, left: 4),
+                                                  title: Text(
+                                                      'قسط ' +
+                                                          fa(i['installment_no']
+                                                              .toString()),
+                                                      style: const TextStyle(
+                                                          fontSize: 10)),
+                                                  subtitle: Text(
+                                                      date(i['due_date']),
+                                                      style: const TextStyle(
+                                                          fontSize: 9)),
+                                                  trailing: Text(
+                                                      money((i['remaining_amount']
+                                                                  as num)
+                                                              .toInt()) +
+                                                          ' ریال',
+                                                      style: const TextStyle(
+                                                          fontSize: 10)),
+                                                ))
+                                            .toList(),
+                                      ),
+                                    );
+                                  }),
+                              ]))),
+                ])));
   }
 }
 
 class PeopleReportsPage extends StatelessWidget {
   const PeopleReportsPage({super.key});
-  Future<Map<String,int>> _metrics(DateTime start,DateTime end)async=>DarmaDatabase.instance.getPeopleBalancesAt(end);
-  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('گزارش اشخاص')),body:FutureBuilder<List<Map<String,Object?>>>(future:DarmaDatabase.instance.getPeople(includeInactive:true),builder:(context,s){
-    if(!s.hasData)return const Center(child:CircularProgressIndicator());
-    final rows=s.data!;
-    final receivable=rows.fold<int>(0,(a,p)=>a+((p['receivable_balance'] as num?)?.toInt()??0));
-    final payable=rows.fold<int>(0,(a,p)=>a+((p['payable_balance'] as num?)?.toInt()??0));
-    return ListView(padding:const EdgeInsets.all(14),children:[
-      PeriodComparisonPanel(title:'مقایسه مانده اشخاص در پایان دو بازه',metrics:const [('طلب از اشخاص','receivable'),('بدهی به اشخاص','payable'),('خالص اشخاص','net')],loadMetrics:_metrics),
-      _reportSummaryCard(context,'طلب از اشخاص',formatPersianNumber(receivable),'ریال'),
-      _reportSummaryCard(context,'بدهی به اشخاص',formatPersianNumber(payable),'ریال'),
-      _reportSummaryCard(context,'تعداد اشخاص',faDigits(rows.length.toString()),'نفر'),
-      ...rows.map((p)=>Card(child:ListTile(title:Text(p['full_name'] as String),subtitle:Text('طلب: '+formatPersianNumber((p['receivable_balance'] as num?)?.toInt() ?? 0)+' • بدهی: '+formatPersianNumber((p['payable_balance'] as num?)?.toInt() ?? 0)),trailing:Text(formatPersianNumber((p['net_balance'] as num?)?.toInt() ?? 0))))),
-    ]);
-  }));
+  Future<Map<String, int>> _metrics(DateTime start, DateTime end) async =>
+      DarmaDatabase.instance.getPeopleBalancesAt(end);
+  @override
+  Widget build(BuildContext context) => Scaffold(
+      appBar: AppBar(title: const Text('گزارش اشخاص')),
+      body: FutureBuilder<List<Map<String, Object?>>>(
+          future: DarmaDatabase.instance.getPeople(includeInactive: true),
+          builder: (context, s) {
+            if (!s.hasData)
+              return const Center(child: CircularProgressIndicator());
+            final rows = s.data!;
+            final receivable = rows.fold<int>(
+                0,
+                (a, p) =>
+                    a + ((p['receivable_balance'] as num?)?.toInt() ?? 0));
+            final payable = rows.fold<int>(0,
+                (a, p) => a + ((p['payable_balance'] as num?)?.toInt() ?? 0));
+            return ListView(padding: const EdgeInsets.all(14), children: [
+              PeriodComparisonPanel(
+                  title: 'مقایسه مانده اشخاص در پایان دو بازه',
+                  metrics: const [
+                    ('طلب از اشخاص', 'receivable'),
+                    ('بدهی به اشخاص', 'payable'),
+                    ('خالص اشخاص', 'net')
+                  ],
+                  loadMetrics: _metrics),
+              _reportSummaryCard(context, 'طلب از اشخاص',
+                  formatPersianNumber(receivable), 'ریال'),
+              _reportSummaryCard(context, 'بدهی به اشخاص',
+                  formatPersianNumber(payable), 'ریال'),
+              _reportSummaryCard(context, 'تعداد اشخاص',
+                  faDigits(rows.length.toString()), 'نفر'),
+              ...rows.map((p) => Card(
+                  child: ListTile(
+                      title: Text(p['full_name'] as String),
+                      subtitle: Text('طلب: ' +
+                          formatPersianNumber(
+                              (p['receivable_balance'] as num?)?.toInt() ?? 0) +
+                          ' • بدهی: ' +
+                          formatPersianNumber(
+                              (p['payable_balance'] as num?)?.toInt() ?? 0)),
+                      trailing: Text(formatPersianNumber(
+                          (p['net_balance'] as num?)?.toInt() ?? 0))))),
+            ]);
+          }));
 }
 
 class AccountsReportsPage extends StatefulWidget {
@@ -1266,7 +1822,7 @@ class _AccountsReportsPageState extends State<AccountsReportsPage> {
   final TextEditingController _search = TextEditingController();
   String _query = '';
 
-  Future<Map<String,int>> _metrics(DateTime start,DateTime end) async =>
+  Future<Map<String, int>> _metrics(DateTime start, DateTime end) async =>
       DarmaDatabase.instance.getAccountBalancesAt(end);
 
   @override
@@ -1277,136 +1833,235 @@ class _AccountsReportsPageState extends State<AccountsReportsPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('گزارش حساب‌ها')),
-    body: FutureBuilder<List<Map<String,Object?>>>(
-      future: DarmaDatabase.instance.getAccountSummaries(),
-      builder: (context,s) {
-        if (s.connectionState != ConnectionState.done) {
-          return const Center(child:CircularProgressIndicator());
-        }
-        if (s.hasError) return Center(child:Text('خطا در دریافت گزارش حساب‌ها: ${s.error}'));
-        final rows=s.data ?? [];
-        int total(String type)=>rows.where((r)=>r['type']==type)
-          .fold<int>(0,(a,r)=>a+((r['balance'] as num?)?.toInt()??0));
-        const types=<String,String>{
-          'asset':'دارایی‌ها','liability':'بدهی‌ها','income':'درآمدها','expense':'هزینه‌ها'
-        };
-        final q=_query.trim().toLowerCase();
-        final matches=rows.where((r)=>(r['name'] as String).toLowerCase().contains(q)).toList();
-        final matchedIds=matches.map((r)=>r['id']).toSet();
-        final ancestorIds=matches.map((r)=>r['parent_id']).where((id)=>id!=null).toSet();
-        final visible=q.isEmpty?rows:rows.where((r)=>matchedIds.contains(r['id'])||ancestorIds.contains(r['id'])).toList();
-        final grouped=<String,List<Map<String,Object?>>>{};
-        for(final row in visible) {
-          final type=row['type'] as String? ?? '';
-          (grouped[type] ??= []).add(row);
-        }
-        final scheme=Theme.of(context).colorScheme;
-        return ListView(
-          padding:const EdgeInsets.fromLTRB(14,12,14,100),
-          children:[
-            PeriodComparisonPanel(
-              title:'مقایسه مانده حساب‌ها در پایان دو بازه',
-              metrics:const [('دارایی‌ها','asset'),('بدهی‌ها','liability'),('خالص دارایی','net_asset')],
-              loadMetrics:_metrics,
-            ),
-            GridView.count(
-              shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),
-              crossAxisCount:2,childAspectRatio:2.15,mainAxisSpacing:7,crossAxisSpacing:7,
-              children:[
-                _reportSummaryCard(context,'دارایی‌ها',formatPersianNumber(total('asset')),'ریال'),
-                _reportSummaryCard(context,'بدهی‌ها',formatPersianNumber(total('liability')),'ریال'),
-                _reportSummaryCard(context,'خالص دارایی',formatPersianNumber(total('asset')-total('liability')),'ریال'),
-                _reportSummaryCard(context,'تعداد حساب‌ها',faDigits(rows.length.toString()),'حساب'),
-              ],
-            ),
-            const SizedBox(height:12),
-            TextField(
-              controller:_search,
-              onChanged:(v)=>setState(()=>_query=v),
-              decoration:InputDecoration(
-                hintText:'جست‌وجوی نام حساب...',
-                prefixIcon:const Icon(Icons.search),
-                suffixIcon:_query.isEmpty?null:IconButton(
-                  icon:const Icon(Icons.close),onPressed:(){_search.clear();setState(()=>_query='');}),
-                isDense:true,
-                border:OutlineInputBorder(borderRadius:BorderRadius.circular(14)),
-              ),
-            ),
-            const SizedBox(height:8),
-            ...types.entries.map((entry) {
-              final type=entry.key;
-              final typeRows=grouped[type] ?? [];
-              final allTypeRows=rows.where((r)=>r['type']==type).toList();
-              if(typeRows.isEmpty && q.isNotEmpty)return const SizedBox.shrink();
-              final typeBalance=allTypeRows.fold<int>(0,(a,r)=>a+((r['balance'] as num?)?.toInt()??0));
-              final parents=typeRows.where((r)=>r['parent_id']==r['root_id']).toList();
-              return Card(
-                margin:const EdgeInsets.only(bottom:7),
-                clipBehavior:Clip.antiAlias,
-                child:ExpansionTile(
-                  initiallyExpanded:q.isNotEmpty,
-                  tilePadding:const EdgeInsets.symmetric(horizontal:12,vertical:1),
-                  childrenPadding:const EdgeInsets.fromLTRB(8,0,8,8),
-                  leading:CircleAvatar(
-                    radius:16,
-                    backgroundColor:scheme.primary.withValues(alpha:.12),
-                    child:Icon(
-                      type=='asset'?Icons.account_balance_wallet_outlined:
-                      type=='liability'?Icons.credit_card_outlined:
-                      type=='income'?Icons.trending_up:Icons.trending_down,
-                      size:17,color:scheme.primary,
-                    ),
+        appBar: AppBar(title: const Text('گزارش حساب‌ها')),
+        body: FutureBuilder<List<Map<String, Object?>>>(
+          future: DarmaDatabase.instance.getAccountSummaries(),
+          builder: (context, s) {
+            if (s.connectionState != ConnectionState.done) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (s.hasError)
+              return Center(
+                  child: Text('خطا در دریافت گزارش حساب‌ها: ${s.error}'));
+            final rows = s.data ?? [];
+            int total(String type) =>
+                rows.where((r) => r['type'] == type).fold<int>(
+                    0, (a, r) => a + ((r['balance'] as num?)?.toInt() ?? 0));
+            const types = <String, String>{
+              'asset': 'دارایی‌ها',
+              'liability': 'بدهی‌ها',
+              'income': 'درآمدها',
+              'expense': 'هزینه‌ها'
+            };
+            final q = _query.trim().toLowerCase();
+            final matches = rows
+                .where((r) => (r['name'] as String).toLowerCase().contains(q))
+                .toList();
+            final matchedIds = matches.map((r) => r['id']).toSet();
+            final ancestorIds = matches
+                .map((r) => r['parent_id'])
+                .where((id) => id != null)
+                .toSet();
+            final visible = q.isEmpty
+                ? rows
+                : rows
+                    .where((r) =>
+                        matchedIds.contains(r['id']) ||
+                        ancestorIds.contains(r['id']))
+                    .toList();
+            final grouped = <String, List<Map<String, Object?>>>{};
+            for (final row in visible) {
+              final type = row['type'] as String? ?? '';
+              (grouped[type] ??= []).add(row);
+            }
+            final scheme = Theme.of(context).colorScheme;
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 100),
+              children: [
+                PeriodComparisonPanel(
+                  title: 'مقایسه مانده حساب‌ها در پایان دو بازه',
+                  metrics: const [
+                    ('دارایی‌ها', 'asset'),
+                    ('بدهی‌ها', 'liability'),
+                    ('خالص دارایی', 'net_asset')
+                  ],
+                  loadMetrics: _metrics,
+                ),
+                GridView.count(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  crossAxisCount: 2,
+                  childAspectRatio: 2.15,
+                  mainAxisSpacing: 7,
+                  crossAxisSpacing: 7,
+                  children: [
+                    _reportSummaryCard(context, 'دارایی‌ها',
+                        formatPersianNumber(total('asset')), 'ریال'),
+                    _reportSummaryCard(context, 'بدهی‌ها',
+                        formatPersianNumber(total('liability')), 'ریال'),
+                    _reportSummaryCard(
+                        context,
+                        'خالص دارایی',
+                        formatPersianNumber(
+                            total('asset') - total('liability')),
+                        'ریال'),
+                    _reportSummaryCard(context, 'تعداد حساب‌ها',
+                        faDigits(rows.length.toString()), 'حساب'),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _search,
+                  onChanged: (v) => setState(() => _query = v),
+                  decoration: InputDecoration(
+                    hintText: 'جست‌وجوی نام حساب...',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _query.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed: () {
+                              _search.clear();
+                              setState(() => _query = '');
+                            }),
+                    isDense: true,
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14)),
                   ),
-                  title:Text(entry.value,style:const TextStyle(fontSize:13,fontWeight:FontWeight.w900)),
-                  subtitle:Text('${faDigits(allTypeRows.length.toString())} حساب',style:const TextStyle(fontSize:10)),
-                  trailing:Column(
-                    mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.end,
-                    children:[
-                      Text(formatPersianNumber(typeBalance),style:const TextStyle(fontSize:11,fontWeight:FontWeight.w800)),
-                      const Text('ریال',style:TextStyle(fontSize:9,color:Colors.grey)),
-                    ],
-                  ),
-                  children:parents.map((parent) {
-                    final parentId=parent['id'];
-                    final children=typeRows.where((r)=>r['parent_id']==parentId).toList();
-                    final parentBalance=(parent['balance'] as num?)?.toInt()??0;
-                    return Container(
-                      margin:const EdgeInsets.only(bottom:5),
-                      decoration:BoxDecoration(
-                        color:scheme.surfaceContainerHighest.withValues(alpha:.42),
-                        borderRadius:BorderRadius.circular(12),
+                ),
+                const SizedBox(height: 8),
+                ...types.entries.map((entry) {
+                  final type = entry.key;
+                  final typeRows = grouped[type] ?? [];
+                  final allTypeRows =
+                      rows.where((r) => r['type'] == type).toList();
+                  if (typeRows.isEmpty && q.isNotEmpty)
+                    return const SizedBox.shrink();
+                  final typeBalance = allTypeRows.fold<int>(
+                      0, (a, r) => a + ((r['balance'] as num?)?.toInt() ?? 0));
+                  final parents = typeRows
+                      .where((r) => r['parent_id'] == r['root_id'])
+                      .toList();
+                  return Card(
+                    margin: const EdgeInsets.only(bottom: 7),
+                    clipBehavior: Clip.antiAlias,
+                    child: ExpansionTile(
+                      initiallyExpanded: q.isNotEmpty,
+                      tilePadding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 1),
+                      childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                      leading: CircleAvatar(
+                        radius: 16,
+                        backgroundColor: scheme.primary.withValues(alpha: .12),
+                        child: Icon(
+                          type == 'asset'
+                              ? Icons.account_balance_wallet_outlined
+                              : type == 'liability'
+                                  ? Icons.credit_card_outlined
+                                  : type == 'income'
+                                      ? Icons.trending_up
+                                      : Icons.trending_down,
+                          size: 17,
+                          color: scheme.primary,
+                        ),
                       ),
-                      child:ExpansionTile(
-                        initiallyExpanded:q.isNotEmpty && (parent['name'] as String).toLowerCase().contains(q),
-                        tilePadding:const EdgeInsets.symmetric(horizontal:10),
-                        childrenPadding:const EdgeInsets.fromLTRB(8,0,8,6),
-                        dense:true,
-                        title:Text(parent['name'] as String,style:const TextStyle(fontSize:12,fontWeight:FontWeight.w700)),
-                        subtitle:Text('${faDigits(children.length.toString())} تفصیلی',style:const TextStyle(fontSize:9)),
-                        trailing:Text(formatPersianNumber(parentBalance)+' ریال',style:const TextStyle(fontSize:10,fontWeight:FontWeight.w700)),
-                        children:[
-                          if(children.isEmpty)
-                            const Padding(padding:EdgeInsets.all(8),child:Text('حساب تفصیلی ثبت نشده است.',style:TextStyle(fontSize:10,color:Colors.grey)))
-                          else ...children.map((child)=>ListTile(
-                            dense:true,visualDensity:const VisualDensity(vertical:-3),
-                            contentPadding:const EdgeInsets.symmetric(horizontal:8),
-                            leading:const Icon(Icons.subdirectory_arrow_left,size:16,color:Colors.grey),
-                            title:Text(child['name'] as String,style:const TextStyle(fontSize:11)),
-                            trailing:Text(formatPersianNumber((child['balance'] as num?)?.toInt()??0)+' ریال',style:const TextStyle(fontSize:10,fontWeight:FontWeight.w700)),
-                          )),
+                      title: Text(entry.value,
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w900)),
+                      subtitle: Text(
+                          '${faDigits(allTypeRows.length.toString())} حساب',
+                          style: const TextStyle(fontSize: 10)),
+                      trailing: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(formatPersianNumber(typeBalance),
+                              style: const TextStyle(
+                                  fontSize: 11, fontWeight: FontWeight.w800)),
+                          const Text('ریال',
+                              style:
+                                  TextStyle(fontSize: 9, color: Colors.grey)),
                         ],
                       ),
-                    );
-                  }).toList(),
-                ),
-              );
-            }),
-            if(q.isNotEmpty && matches.isEmpty)
-              const Padding(padding:EdgeInsets.all(24),child:Center(child:Text('حسابی با این نام پیدا نشد.'))),
-          ],
-        );
-      },
-    ),
-  );
+                      children: parents.map((parent) {
+                        final parentId = parent['id'];
+                        final children = typeRows
+                            .where((r) => r['parent_id'] == parentId)
+                            .toList();
+                        final parentBalance =
+                            (parent['balance'] as num?)?.toInt() ?? 0;
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 5),
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerHighest
+                                .withValues(alpha: .42),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: ExpansionTile(
+                            initiallyExpanded: q.isNotEmpty &&
+                                (parent['name'] as String)
+                                    .toLowerCase()
+                                    .contains(q),
+                            tilePadding:
+                                const EdgeInsets.symmetric(horizontal: 10),
+                            childrenPadding:
+                                const EdgeInsets.fromLTRB(8, 0, 8, 6),
+                            dense: true,
+                            title: Text(parent['name'] as String,
+                                style: const TextStyle(
+                                    fontSize: 12, fontWeight: FontWeight.w700)),
+                            subtitle: Text(
+                                '${faDigits(children.length.toString())} تفصیلی',
+                                style: const TextStyle(fontSize: 9)),
+                            trailing: Text(
+                                formatPersianNumber(parentBalance) + ' ریال',
+                                style: const TextStyle(
+                                    fontSize: 10, fontWeight: FontWeight.w700)),
+                            children: [
+                              if (children.isEmpty)
+                                const Padding(
+                                    padding: EdgeInsets.all(8),
+                                    child: Text('حساب تفصیلی ثبت نشده است.',
+                                        style: TextStyle(
+                                            fontSize: 10, color: Colors.grey)))
+                              else
+                                ...children.map((child) => ListTile(
+                                      dense: true,
+                                      visualDensity:
+                                          const VisualDensity(vertical: -3),
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                              horizontal: 8),
+                                      leading: const Icon(
+                                          Icons.subdirectory_arrow_left,
+                                          size: 16,
+                                          color: Colors.grey),
+                                      title: Text(child['name'] as String,
+                                          style: const TextStyle(fontSize: 11)),
+                                      trailing: Text(
+                                          formatPersianNumber(
+                                                  (child['balance'] as num?)
+                                                          ?.toInt() ??
+                                                      0) +
+                                              ' ریال',
+                                          style: const TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w700)),
+                                    )),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  );
+                }),
+                if (q.isNotEmpty && matches.isEmpty)
+                  const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Center(child: Text('حسابی با این نام پیدا نشد.'))),
+              ],
+            );
+          },
+        ),
+      );
 }
