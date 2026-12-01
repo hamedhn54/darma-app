@@ -194,6 +194,11 @@ void main() {
         phone: '',
         note: 'یادداشت جدید',
       );
+      linkedAccounts = await rawDatabase.query(
+        'accounts', where: 'person_id = ?', whereArgs: [personId],
+      );
+      expect(linkedAccounts.map((row) => row['name']).toSet(),
+          {'شخص ویرایش‌شده'});
       await database.setPersonActive(personId: personId, isActive: false);
       expect(await database.getPeople(), isEmpty);
       people = await database.getPeople(includeInactive: true);
@@ -242,6 +247,15 @@ void main() {
         openingBalance: 50000,
         openingDirection: 'receivable',
       );
+
+      var linkedAccounts = await rawDatabase.query(
+        'accounts', where: 'person_id = ?', whereArgs: [personId],
+      );
+      expect(linkedAccounts, hasLength(2));
+      expect(linkedAccounts.map((row) => row['person_balance_type']).toSet(),
+          {'receivable', 'payable'});
+      expect(linkedAccounts.map((row) => row['name']).toSet(),
+          {'طرف حساب مستقیم'});
 
       var person = (await database.getPeople()).single;
       expect(person['receivable_balance'], 50000);
@@ -309,6 +323,8 @@ void main() {
       final personId = await database.createPerson(fullName: 'شخص بدون سابقه');
       await database.deletePerson(personId);
       expect(await database.getPeople(), isEmpty);
+      expect(await rawDatabase.query('accounts',
+          where: 'person_id = ?', whereArgs: [personId]), isEmpty);
     });
 
     test('tracks receivables, payables and partial/full settlements', () async {
