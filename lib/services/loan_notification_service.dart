@@ -467,17 +467,17 @@ class LoanNotificationService {
       final days = (event['reminder_days_before'] as num?)?.toInt() ?? 1;
       final targetDate = DateTime(date.year,date.month,date.day).subtract(Duration(days:days));
       final today = DateTime(now.year,now.month,now.day);
-      // If the configured lead-time has already passed, retain a reminder
-      // for the due date instead of silently dropping this occurrence.
-      final effectiveDate = targetDate.isBefore(today)
-          ? DateTime(date.year,date.month,date.day)
-          : targetDate;
-      var target = DateTime(effectiveDate.year,effectiveDate.month,effectiveDate.day,
-        int.parse(settings.defaultTime.split(':')[0]),
-        int.parse(settings.defaultTime.split(':')[1]));
-      if (!target.isAfter(now) &&
-          date.year==today.year && date.month==today.month && date.day==today.day) {
-        target = now.add(const Duration(minutes:1));
+      final hour = int.parse(settings.defaultTime.split(':')[0]);
+      final minute = int.parse(settings.defaultTime.split(':')[1]);
+      var target = DateTime(targetDate.year,targetDate.month,targetDate.day,hour,minute);
+      // If the lead-time date/time has already passed, retain a reminder
+      // on the due date instead of silently dropping this occurrence.
+      if (!target.isAfter(now)) {
+        target = DateTime(date.year,date.month,date.day,hour,minute);
+        if (!target.isAfter(now) &&
+            date.year==today.year && date.month==today.month && date.day==today.day) {
+          target = now.add(const Duration(minutes:1));
+        }
       }
       final key = 'planned:${event['occurrence_key']}';
       final id = _notificationId(key);
