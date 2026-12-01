@@ -275,7 +275,7 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
     final amount=TextEditingController(text:goal==null?'':(goal['target_amount'] as num).toInt().toString());
     final note=TextEditingController(text:goal?['note'] as String? ?? '');
     DateTime? date=DateTime.tryParse(goal?['target_date'] as String? ?? '');
-    int? accountId=goal?['account_id'] as int?;
+    int? accountId=goal!=null && accounts.any((a)=>a['id']==goal['account_id'])?goal['account_id'] as int?:null;
     final formKey=GlobalKey<FormState>();
     final saved=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(
       title:Text(goal==null?'هدف مالی جدید':'ویرایش هدف مالی'),
@@ -285,6 +285,8 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
         TextFormField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ هدف (ریال)'),validator:(v)=>(int.tryParse((v??'').replaceAll(',','').replaceAll('٬',''))??0)<=0?'مبلغ معتبر وارد کنید':null),
         const SizedBox(height:10),
         DropdownButtonFormField<int>(value:accountId,isExpanded:true,decoration:const InputDecoration(labelText:'حساب اختصاصی هدف *'),items:accounts.map((a)=>DropdownMenuItem<int>(value:a['id'] as int,child:Text(a['name'] as String))).toList(),onChanged:(v)=>setDialog(()=>accountId=v),validator:(v)=>v==null?'اتصال هدف به حساب بانکی، صندوق یا کیف پول الزامی است':null),
+        if(goal!=null && goal['account_id']==null && ((goal['legacy_progress'] as num?)?.toInt()??0)>0)
+          Text('مبلغ ثبت‌شده در نسخه قبلی: ${money.format((goal['legacy_progress'] as num).toInt())} ریال. این مبلغ تا زمان انتقال واقعی به حساب اختصاصی، موجودی قابل برداشت محسوب نمی‌شود.',style:TextStyle(fontSize:11,color:Theme.of(ctx).colorScheme.error)),
         const SizedBox(height:6),
         Text('مبالغ تأمین مالی و برداشت از طریق انتقال واقعی به این حساب ثبت می‌شوند.',style:TextStyle(fontSize:11,color:Theme.of(ctx).colorScheme.onSurfaceVariant)),
         const SizedBox(height:10),
@@ -310,7 +312,7 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
 
   Future<void> deleteGoal(Map<String,Object?> goal) async {
     final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('حذف هدف'),content:Text('هدف «${goal['title']}» حذف شود؟'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('حذف'))]));
-    if(ok==true){await DarmaDatabase.instance.deleteFinancialGoal(goal['id'] as int);await load();}
+    if(ok==true){try{await DarmaDatabase.instance.deleteFinancialGoal(goal['id'] as int);await load();}catch(e){message(e.toString().replaceFirst('Bad state: ',''));}}
   }
 
 
