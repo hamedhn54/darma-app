@@ -13,13 +13,13 @@ void main() {
     databaseFactory = databaseFactoryFfi;
     database = DarmaDatabase.forTesting(databasePath: inMemoryDatabasePath);
     final db = await database.database;
-    final rootId = Sqflite.firstIntValue(await db.rawQuery(
-      "SELECT id FROM accounts WHERE type = 'asset' AND parent_id IS NULL LIMIT 1",
+    final bankGroupId = Sqflite.firstIntValue(await db.rawQuery(
+      "SELECT id FROM accounts WHERE name = 'حساب بانکی' AND type = 'asset' AND parent_id IS NOT NULL LIMIT 1",
     ))!;
     bankAccountId = await database.createAccount(
       name: 'حساب بانکی آزمایشی',
       type: 'asset',
-      parentId: rootId,
+      parentId: bankGroupId,
       accountKind: 'bank',
       bankName: 'بانک آزمایشی',
       openingBalance: 100000,
@@ -142,13 +142,13 @@ void main() {
 
   test('only bank accounts can be reconciled', () async {
     final db = await database.database;
-    final rootId = Sqflite.firstIntValue(await db.rawQuery(
-      "SELECT id FROM accounts WHERE type = 'asset' AND parent_id IS NULL LIMIT 1",
+    final cashGroupId = Sqflite.firstIntValue(await db.rawQuery(
+      "SELECT id FROM accounts WHERE name = 'کیف پول نقدی' AND type = 'asset' AND parent_id IS NOT NULL LIMIT 1",
     ))!;
     final cashId = await database.createAccount(
       name: 'صندوق آزمایشی',
       type: 'asset',
-      parentId: rootId,
+      parentId: cashGroupId,
       accountKind: 'cash',
       openingBalance: 50000,
     );
