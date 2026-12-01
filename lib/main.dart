@@ -2230,6 +2230,21 @@ class _DarmaHomeState extends State<DarmaHome> {
                         });
                       },
                     ),
+                    if (assets.firstWhere((a) => a['id'] == fromId)['linked_goal_title'] != null)
+                      Card(
+                        color: Theme.of(ctx).colorScheme.errorContainer.withValues(alpha: .35),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Row(children: [
+                            Icon(Icons.shield_outlined, color: Theme.of(ctx).colorScheme.error),
+                            const SizedBox(width: 9),
+                            Expanded(child: Text(
+                              'این حساب به هدف «${assets.firstWhere((a) => a['id'] == fromId)['linked_goal_title']}» متصل است. انتقال از آن، برداشت از هدف محسوب و در تاریخچه ثبت می‌شود.',
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                            )),
+                          ]),
+                        ),
+                      ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<int>(
                       key: ValueKey('transfer-to-$fromId-$toId'),
@@ -2286,6 +2301,30 @@ class _DarmaHomeState extends State<DarmaHome> {
                           : () async {
                               if (isSaving || !formKey.currentState!.validate())
                                 return;
+                              final linkedGoalTitle = await DarmaDatabase.instance
+                                  .getFinancialGoalTitleForAccount(fromId);
+                              if (linkedGoalTitle != null) {
+                                final approved = await showDialog<bool>(
+                                  context: ctx,
+                                  builder: (dialogContext) => AlertDialog(
+                                    title: const Text('تأیید برداشت از هدف'),
+                                    content: Text(
+                                      'حساب مبدأ به هدف «$linkedGoalTitle» متصل است. این انتقال مانده هدف را کاهش می‌دهد و در تاریخچه برداشت ثبت می‌شود. ادامه می‌دهید؟',
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () => Navigator.pop(dialogContext, false),
+                                        child: const Text('انصراف'),
+                                      ),
+                                      FilledButton(
+                                        onPressed: () => Navigator.pop(dialogContext, true),
+                                        child: const Text('تأیید برداشت و انتقال'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                                if (approved != true) return;
+                              }
                               setSheet(() => isSaving = true);
                               try {
                                 final feeValue = _parseAmount(fee.text);
