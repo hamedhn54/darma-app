@@ -196,8 +196,16 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
         ])),
         if(selectedEvents.isNotEmpty)
           Builder(builder:(context){
-            final incoming=selectedEvents.where((e)=>e['direction']=='income'||e['direction']=='receivable').fold<int>(0,(s,e)=>s+((e['amount'] as num?)?.toInt()??0));
-            final outgoing=selectedEvents.where((e)=>e['direction']!='income'&&e['direction']!='receivable').fold<int>(0,(s,e)=>s+((e['amount'] as num?)?.toInt()??0));
+            final counted=selectedEvents.where((e)=>
+              e['event_type']!='planned'||e['event_status']=='برنامه‌ریزی‌شده').toList();
+            final incoming=counted.where((e)=>e['direction']=='income'||e['direction']=='receivable')
+              .fold<int>(0,(s,e)=>s+((e['amount'] as num?)?.toInt()??0));
+            final outgoing=counted.fold<int>(0,(s,e){
+              final direction=e['direction'];
+              if(direction=='expense'||direction=='payable') return s+((e['amount'] as num?)?.toInt()??0);
+              if(direction=='transfer') return s+((e['fee'] as num?)?.toInt()??0);
+              return s;
+            });
             return Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text('دریافت: ${money.format(incoming)} ریال  •  پرداخت: ${money.format(outgoing)} ریال',style:TextStyle(fontSize:11,color:scheme.onSurfaceVariant,fontWeight:FontWeight.w700)));
           }),
         if(loading)const Padding(padding:EdgeInsets.all(28),child:Center(child:CircularProgressIndicator()))
