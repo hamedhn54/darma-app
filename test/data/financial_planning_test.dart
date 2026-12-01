@@ -25,10 +25,14 @@ void main() {
     final incomeRoot = Sqflite.firstIntValue(await raw.rawQuery(
       "SELECT id FROM accounts WHERE type='income' AND parent_id IS NULL",
     ))!;
+    final bankGroupId = Sqflite.firstIntValue(await raw.rawQuery(
+      "SELECT id FROM accounts WHERE type='asset' AND name='حساب بانکی' AND parent_id=?",
+      [assetRoot],
+    ))!;
     bankId = await db.createAccount(
       name: 'حساب هدف آزمایشی',
       type: 'asset',
-      parentId: assetRoot,
+      parentId: bankGroupId,
       accountKind: 'bank',
       bankName: 'آزمایش',
       openingBalance: 100000,
