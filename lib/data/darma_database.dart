@@ -925,7 +925,7 @@ class DarmaDatabase {
     final type = side == 'receivable' ? 'asset' : 'liability';
     final parentName = side == 'receivable' ? 'طلب از اشخاص' : 'بدهی به اشخاص';
     final parentId = Sqflite.firstIntValue(await db.rawQuery(
-      'SELECT id FROM accounts WHERE name=? AND type=? AND parent_id IS NOT NULL LIMIT 1',
+      'SELECT id FROM accounts WHERE name=? AND type=? AND parent_id IS NOT NULL AND person_id IS NULL LIMIT 1',
       [parentName, type],
     ));
     if (parentId == null) throw StateError('حساب کنترلی اشخاص یافت نشد');
