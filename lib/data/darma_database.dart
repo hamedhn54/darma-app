@@ -42,7 +42,7 @@ class DarmaDatabase {
     final path = _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
     _db = await openDatabase(
       path,
-      version: 14,
+      version: 15,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -112,6 +112,7 @@ class DarmaDatabase {
           await _ensureBankAdjustmentAccount(db);
         }
         if (oldVersion < 14) await _createBudgetSchema(db);
+        if (oldVersion < 15) await _createBankSmsInboxSchema(db);
         if (oldVersion < 11) {
           await db.execute("ALTER TABLE journal_transactions ADD COLUMN recorded_at TEXT NOT NULL DEFAULT ''");
           await db.execute("UPDATE journal_transactions SET recorded_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE recorded_at = ''");
@@ -269,6 +270,129 @@ class DarmaDatabase {
     await _createCreditPurchaseSchema(db);
     await _createBankReconciliationSchema(db);
     await _createBudgetSchema(db);
+    await _createBankSmsInboxSchema(db);
+  }
+
+  Future<void> _createBankSmsInboxSchema(DatabaseExecutor db) async {
+    await db.execute('''CREATE TABLE bank_sms_inbox (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      message_key TEXT NOT NULL UNIQUE,
+      sender TEXT NOT NULL,
+      body TEXT NOT NULL,
+      received_at TEXT NOT NULL,
+      direction TEXT NOT NULL CHECK(direction IN ('income','expense')),
+      amount INTEGER NOT NULL CHECK(amount > 0),
+      account_suffix TEXT,
+      bank_name TEXT,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','recorded','ignored')),
+      transaction_id INTEGER,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY(transaction_id) REFERENCES journal_transactions(id) ON DELETE SET NULL
+    )''');
+    await db.execute('CREATE INDEX idx_bank_sms_status_received ON bank_sms_inbox(status, received_at DESC)');
+  }
+
+  Future<void> saveBankSmsMessages(List<Map<String, Object?>> messages) async {
+    if (messages.isEmpty) return;
+    final db = await database;
+    final batch = db.batch();
+    for (final message in messages) {
+      batch.insert('bank_sms_inbox', {
+        'message_key': message['message_key'],
+        'sender': message['sender'],
+        'body': message['body'],
+        'received_at': message['received_at'],
+        'direction': message['direction'],
+        'amount': message['amount'],
+        'account_suffix': message['account_suffix'],
+        'bank_name': message['bank_name'],
+        'status': 'pending',
+        'created_at': DateTime.now().toIso8601String(),
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
+    await batch.commit(noResult: true);
+  }
+
+  Future<List<Map<String, Object?>>> getBankSmsInbox({String status = 'all'}) async {
+    final db = await database;
+    if (status == 'all') {
+      return db.query('bank_sms_inbox', orderBy: 'received_at DESC, id DESC');
+    }
+    return db.query('bank_sms_inbox', where: 'status = ?', whereArgs: [status],
+        orderBy: 'received_at DESC, id DESC');
+  }
+
+  Future<int> getPendingBankSmsCount() async {
+    final db = await database;
+    return Sqflite.firstIntValue(await db.rawQuery(
+      "SELECT COUNT(*) FROM bank_sms_inbox WHERE status = 'pending'",
+    )) ?? 0;
+  }
+
+  Future<void> setBankSmsStatus(int id, String status) async {
+    if (!['pending', 'recorded', 'ignored'].contains(status)) {
+      throw ArgumentError('وضعیت پیامک نامعتبر است');
+    }
+    final db = await database;
+    final changed = await db.update('bank_sms_inbox', {'status': status},
+        where: 'id = ?', whereArgs: [id]);
+    if (changed == 0) throw StateError('پیامک موردنظر پیدا نشد');
+  }
+
+  Future<void> deleteBankSms(int id) async {
+    final db = await database;
+    await db.delete('bank_sms_inbox', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<int> recordBankSms({
+    required int inboxId,
+    required String title,
+    required int amount,
+    required String kind,
+    required int categoryAccountId,
+    required int financialAccountId,
+    required DateTime transactionDate,
+  }) async {
+    if (title.trim().isEmpty || amount <= 0) {
+      throw ArgumentError('شرح و مبلغ تراکنش معتبر نیست');
+    }
+    if (kind != 'income' && kind != 'expense') {
+      throw ArgumentError('نوع تراکنش نامعتبر است');
+    }
+    final db = await database;
+    return db.transaction((txn) async {
+      final smsRows = await txn.query('bank_sms_inbox',
+          where: "id = ? AND status = 'pending'", whereArgs: [inboxId], limit: 1);
+      if (smsRows.isEmpty) throw StateError('این پیامک قبلاً پردازش شده است');
+      final categories = await txn.query('accounts',
+          where: 'id = ? AND type = ? AND parent_id IS NOT NULL',
+          whereArgs: [categoryAccountId, kind], limit: 1);
+      if (categories.isEmpty) throw StateError('سرفصل انتخاب‌شده معتبر نیست');
+      final children = Sqflite.firstIntValue(await txn.rawQuery(
+          'SELECT COUNT(*) FROM accounts WHERE parent_id = ?', [categoryAccountId])) ?? 0;
+      if (children > 0) throw StateError('برای ثبت، حساب تفصیلی را انتخاب کنید');
+      await _validateAssetAccounts(txn, [financialAccountId]);
+      final id = await txn.insert('journal_transactions', {
+        'title': title.trim(), 'amount': amount, 'fee': 0, 'kind': kind,
+        'transaction_type': 'standard',
+        'note': 'ثبت از صندوق پیامک بانکی',
+        'created_at': transactionDate.toIso8601String(),
+      });
+      final entries = kind == 'income'
+          ? TransactionJournal.income(
+              financialAccountId: financialAccountId,
+              incomeAccountId: categoryAccountId, amount: amount)
+          : TransactionJournal.expense(
+              financialAccountId: financialAccountId,
+              expenseAccountId: categoryAccountId, amount: amount,
+              fee: 0, feeAccountId: 0);
+      await _insertJournalEntries(txn, id, entries);
+      await _assertBalanced(txn, id);
+      await txn.update('bank_sms_inbox', {
+        'status': 'recorded', 'transaction_id': id,
+      }, where: 'id = ?', whereArgs: [inboxId]);
+      return id;
+    });
   }
 
   Future<void> _createBudgetSchema(DatabaseExecutor db) async {
