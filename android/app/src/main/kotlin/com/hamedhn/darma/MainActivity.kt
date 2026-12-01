@@ -69,6 +69,13 @@ class MainActivity : FlutterActivity() {
                             result.error("SMS_QUEUE_READ_FAILED", error.message, null)
                         }
                     }
+                    "clearReceivedSmsQueue" -> {
+                        getSharedPreferences("darma_bank_sms", MODE_PRIVATE)
+                            .edit()
+                            .remove("pending_messages")
+                            .apply()
+                        result.success(true)
+                    }
                     "acknowledgeReceivedSms" -> {
                         val acknowledged = call.argument<List<String>>("ids")?.toSet() ?: emptySet()
                         val prefs = getSharedPreferences("darma_bank_sms", MODE_PRIVATE)
