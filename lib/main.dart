@@ -1764,6 +1764,14 @@ class _DarmaHomeState extends State<DarmaHome> {
                 true,
                 () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => const NotificationSettingsPage()))),
+          ],
+        ),
+        _moreMenuGroup(
+          icon: Icons.backup_outlined,
+          color: scheme.tertiary,
+          title: 'پشتیبانی و بازیابی',
+          subtitle: 'مدیریت نسخه‌های پشتیبان و پاک‌سازی اطلاعات',
+          children: [
             _moreMenuItem(
                 'پشتیبان‌گیری و بازیابی',
                 'ذخیره امن اطلاعات و بازیابی نسخه پشتیبان',
