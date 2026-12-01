@@ -22,6 +22,31 @@ void main() {
       expect(decoded.manifest['database_version'], 17);
     });
 
+
+    test('accepts a legacy version 16 archive', () {
+      final archive = Archive();
+      final payload = <int>[1, 2, 3, 4];
+      archive.addFile(ArchiveFile('database/darma.db', payload.length, payload));
+      final manifest = {
+        'format': 'DARMA_BACKUP',
+        'format_version': 1,
+        'database_version': 16,
+        'created_at': '2026-12-01T00:00:00Z',
+        'files': [
+          {
+            'path': 'database/darma.db',
+            'size': payload.length,
+            'sha256': sha256.convert(payload).toString(),
+          },
+        ],
+      };
+      final manifestBytes = utf8.encode(jsonEncode(manifest));
+      archive.addFile(ArchiveFile('manifest.json', manifestBytes.length, manifestBytes));
+      final encoded = Uint8List.fromList(ZipEncoder().encode(archive));
+      final decoded = BackupArchiveCodec.decode(encoded);
+      expect(decoded.manifest['database_version'], 16);
+    });
+
     test('accepts a legacy version 15 archive', () {
       final archive = Archive();
       final payload = <int>[1, 2, 3, 4];
