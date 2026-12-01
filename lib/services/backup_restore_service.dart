@@ -49,7 +49,7 @@ class BackupArchiveCodec {
     final manifestBytes = utf8.encode(jsonEncode(manifest));
     archive.addFile(ArchiveFile(_manifestPath, manifestBytes.length, manifestBytes));
     final encoded = ZipEncoder().encode(archive);
-    if (encoded == null || encoded.isEmpty) {
+    if (encoded.isEmpty) {
       throw StateError('ساخت فایل پشتیبان ناموفق بود');
     }
     if (encoded.length > 256 * 1024 * 1024) {
