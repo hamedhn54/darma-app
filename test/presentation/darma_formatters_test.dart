@@ -4,7 +4,7 @@ import 'package:darma/presentation/widgets/darma_formatters.dart';
 
 void main() {
   group('PersianAmountInputFormatter', () {
-    const formatter = PersianAmountInputFormatter();
+    final formatter = PersianAmountInputFormatter();
 
     test('adds thousand separators while typing and uses Persian digits', () {
       final result = formatter.formatEditUpdate(
