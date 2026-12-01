@@ -42,7 +42,11 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
   }
 
   void shift(int delta) {
-    final value = month.addMonths(delta);
+    var year = month.year;
+    var monthNumber = month.month + delta;
+    while (monthNumber < 1) { monthNumber += 12; year--; }
+    while (monthNumber > 12) { monthNumber -= 12; year++; }
+    final value = Jalali(year, monthNumber, 1);
     setState(() { month = value; selected = Jalali(value.year,value.month,1).toDateTime(); });
     load();
   }
@@ -55,7 +59,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final firstWeekday = Jalali(month.year,month.month,1).toDateTime().weekday % 7;
+    final firstWeekday = (Jalali(month.year,month.month,1).toDateTime().weekday + 1) % 7;
     final days = month.monthLength;
     final cells = ((firstWeekday + days + 6) ~/ 7) * 7;
     return Directionality(textDirection:ui.TextDirection.rtl,child:Scaffold(
