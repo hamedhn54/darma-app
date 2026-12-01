@@ -43,7 +43,7 @@ class DarmaDatabase {
     final path = _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
     _db = await openDatabase(
       path,
-      version: 18,
+      version: 19,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -51,6 +51,7 @@ class DarmaDatabase {
         await _createSchema(db);
         await _createFinancialGoalsSchema(db);
         await _createFinancialPlanningV2Schema(db);
+        await _createFinancialGoalMovementTriggers(db);
         final now = DateTime.now().toIso8601String();
         final roots = {
           'دارایی‌ها': 'asset',
@@ -125,6 +126,7 @@ class DarmaDatabase {
           await db.execute("ALTER TABLE financial_goal_contributions ADD COLUMN counter_account_id INTEGER");
           await db.execute('CREATE INDEX idx_goal_contribution_transaction ON financial_goal_contributions(transaction_id)');
         }
+        if (oldVersion < 19) await _createFinancialGoalMovementTriggers(db);
         if (oldVersion < 11) {
           await db.execute("ALTER TABLE journal_transactions ADD COLUMN recorded_at TEXT NOT NULL DEFAULT ''");
           await db.execute("UPDATE journal_transactions SET recorded_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE recorded_at = ''");
@@ -453,69 +455,63 @@ class DarmaDatabase {
   }
 
 
-  Future<void> _syncFinancialGoalCashMovement(
-    DatabaseExecutor txn, {
-    required int transactionId,
-    required int accountId,
-    required String kind,
-    required int amount,
-    required DateTime movementDate,
-  }) async {
-    final goals=await txn.query('financial_goals',
-      where:'account_id=?',whereArgs:[accountId],limit:1);
-    if(goals.isEmpty)return;
-    final funding=kind=='income';
-    await txn.insert('financial_goal_contributions',{
-      'goal_id':goals.first['id'],
-      'amount':amount,
-      'contribution_date':DateTime(movementDate.year,movementDate.month,movementDate.day).toIso8601String(),
-      'movement_type':funding?'funding':'withdrawal',
-      'transaction_id':transactionId,
-      'source_account_id':funding?null:accountId,
-      'counter_account_id':funding?accountId:null,
-      'created_at':DateTime.now().toIso8601String(),
-    });
-  }
+  Future<void> _createFinancialGoalMovementTriggers(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TRIGGER IF NOT EXISTS financial_goal_movement_insert
+      AFTER INSERT ON journal_entries
+      BEGIN
+        INSERT INTO financial_goal_contributions(
+          goal_id,amount,contribution_date,note,movement_type,transaction_id,
+          source_account_id,counter_account_id,created_at
+        )
+        SELECT g.id,ABS(NEW.debit-NEW.credit),t.created_at,t.note,
+          CASE WHEN NEW.debit>NEW.credit THEN 'funding' ELSE 'withdrawal' END,
+          NEW.transaction_id,NULL,NULL,strftime('%Y-%m-%dT%H:%M:%fZ','now')
+        FROM financial_goals g
+        JOIN journal_transactions t ON t.id=NEW.transaction_id
+        WHERE g.account_id=NEW.account_id AND NEW.debit!=NEW.credit;
 
-  Future<void> _assertGoalAccountNotOverdrawn(DatabaseExecutor txn,int accountId) async {
-    final linked=Sqflite.firstIntValue(await txn.rawQuery(
-      'SELECT COUNT(*) FROM financial_goals WHERE account_id=?',[accountId],
-    ))??0;
-    if(linked==0)return;
-    final balance=Sqflite.firstIntValue(await txn.rawQuery(
-      'SELECT COALESCE(a.opening_balance,0)+COALESCE((SELECT SUM(e.debit-e.credit) FROM journal_entries e WHERE e.account_id=a.id),0) FROM accounts a WHERE a.id=?',
-      [accountId],
-    ))??0;
-    if(balance<0)throw StateError('موجودی حساب اختصاصی هدف کافی نیست؛ انتقال یا پرداخت باعث منفی شدن موجودی هدف می‌شود');
-  }
+        UPDATE financial_goal_contributions
+        SET source_account_id=CASE
+              WHEN movement_type='funding' THEN (
+                SELECT e.account_id FROM journal_entries e
+                JOIN accounts a ON a.id=e.account_id
+                WHERE e.transaction_id=NEW.transaction_id
+                  AND e.account_id!=(SELECT account_id FROM financial_goals WHERE id=financial_goal_contributions.goal_id)
+                  AND a.type='asset' AND e.credit>0 LIMIT 1
+              )
+              ELSE (SELECT account_id FROM financial_goals WHERE id=financial_goal_contributions.goal_id)
+            END,
+            counter_account_id=CASE
+              WHEN movement_type='funding' THEN (SELECT account_id FROM financial_goals WHERE id=financial_goal_contributions.goal_id)
+              ELSE (
+                SELECT e.account_id FROM journal_entries e
+                JOIN accounts a ON a.id=e.account_id
+                WHERE e.transaction_id=NEW.transaction_id
+                  AND e.account_id!=(SELECT account_id FROM financial_goals WHERE id=financial_goal_contributions.goal_id)
+                  AND a.type='asset' AND e.debit>0 LIMIT 1
+              )
+            END
+        WHERE transaction_id=NEW.transaction_id;
 
-  Future<void> _syncFinancialGoalTransferMovements(
-    DatabaseExecutor txn, {
-    required int transactionId,
-    required int fromAccountId,
-    required int toAccountId,
-    required int amount,
-    required DateTime transferDate,
-    int fee = 0,
-    String? note,
-  }) async {
-    final goals = await txn.query('financial_goals',
-      where:'account_id IN (?,?)',whereArgs:[fromAccountId,toAccountId]);
-    for(final goal in goals){
-      final accountId=goal['account_id'] as int;
-      final isFunding=accountId==toAccountId;
-      await txn.insert('financial_goal_contributions',{
-        'goal_id':goal['id'],
-        'amount':isFunding?amount:amount+fee,
-        'contribution_date':DateTime(transferDate.year,transferDate.month,transferDate.day).toIso8601String(),
-        'note':note?.trim().isEmpty==true?null:note?.trim(),
-        'movement_type':isFunding?'funding':'withdrawal',
-        'transaction_id':transactionId,
-        'source_account_id':isFunding?fromAccountId:fromAccountId,
-        'counter_account_id':isFunding?toAccountId:toAccountId,
-        'created_at':DateTime.now().toIso8601String(),
-      });
-    }
+        SELECT CASE WHEN EXISTS(
+          SELECT 1 FROM financial_goals g
+          JOIN accounts a ON a.id=g.account_id
+          WHERE g.account_id=NEW.account_id
+            AND COALESCE(a.opening_balance,0)+COALESCE((
+              SELECT SUM(e.debit-e.credit) FROM journal_entries e WHERE e.account_id=a.id
+            ),0)<0
+        ) THEN RAISE(ABORT,'موجودی حساب اختصاصی هدف کافی نیست') END;
+      END
+    ''');
+    await db.execute('''
+      CREATE TRIGGER IF NOT EXISTS financial_goal_movement_delete
+      AFTER DELETE ON journal_entries
+      BEGIN
+        DELETE FROM financial_goal_contributions
+        WHERE transaction_id=OLD.transaction_id;
+      END
+    ''');
   }
 
   Future<String?> getFinancialGoalTitleForAccount(int accountId) async {
@@ -977,11 +973,6 @@ class DarmaDatabase {
       await _insertJournalEntries(txn, id, entries);
 
       await _assertBalanced(txn, id);
-      await _syncFinancialGoalCashMovement(
-        txn, transactionId:id, accountId:financialId, kind:kind,
-        amount:amount+fee, movementDate:transactionDate ?? DateTime.now(),
-      );
-      await _assertGoalAccountNotOverdrawn(txn, financialId);
     });
   }
 
@@ -1071,14 +1062,6 @@ class DarmaDatabase {
       await _insertJournalEntries(txn, transactionId, entries);
 
       await _assertBalanced(txn, transactionId);
-      await txn.delete('financial_goal_contributions',
-          where:'transaction_id=?',whereArgs:[transactionId]);
-      await _syncFinancialGoalCashMovement(
-        txn, transactionId:transactionId, accountId:financialId, kind:kind,
-        amount:amount+fee,
-        movementDate:transactionDate ?? DateTime.now(),
-      );
-      await _assertGoalAccountNotOverdrawn(txn, financialId);
     });
   }
 
@@ -1120,12 +1103,6 @@ class DarmaDatabase {
       await _insertJournalEntries(txn, id, entries);
 
       await _assertBalanced(txn, id);
-      await _syncFinancialGoalTransferMovements(
-        txn, transactionId:id, fromAccountId:fromAccountId,
-        toAccountId:toAccountId, amount:amount,
-        transferDate:transactionDate ?? DateTime.now(), fee:fee, note:note,
-      );
-      await _assertGoalAccountNotOverdrawn(txn, fromAccountId);
     });
   }
 
@@ -1186,14 +1163,6 @@ class DarmaDatabase {
       await _insertJournalEntries(txn, transactionId, entries);
 
       await _assertBalanced(txn, transactionId);
-      await txn.delete('financial_goal_contributions',
-          where:'transaction_id=?',whereArgs:[transactionId]);
-      await _syncFinancialGoalTransferMovements(
-        txn, transactionId:transactionId, fromAccountId:fromAccountId,
-        toAccountId:toAccountId, amount:amount,
-        transferDate:transactionDate ?? DateTime.now(), fee:fee, note:rows.first['note'] as String?,
-      );
-      await _assertGoalAccountNotOverdrawn(txn, fromAccountId);
     });
   }
 
