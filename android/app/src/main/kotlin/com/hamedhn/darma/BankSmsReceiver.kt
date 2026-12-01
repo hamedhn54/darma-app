@@ -45,6 +45,6 @@ class BankSmsReceiver : BroadcastReceiver() {
     companion object {
         private const val KEY_QUEUE = "pending_messages"
         private const val MAX_PENDING = 300
-        private val LOCK = Any()
+        internal val LOCK = Any()
     }
 }
