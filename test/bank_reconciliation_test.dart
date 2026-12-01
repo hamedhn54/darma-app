@@ -118,8 +118,8 @@ void main() {
       actualBalance: 110000,
     );
 
-    expect(
-      () => database.updateFinancialAccount(
+    await expectLater(
+      database.updateFinancialAccount(
         id: bankAccountId,
         name: 'حساب بانکی آزمایشی',
         accountKind: 'bank',
@@ -129,8 +129,8 @@ void main() {
       throwsStateError,
     );
 
-    expect(
-      () => database.updateFinancialAccount(
+    await expectLater(
+      database.updateFinancialAccount(
         id: bankAccountId,
         name: 'حساب بانکی آزمایشی',
         accountKind: 'cash',
@@ -153,8 +153,8 @@ void main() {
       openingBalance: 50000,
     );
 
-    expect(
-      () => database.reconcileBankBalance(
+    await expectLater(
+      database.reconcileBankBalance(
         accountId: cashId,
         actualBalance: 50000,
       ),
