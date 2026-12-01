@@ -27,6 +27,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
   bool loading = true;
   List<Map<String,Object?>> events = [];
   List<Map<String,Object?>> plannedEvents = [];
+  String eventFilter = 'all';
   final money = NumberFormat('#,###', 'en_US');
   static const monthNames = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
   static const weekdays = ['ش','ی','د','س','چ','پ','ج'];
@@ -65,7 +66,14 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
 
   List<Map<String,Object?>> get selectedEvents => events.where((e) {
     final date = DateTime.tryParse(e['event_date'] as String? ?? '');
-    return date != null && date.year == selected.year && date.month == selected.month && date.day == selected.day;
+    final sameDay = date != null && date.year == selected.year && date.month == selected.month && date.day == selected.day;
+    if (!sameDay) return false;
+    if (eventFilter == 'all') return true;
+    if (eventFilter == 'planned') return e['event_type'] == 'planned';
+    if (eventFilter == 'installments') return e['event_type'] == 'loan_installment' || e['event_type'] == 'credit_installment';
+    if (eventFilter == 'people') return e['event_type'] == 'counterparty';
+    if (eventFilter == 'transactions') return e['event_type'] == 'transaction';
+    return true;
   }).toList();
 
 
@@ -178,6 +186,16 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
           Expanded(child:Text('رویدادهای ${_jalaliLabel(selected)}',style:const TextStyle(fontWeight:FontWeight.w900,fontSize:15))),
           Text('${_faDigits(selectedEvents.length.toString())} رویداد',style:TextStyle(color:scheme.onSurfaceVariant,fontSize:11)),
         ]),
+        SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
+          for(final option in const [('all','همه'),('planned','برنامه‌ها'),('installments','اقساط'),('people','اشخاص'),('transactions','تراکنش‌ها')])
+            Padding(padding:const EdgeInsets.only(left:6),child:FilterChip(label:Text(option.$2),selected:eventFilter==option.$1,onSelected:(_)=>setState(()=>eventFilter=option.$1))),
+        ])),
+        if(selectedEvents.isNotEmpty)
+          Builder(builder:(context){
+            final incoming=selectedEvents.where((e)=>e['direction']=='income'||e['direction']=='receivable').fold<int>(0,(s,e)=>s+((e['amount'] as num?)?.toInt()??0));
+            final outgoing=selectedEvents.where((e)=>e['direction']!='income'&&e['direction']!='receivable').fold<int>(0,(s,e)=>s+((e['amount'] as num?)?.toInt()??0));
+            return Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text('دریافت: ${money.format(incoming)} ریال  •  پرداخت: ${money.format(outgoing)} ریال',style:TextStyle(fontSize:11,color:scheme.onSurfaceVariant,fontWeight:FontWeight.w700)));
+          }),
         if(loading)const Padding(padding:EdgeInsets.all(28),child:Center(child:CircularProgressIndicator()))
         else if(selectedEvents.isEmpty)const Padding(padding:EdgeInsets.all(28),child:Center(child:Text('برای این روز رویداد مالی ثبت نشده است')))
         else ...selectedEvents.map((e){
@@ -362,7 +380,15 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
               Padding(padding:const EdgeInsets.only(top:7),child:Text('نیاز به تأمین ماهانه: ${money.format(((target-current)*30/date.difference(DateTime.now()).inDays).ceil())} ریال • هفتگی: ${money.format(((target-current)*7/date.difference(DateTime.now()).inDays).ceil())} ریال',style:TextStyle(fontSize:10,color:scheme.onSurfaceVariant))),
             Padding(padding:const EdgeInsets.only(top:9),child:Row(children:[for(final milestone in [25,50,75,100])Expanded(child:Column(children:[LinearProgressIndicator(value:ratio*100>=milestone?1:0,minHeight:4,color:ratio*100>=milestone?scheme.tertiary:scheme.outlineVariant),const SizedBox(height:3),Text('${milestone}٪',style:TextStyle(fontSize:9,color:ratio*100>=milestone?scheme.tertiary:scheme.onSurfaceVariant))]))])),
             if((contributionsByGoal[g['id'] as int]??[]).isNotEmpty)
-              Padding(padding:const EdgeInsets.only(top:6),child:Text('${(contributionsByGoal[g['id'] as int]??[]).length} سابقه تأمین مالی ثبت‌شده',style:TextStyle(fontSize:10,color:scheme.onSurfaceVariant))),
+              Padding(padding:const EdgeInsets.only(top:6),child:Builder(builder:(context){
+                final rows=contributionsByGoal[g['id'] as int]??[];
+                final cutoff=DateTime.now().subtract(const Duration(days:90));
+                final recent=rows.where((r){final d=DateTime.tryParse(r['contribution_date'] as String? ?? '');return d!=null&&!d.isBefore(cutoff);}).fold<int>(0,(s,r)=>s+(r['amount'] as num).toInt());
+                final remaining=(target-current).clamp(0,target);
+                final estimateDays=recent>0?(remaining*90/recent).ceil():0;
+                final forecastDate=estimateDays>0?DateTime.now().add(Duration(days:estimateDays)):null;
+                return Text('${rows.length} سابقه تأمین مالی • ${forecastDate==null?'برای پیش‌بینی، سابقه ۹۰ روزه لازم است':'زمان تقریبی تحقق با روند اخیر: ${_jalaliLabel(forecastDate)}'}',style:TextStyle(fontSize:10,color:scheme.onSurfaceVariant));
+              })),
             if(status!='active')Padding(padding:const EdgeInsets.only(top:6),child:Text(status=='paused'?'متوقف‌شده':'تکمیل‌شده',style:TextStyle(color:scheme.tertiary,fontSize:10,fontWeight:FontWeight.w700))),
           ])));
         }),
