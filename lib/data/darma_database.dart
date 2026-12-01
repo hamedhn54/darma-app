@@ -1859,10 +1859,10 @@ class DarmaDatabase {
         p.created_at, p.updated_at,
         COALESCE((SELECT SUM(e.debit - e.credit) FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.person_id = p.id AND a.person_id = p.id AND a.person_balance_type = 'receivable'), 0) AS receivable_balance,
         COALESCE((SELECT SUM(e.credit - e.debit) FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.person_id = p.id AND a.person_id = p.id AND a.person_balance_type = 'payable'), 0) AS payable_balance,
-        COALESCE((SELECT SUM(e.credit) FROM journal_entries e JOIN accounts a ON a.id = e.account_id JOIN journal_transactions t ON t.id = e.transaction_id WHERE e.person_id = p.id AND a.name = 'بدهی به اشخاص' AND t.transaction_type = 'person_receipt'), 0) AS total_received,
-        COALESCE((SELECT SUM(e.debit) FROM journal_entries e JOIN accounts a ON a.id = e.account_id JOIN journal_transactions t ON t.id = e.transaction_id WHERE e.person_id = p.id AND a.name = 'طلب از اشخاص' AND t.transaction_type = 'person_payment'), 0) AS total_paid,
-        COALESCE((SELECT SUM(e.debit - e.credit) FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.person_id = p.id AND a.name = 'طلب از اشخاص'), 0) -
-        COALESCE((SELECT SUM(e.credit - e.debit) FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.person_id = p.id AND a.name = 'بدهی به اشخاص'), 0) AS net_balance
+        COALESCE((SELECT SUM(e.credit) FROM journal_entries e JOIN accounts a ON a.id = e.account_id JOIN journal_transactions t ON t.id = e.transaction_id WHERE e.person_id = p.id AND a.person_id = p.id AND a.person_balance_type = 'payable' AND t.transaction_type = 'person_receipt'), 0) AS total_received,
+        COALESCE((SELECT SUM(e.debit) FROM journal_entries e JOIN accounts a ON a.id = e.account_id JOIN journal_transactions t ON t.id = e.transaction_id WHERE e.person_id = p.id AND a.person_id = p.id AND a.person_balance_type = 'receivable' AND t.transaction_type = 'person_payment'), 0) AS total_paid,
+        COALESCE((SELECT SUM(e.debit - e.credit) FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.person_id = p.id AND a.person_id = p.id AND a.person_balance_type = 'receivable'), 0) -
+        COALESCE((SELECT SUM(e.credit - e.debit) FROM journal_entries e JOIN accounts a ON a.id = e.account_id WHERE e.person_id = p.id AND a.person_id = p.id AND a.person_balance_type = 'payable'), 0) AS net_balance
       FROM people p
       WHERE (? = 1 OR p.is_active = 1)
       ORDER BY p.is_active DESC, p.full_name COLLATE NOCASE, p.id
