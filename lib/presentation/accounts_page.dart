@@ -624,7 +624,8 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
             value: 'edit_financial',
             child: Text('ویرایش اطلاعات حساب'),
           ),
-        const PopupMenuItem(value: 'rename', child: Text('ویرایش نام')),
+        if (account['person_id'] == null)
+          const PopupMenuItem(value: 'rename', child: Text('ویرایش نام')),
         PopupMenuItem(
           value: 'delete',
           enabled: !locked,
