@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
+import 'widgets/darma_formatters.dart';
 
 class BudgetsPage extends StatefulWidget {
   const BudgetsPage({super.key});
@@ -59,7 +60,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
     super.dispose();
   }
 
-  int parse(String value) => int.tryParse(value.replaceAll(',', '').replaceAll('٬', '').trim()) ?? 0;
+  int parse(String value) => parseLocalizedInteger(value);
   void message(String value) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
 
   Future<void> load() async {
@@ -107,7 +108,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
     final id = account['id'] as int;
     final existing = budgetByAccount[id];
     final controller = TextEditingController(
-      text: existing == null ? '' : (existing['amount'] as num).toInt().toString(),
+      text: existing == null ? '' : formatPersianNumber(existing['amount']),
     );
     final value = await showDialog<int>(
       context: context,
@@ -123,6 +124,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
               controller: controller,
               autofocus: true,
               keyboardType: TextInputType.number,
+              inputFormatters: [PersianAmountInputFormatter()],
               decoration: const InputDecoration(labelText: 'مبلغ به ریال', border: OutlineInputBorder()),
             ),
           ],
@@ -238,6 +240,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
               TextField(
                 controller: amountController,
                 keyboardType: TextInputType.number,
+                inputFormatters: [PersianAmountInputFormatter()],
                 decoration: const InputDecoration(labelText: 'مبلغ به ریال'),
               ),
             ],
