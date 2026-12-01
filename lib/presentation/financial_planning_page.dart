@@ -198,7 +198,9 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
                 if(v=='cancel')_changePlannedStatus(e,'cancelled');
                 if(v=='delete')_deletePlannedEvent(e);
               },itemBuilder:(_)=>[
-                const PopupMenuItem(value:'edit',child:Text('ویرایش')),
+                const PopupMenuItem(value:'edit',child:Text('ویرایش هدف')),
+              const PopupMenuItem(value:'contribute',child:Text('ثبت تأمین مالی')),
+              const PopupMenuItem(value:'history',child:Text('تاریخچه تأمین مالی')),
                 const PopupMenuItem(value:'complete',child:Text('علامت‌گذاری انجام‌شده')),
                 const PopupMenuItem(value:'cancel',child:Text('لغو')),
                 const PopupMenuItem(value:'delete',child:Text('حذف')),
@@ -222,6 +224,7 @@ class FinancialGoalsPage extends StatefulWidget {
 class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
   List<Map<String,Object?>> goals=[];
   List<Map<String,Object?>> accounts=[];
+  Map<int,List<Map<String,Object?>>> contributionsByGoal={};
   bool loading=true;
   final money=NumberFormat('#,###','en_US');
   @override
@@ -232,8 +235,9 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
       DarmaDatabase.instance.getFinancialGoals(),
       DarmaDatabase.instance.getTransactionAccounts('asset'),
     ]);
+    final histories=await Future.wait(values[0].map((g)=>DarmaDatabase.instance.getFinancialGoalContributions((g['id'] as num).toInt())));
     if(!mounted)return;
-    setState((){goals=values[0];accounts=values[1].where((a)=>(a['child_count'] as num?)?.toInt()==0).toList();loading=false;});
+    setState((){goals=values[0];accounts=values[1].where((a)=>(a['child_count'] as num?)?.toInt()==0).toList();contributionsByGoal={for(var i=0;i<values[0].length;i++) (values[0][i]['id'] as num).toInt():histories[i]};loading=false;});
   }
   void message(String value)=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(value)));
 
@@ -284,6 +288,36 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
     if(ok==true){await DarmaDatabase.instance.deleteFinancialGoal(goal['id'] as int);await load();}
   }
 
+
+  Future<void> addContribution(Map<String,Object?> goal) async {
+    final amount=TextEditingController(); final note=TextEditingController();
+    DateTime date=DateTime.now(); final key=GlobalKey<FormState>();
+    final saved=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(
+      title:const Text('ثبت سابقه تأمین مالی'),
+      content:Form(key:key,child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextFormField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ (ریال)'),validator:(v)=>(int.tryParse((v??'').replaceAll(',','').replaceAll('٬',''))??0)<=0?'مبلغ معتبر وارد کنید':null),
+        OutlinedButton.icon(onPressed:()async{final p=await showDatePicker(context:ctx,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(p!=null)setDialog(()=>date=p);},icon:const Icon(Icons.event),label:Text(_jalaliLabel(date))),
+        TextFormField(controller:note,decoration:const InputDecoration(labelText:'توضیح (اختیاری)')),
+        Text((goal['account_id']==null)?'این مبلغ به پیشرفت دستی هدف اضافه می‌شود.':'پیشرفت از مانده واقعی حساب متصل محاسبه می‌شود؛ این سابقه مانده حساب را تغییر نمی‌دهد.',style:TextStyle(fontSize:11,color:Theme.of(ctx).colorScheme.onSurfaceVariant)),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:(){if(key.currentState!.validate())Navigator.pop(ctx,true);},child:const Text('ثبت'))],
+    )));
+    if(saved==true){await DarmaDatabase.instance.addFinancialGoalContribution(goalId:goal['id'] as int,amount:int.parse(amount.text.replaceAll(',','').replaceAll('٬','')),contributionDate:date,note:note.text);await load();}
+    amount.dispose();note.dispose();
+  }
+
+  Future<void> showContributionHistory(Map<String,Object?> goal) async {
+    final rows=await DarmaDatabase.instance.getFinancialGoalContributions(goal['id'] as int);
+    if(!mounted)return;
+    await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text('تاریخچه تأمین مالی • ${goal['title']}'),
+      content:SizedBox(width:420,child:rows.isEmpty?const Text('هنوز سابقه‌ای ثبت نشده است'):ListView(shrinkWrap:true,children:rows.map((r){
+        final date=DateTime.tryParse(r['contribution_date'] as String? ?? '');
+        return ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text('${money.format((r['amount'] as num).toInt())} ریال',style:const TextStyle(fontWeight:FontWeight.w800)),subtitle:Text('${date==null?'':_jalaliLabel(date)} • ${r['note'] ?? ''}',style:const TextStyle(fontSize:10)),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()async{await DarmaDatabase.instance.deleteFinancialGoalContribution(r['id'] as int);if(ctx.mounted)Navigator.pop(ctx);await load();if(mounted)showContributionHistory(goal);}));}).toList())),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن'))],
+    ));
+  }
+
   @override
   Widget build(BuildContext context){
     final scheme=Theme.of(context).colorScheme;
@@ -311,7 +345,7 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
           final status=g['status'] as String;
           final date=DateTime.tryParse(g['target_date'] as String? ?? '');
           return Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-            Row(children:[Expanded(child:Text(g['title'] as String,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:14))),PopupMenuButton<String>(onSelected:(v){if(v=='edit')editGoal(goal:g);if(v=='pause')changeStatus(g,'paused');if(v=='resume')changeStatus(g,'active');if(v=='complete')changeStatus(g,'completed');if(v=='delete')deleteGoal(g);},itemBuilder:(_)=>[
+            Row(children:[Expanded(child:Text(g['title'] as String,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:14))),PopupMenuButton<String>(onSelected:(v){if(v=='edit')editGoal(goal:g);if(v=='contribute')addContribution(g);if(v=='history')showContributionHistory(g);if(v=='pause')changeStatus(g,'paused');if(v=='resume')changeStatus(g,'active');if(v=='complete')changeStatus(g,'completed');if(v=='delete')deleteGoal(g);},itemBuilder:(_)=>[
               const PopupMenuItem(value:'edit',child:Text('ویرایش')),
               if(status=='active')const PopupMenuItem(value:'pause',child:Text('توقف موقت')),
               if(status=='paused')const PopupMenuItem(value:'resume',child:Text('فعال‌سازی')),
@@ -323,10 +357,89 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
             LinearProgressIndicator(value:ratio.clamp(0,1).toDouble(),minHeight:7,color:status=='completed'?scheme.tertiary:scheme.primary),
             const SizedBox(height:7),
             Row(children:[Expanded(child:Text('${(ratio*100).toStringAsFixed(1)}٪ تحقق • ${g['account_name'] as String? ?? 'پیشرفت دستی'}',style:const TextStyle(fontSize:10))),if(date!=null)Text('مهلت: ${_jalaliLabel(date)}',style:const TextStyle(fontSize:10))]),
+            if(date!=null && date.isAfter(DateTime.now()) && target>current)
+              Padding(padding:const EdgeInsets.only(top:7),child:Text('نیاز به تأمین ماهانه: ${money.format(((target-current)*30/date.difference(DateTime.now()).inDays).ceil())} ریال • هفتگی: ${money.format(((target-current)*7/date.difference(DateTime.now()).inDays).ceil())} ریال',style:TextStyle(fontSize:10,color:scheme.onSurfaceVariant))),
+            Padding(padding:const EdgeInsets.only(top:9),child:Row(children:[for(final milestone in [25,50,75,100])Expanded(child:Column(children:[LinearProgressIndicator(value:ratio*100>=milestone?1:0,minHeight:4,color:ratio*100>=milestone?scheme.tertiary:scheme.outlineVariant),const SizedBox(height:3),Text('${milestone}٪',style:TextStyle(fontSize:9,color:ratio*100>=milestone?scheme.tertiary:scheme.onSurfaceVariant))]))])),
+            if((contributionsByGoal[g['id'] as int]??[]).isNotEmpty)
+              Padding(padding:const EdgeInsets.only(top:6),child:Text('${(contributionsByGoal[g['id'] as int]??[]).length} سابقه تأمین مالی ثبت‌شده',style:TextStyle(fontSize:10,color:scheme.onSurfaceVariant))),
             if(status!='active')Padding(padding:const EdgeInsets.only(top:6),child:Text(status=='paused'?'متوقف‌شده':'تکمیل‌شده',style:TextStyle(color:scheme.tertiary,fontSize:10,fontWeight:FontWeight.w700))),
           ])));
         }),
       ])),
     ));
   }
+}
+
+
+class FinancialCashflowPage extends StatefulWidget {
+  const FinancialCashflowPage({super.key});
+  @override
+  State<FinancialCashflowPage> createState()=>_FinancialCashflowPageState();
+}
+
+class _FinancialCashflowPageState extends State<FinancialCashflowPage> {
+  int days=30;
+  bool loading=true;
+  Map<String,Object?> forecast={};
+  final money=NumberFormat('#,###','en_US');
+  @override
+  void initState(){super.initState();load();}
+  Future<void> load() async {
+    setState(()=>loading=true);
+    try {
+      final result=await DarmaDatabase.instance.getFinancialCashflowForecast(days:days);
+      if(!mounted)return;
+      setState(()=>{forecast=result,loading=false});
+    } catch(e) {
+      if(!mounted)return;
+      setState(()=>loading=false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));
+    }
+  }
+  @override
+  Widget build(BuildContext context) {
+    final scheme=Theme.of(context).colorScheme;
+    final daily=(forecast['daily'] as List? ?? const []).cast<Map<String,Object?>>();
+    final events=(forecast['events'] as List? ?? const []).cast<Map<String,Object?>>();
+    final incoming=events.where((e)=>e['direction']=='income'||e['direction']=='receivable').fold<int>(0,(s,e)=>s+((e['amount'] as num?)?.toInt()??0));
+    final outgoing=events.where((e)=>e['direction']!='income'&&e['direction']!='receivable').fold<int>(0,(s,e)=>s+((e['amount'] as num?)?.toInt()??0));
+    final minimum=(forecast['minimum_balance'] as num?)?.toInt()??0;
+    final ending=(forecast['ending_balance'] as num?)?.toInt()??0;
+    return Directionality(textDirection:ui.TextDirection.rtl,child:Scaffold(
+      appBar:AppBar(title:const Text('پیش‌بینی جریان نقدی')),
+      body:loading?const Center(child:CircularProgressIndicator()):RefreshIndicator(onRefresh:load,child:ListView(padding:const EdgeInsets.all(16),children:[
+        Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Text('بازه پیش‌بینی',style:TextStyle(fontWeight:FontWeight.w900)),
+          const SizedBox(height:10),
+          SegmentedButton<int>(segments:const [ButtonSegment(value:30,label:Text('۳۰ روز')),ButtonSegment(value:60,label:Text('۶۰ روز')),ButtonSegment(value:90,label:Text('۹۰ روز'))],selected:{days},onSelectionChanged:(v){setState(()=>days=v.first);load();}),
+          const SizedBox(height:8),
+          Text('محاسبه بر اساس مانده حساب‌های نقدی و بانکی، اقساط، مطالبات و بدهی‌های سررسیددار و برنامه‌های ثبت‌شده انجام می‌شود.',style:TextStyle(fontSize:11,color:scheme.onSurfaceVariant,height:1.6)),
+        ]))),
+        const SizedBox(height:8),
+        _metric('مانده فعلی حساب‌های نقدی','${money.format((forecast['opening_balance'] as num?)?.toInt()??0)} ریال',scheme.primary),
+        _metric('دریافتی‌های پیش‌بینی‌شده','${money.format(incoming)} ریال',Colors.green),
+        _metric('پرداختی‌های پیش‌بینی‌شده','${money.format(outgoing)} ریال',scheme.error),
+        _metric('مانده پایان دوره','${money.format(ending)} ریال',ending<0?scheme.error:scheme.tertiary),
+        _metric('کمترین مانده پیش‌بینی‌شده','${money.format(minimum)} ریال',minimum<0?scheme.error:scheme.primary),
+        const SizedBox(height:14),
+        const Text('روند مانده پیش‌بینی‌شده',style:TextStyle(fontWeight:FontWeight.w900)),
+        ...daily.where((d){final date=DateTime.tryParse(d['date'] as String? ?? '');return date!=null&&(date.day==1||date.weekday==6||d==daily.first||d==daily.last);}).map((d){
+          final date=DateTime.tryParse(d['date'] as String? ?? '');
+          final balance=(d['projected_balance'] as num?)?.toInt()??0;
+          return ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(date==null?'':_jalaliLabel(date),style:const TextStyle(fontSize:12)),trailing:Text('${money.format(balance)} ریال',style:TextStyle(fontWeight:FontWeight.w800,color:balance<0?scheme.error:scheme.onSurface,fontSize:12)));
+        }),
+        const Divider(),
+        const Text('رویدادهای اثرگذار بر جریان نقدی',style:TextStyle(fontWeight:FontWeight.w900)),
+        if(events.isEmpty)const Padding(padding:EdgeInsets.all(24),child:Center(child:Text('در این بازه رویداد مالی پیش‌بینی‌شده‌ای وجود ندارد')))
+        else ...events.map((e){
+          final date=DateTime.tryParse(e['event_date'] as String? ?? '');
+          final income=e['direction']=='income'||e['direction']=='receivable';
+          return ListTile(dense:true,contentPadding:EdgeInsets.zero,leading:Icon(income?Icons.south_west:Icons.north_east,color:income?Colors.green:scheme.error),title:Text(e['title'] as String? ?? 'رویداد مالی',style:const TextStyle(fontSize:12,fontWeight:FontWeight.w700)),subtitle:Text(date==null?'':_jalaliLabel(date),style:const TextStyle(fontSize:10)),trailing:Text('${money.format((e['amount'] as num?)?.toInt()??0)}',style:TextStyle(fontSize:11,fontWeight:FontWeight.w800,color:income?Colors.green:scheme.error)));
+        }),
+        const SizedBox(height:16),
+        Text('پیش‌بینی قطعی نیست و بر اساس تاریخ و مبلغ ثبت‌شده محاسبه می‌شود.',style:TextStyle(fontSize:10,color:scheme.onSurfaceVariant,height:1.7)),
+      ])),
+    ));
+  }
+  Widget _metric(String label,String value,Color color)=>Card(child:Padding(padding:const EdgeInsets.symmetric(horizontal:14,vertical:12),child:Row(children:[Expanded(child:Text(label,style:const TextStyle(fontSize:12))),Text(value,style:TextStyle(fontSize:12,fontWeight:FontWeight.w900,color:color))])));
 }
