@@ -18,7 +18,7 @@ class BackupArchiveData {
 
 class BackupArchiveCodec {
   static const formatVersion = 1;
-  static const databaseVersion = 15;
+  static const databaseVersion = 16;
   static const _manifestPath = 'manifest.json';
 
   static Uint8List encode(Map<String, Uint8List> files) {
