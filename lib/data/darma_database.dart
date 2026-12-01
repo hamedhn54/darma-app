@@ -453,6 +453,42 @@ class DarmaDatabase {
   }
 
 
+  Future<void> _syncFinancialGoalCashMovement(
+    DatabaseExecutor txn, {
+    required int transactionId,
+    required int accountId,
+    required String kind,
+    required int amount,
+    required DateTime movementDate,
+  }) async {
+    final goals=await txn.query('financial_goals',
+      where:'account_id=?',whereArgs:[accountId],limit:1);
+    if(goals.isEmpty)return;
+    final funding=kind=='income';
+    await txn.insert('financial_goal_contributions',{
+      'goal_id':goals.first['id'],
+      'amount':amount,
+      'contribution_date':DateTime(movementDate.year,movementDate.month,movementDate.day).toIso8601String(),
+      'movement_type':funding?'funding':'withdrawal',
+      'transaction_id':transactionId,
+      'source_account_id':funding?null:accountId,
+      'counter_account_id':funding?accountId:null,
+      'created_at':DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<void> _assertGoalAccountNotOverdrawn(DatabaseExecutor txn,int accountId) async {
+    final linked=Sqflite.firstIntValue(await txn.rawQuery(
+      'SELECT COUNT(*) FROM financial_goals WHERE account_id=?',[accountId],
+    ))??0;
+    if(linked==0)return;
+    final balance=Sqflite.firstIntValue(await txn.rawQuery(
+      'SELECT COALESCE(a.opening_balance,0)+COALESCE((SELECT SUM(e.debit-e.credit) FROM journal_entries e WHERE e.account_id=a.id),0) FROM accounts a WHERE a.id=?',
+      [accountId],
+    ))??0;
+    if(balance<0)throw StateError('موجودی حساب اختصاصی هدف کافی نیست؛ انتقال یا پرداخت باعث منفی شدن موجودی هدف می‌شود');
+  }
+
   Future<void> _syncFinancialGoalTransferMovements(
     DatabaseExecutor txn, {
     required int transactionId,
@@ -940,6 +976,11 @@ class DarmaDatabase {
       await _insertJournalEntries(txn, id, entries);
 
       await _assertBalanced(txn, id);
+      await _syncFinancialGoalCashMovement(
+        txn, transactionId:id, accountId:financialId, kind:kind,
+        amount:amount+fee, movementDate:transactionDate ?? DateTime.now(),
+      );
+      await _assertGoalAccountNotOverdrawn(txn, financialId);
     });
   }
 
@@ -1029,6 +1070,14 @@ class DarmaDatabase {
       await _insertJournalEntries(txn, transactionId, entries);
 
       await _assertBalanced(txn, transactionId);
+      await txn.delete('financial_goal_contributions',
+          where:'transaction_id=?',whereArgs:[transactionId]);
+      await _syncFinancialGoalCashMovement(
+        txn, transactionId:transactionId, accountId:financialId, kind:kind,
+        amount:amount+fee,
+        movementDate:transactionDate ?? DateTime.now(),
+      );
+      await _assertGoalAccountNotOverdrawn(txn, financialId);
     });
   }
 
@@ -1039,6 +1088,7 @@ class DarmaDatabase {
     required int toAccountId,
     int fee = 0,
     DateTime? transactionDate,
+    String? note,
   }) async {
     if (title.trim().isEmpty) throw ArgumentError('شرح انتقال الزامی است');
     if (amount <= 0) throw ArgumentError('مبلغ باید بیشتر از صفر باشد');
@@ -1055,6 +1105,7 @@ class DarmaDatabase {
         'amount': amount,
         'fee': fee,
         'kind': 'transfer',
+        'note': note?.trim().isEmpty == true ? null : note?.trim(),
         'created_at': (transactionDate ?? DateTime.now()).toIso8601String(),
       });
 
@@ -1071,8 +1122,9 @@ class DarmaDatabase {
       await _syncFinancialGoalTransferMovements(
         txn, transactionId:id, fromAccountId:fromAccountId,
         toAccountId:toAccountId, amount:amount,
-        transferDate:transactionDate ?? DateTime.now(), note:null,
+        transferDate:transactionDate ?? DateTime.now(), note:note,
       );
+      await _assertGoalAccountNotOverdrawn(txn, fromAccountId);
     });
   }
 
@@ -1138,8 +1190,9 @@ class DarmaDatabase {
       await _syncFinancialGoalTransferMovements(
         txn, transactionId:transactionId, fromAccountId:fromAccountId,
         toAccountId:toAccountId, amount:amount,
-        transferDate:transactionDate ?? DateTime.now(), note:null,
+        transferDate:transactionDate ?? DateTime.now(), note:rows.first['note'] as String?,
       );
+      await _assertGoalAccountNotOverdrawn(txn, fromAccountId);
     });
   }
 
