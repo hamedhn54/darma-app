@@ -25,7 +25,7 @@ void main() {
     var accounts=await db.getAccountSummaries();
     expect(accounts.singleWhere((a)=>a['name']=='وام آزمایشی')['balance'],100000);
     final raw = await db.database;
-    final loanAccount = (await raw.query(
+    final loanAccount = (await raw.rawQuery(
       "SELECT id, parent_id FROM accounts WHERE name='وام آزمایشی' AND type='liability'"
     )).single;
     final loanMain = (await raw.rawQuery(
