@@ -206,6 +206,14 @@ void main() {
     expect(history.where((r)=>r['movement_type']=='withdrawal'),hasLength(2));
     expect(history.where((r)=>r['transaction_id']!=null),hasLength(3));
     expect((await db.getFinancialGoals()).single['current_progress'],150000);
+    await expectLater(
+      db.addSimpleTransaction(
+        title:'برداشت بیش از موجودی هدف',amount:200000,kind:'expense',
+        categoryAccountId:expenseId,financialAccountId:bankId,
+      ),
+      throwsA(anything),
+    );
+    expect(await db.getBankAccountBalance(bankId),150000);
     await expectLater(db.deleteFinancialGoal(goalId),throwsA(isA<StateError>()));
   });
 
@@ -304,6 +312,14 @@ void main() {
       'planned_event_occurrences',
       'financial_goal_contributions',
     ]));
+    final contributionColumns=await upgraded.rawQuery('PRAGMA table_info(financial_goal_contributions)');
+    expect(contributionColumns.map((c)=>c['name']),containsAll([
+      'movement_type','transaction_id','source_account_id','counter_account_id',
+    ]));
+    final movementTriggers=await upgraded.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'financial_goal_movement_%'",
+    );
+    expect(movementTriggers,hasLength(2));
     expect(Sqflite.firstIntValue(await upgraded.rawQuery('PRAGMA user_version')), 19);
     expect(await upgraded.query('financial_goals', where: 'id=?', whereArgs: [goalId]),
         hasLength(1));
