@@ -335,7 +335,7 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:(){if(key.currentState!.validate())Navigator.pop(ctx,true);},child:const Text('انتقال و ثبت'))],
     )));
     if(saved==true){
-      try{await DarmaDatabase.instance.addTransfer(title:'تأمین مالی: '+(goal['title'] as String),amount:int.parse(amount.text.replaceAll(',','').replaceAll('٬','')),fromAccountId:sourceId,toAccountId:goalAccountId,transactionDate:date);message('تأمین مالی با انتقال واقعی ثبت شد.');await load();}
+      try{await DarmaDatabase.instance.addTransfer(title:'تأمین مالی: '+(goal['title'] as String),amount:int.parse(amount.text.replaceAll(',','').replaceAll('٬','')),fromAccountId:sourceId,toAccountId:goalAccountId,transactionDate:date,note:note.text);message('تأمین مالی با انتقال واقعی ثبت شد.');await load();}
       catch(e){message(e.toString().replaceFirst('Bad state: ',''));}
     }
     amount.dispose();note.dispose();
