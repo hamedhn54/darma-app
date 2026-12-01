@@ -130,4 +130,62 @@ void main() {
     expect(events.any((e) => e['event_type'] == 'counterparty' && e['title'].toString().contains('طلب سررسیددار')), isTrue);
     expect(events, hasLength(3));
   });
+
+  test('recurring planned events expand across month boundaries', () async {
+    final id = await db.createPlannedFinancialEvent(
+      title: 'اجاره ماهانه',
+      amount: 250000,
+      direction: 'expense',
+      eventDate: DateTime(2026, 12, 1),
+      recurrence: 'monthly',
+      reminderEnabled: true,
+      reminderDaysBefore: 3,
+    );
+    final rows = await db.getPlannedFinancialEvents(
+      startDate: DateTime(2026, 12, 1),
+      endDate: DateTime(2027, 2, 28),
+    );
+    expect(rows.where((r) => r['id'] == id).map((r) => (r['occurrence_date'] as String).substring(0,10)),
+      ['2026-12-01','2027-01-01','2027-02-01']);
+    await db.setPlannedFinancialEventStatus(id, 'completed');
+    expect(await db.getPlannedFinancialEvents(
+      startDate: DateTime(2026, 12, 1), endDate: DateTime(2027, 2, 28),
+    ), isEmpty);
+  });
+
+  test('cashflow forecast includes current liquid balances and planned events', () async {
+    final base = DateTime(2027, 1, 1);
+    await db.createPlannedFinancialEvent(
+      title: 'دریافت حقوق', amount: 50000, direction: 'income',
+      eventDate: base.add(const Duration(days: 5)),
+    );
+    await db.createPlannedFinancialEvent(
+      title: 'پرداخت قبض', amount: 30000, direction: 'expense',
+      eventDate: base.add(const Duration(days: 8)),
+    );
+    final forecast = await db.getFinancialCashflowForecast(days: 30, fromDate: base);
+    expect(forecast['opening_balance'], 100000);
+    expect(forecast['ending_balance'], 120000);
+    expect((forecast['events'] as List).length, 2);
+  });
+
+  test('manual goal contributions add progress while linked goal history does not double count balance', () async {
+    final manualId = await db.createFinancialGoal(
+      title: 'هدف دستی', targetAmount: 300000, manualProgress: 40000,
+    );
+    await db.addFinancialGoalContribution(
+      goalId: manualId, amount: 60000, contributionDate: DateTime(2026, 12, 2),
+    );
+    expect((await db.getFinancialGoals()).firstWhere((g) => g['id'] == manualId)['current_progress'], 100000);
+
+    final linkedId = await db.createFinancialGoal(
+      title: 'هدف متصل', targetAmount: 300000, accountId: bankId,
+    );
+    await db.addFinancialGoalContribution(goalId: linkedId, amount: 90000);
+    final linked = (await db.getFinancialGoals()).firstWhere((g) => g['id'] == linkedId);
+    expect(linked['current_progress'], 100000);
+    expect(await db.getFinancialGoalContributions(linkedId), hasLength(1));
+  });
+
+
 }
