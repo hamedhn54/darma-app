@@ -3164,6 +3164,11 @@ class DarmaDatabase {
     }
     final db = await database;
     if (accountId != null) {
+      final duplicate = Sqflite.firstIntValue(await db.rawQuery(
+        'SELECT COUNT(*) FROM financial_goals WHERE account_id=? AND status!=?',
+        [accountId,'completed'],
+      )) ?? 0;
+      if (duplicate > 0) throw ArgumentError('این حساب قبلاً به یک هدف فعال متصل شده است');
       final rows = await db.rawQuery("""
         SELECT a.id FROM accounts a
         WHERE a.id=? AND a.type='asset' AND a.parent_id IS NOT NULL
@@ -3200,6 +3205,11 @@ class DarmaDatabase {
     }
     final db = await database;
     if (accountId != null) {
+      final duplicate = Sqflite.firstIntValue(await db.rawQuery(
+        'SELECT COUNT(*) FROM financial_goals WHERE account_id=? AND id!=? AND status!=?',
+        [accountId,goalId,'completed'],
+      )) ?? 0;
+      if (duplicate > 0) throw ArgumentError('این حساب قبلاً به یک هدف فعال متصل شده است');
       final rows = await db.rawQuery("""
         SELECT a.id FROM accounts a
         WHERE a.id=? AND a.type='asset' AND a.parent_id IS NOT NULL
@@ -3240,7 +3250,9 @@ class DarmaDatabase {
     final db = await database;
     return db.rawQuery("""
       SELECT g.*, a.name AS account_name,
-        CASE WHEN g.account_id IS NULL THEN g.manual_progress
+        CASE WHEN g.account_id IS NULL THEN g.manual_progress + COALESCE((
+            SELECT SUM(c.amount) FROM financial_goal_contributions c WHERE c.goal_id=g.id
+          ),0)
           ELSE MAX(0, COALESCE(a.opening_balance,0) + COALESCE((
             SELECT SUM(e.debit-e.credit) FROM journal_entries e WHERE e.account_id=a.id
           ),0)) END AS current_progress
