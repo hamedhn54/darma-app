@@ -1,6 +1,11 @@
 package com.hamedhn.darma
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import org.json.JSONArray
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -10,9 +15,65 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {
     private val attachmentChannel = "darma/attachments"
+    private val bankSmsChannel = "darma/bank_sms"
+    private var pendingSmsPermissionResult: MethodChannel.Result? = null
+    private val smsPermissionRequestCode = 4107
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == smsPermissionRequestCode) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            pendingSmsPermissionResult?.success(granted)
+            pendingSmsPermissionResult = null
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, bankSmsChannel)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "hasReceivePermission" -> result.success(
+                        ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+                    )
+                    "requestReceivePermission" -> {
+                        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED) {
+                            result.success(true)
+                        } else if (pendingSmsPermissionResult != null) {
+                            result.error("PERMISSION_PENDING", "درخواست مجوز قبلی هنوز پاسخ داده نشده است", null)
+                        } else {
+                            pendingSmsPermissionResult = result
+                            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECEIVE_SMS), smsPermissionRequestCode)
+                        }
+                    }
+                    "drainReceivedSms" -> {
+                        try {
+                            val prefs = getSharedPreferences("darma_bank_sms", MODE_PRIVATE)
+                            val queue = JSONArray(prefs.getString("pending_messages", "[]"))
+                            val messages = ArrayList<Map<String, Any?>>()
+                            for (index in 0 until queue.length()) {
+                                val item = queue.optJSONObject(index) ?: continue
+                                messages.add(mapOf(
+                                    "id" to item.optString("id"),
+                                    "sender" to item.optString("sender"),
+                                    "body" to item.optString("body"),
+                                    "timestamp" to item.optLong("timestamp")
+                                ))
+                            }
+                            prefs.edit().remove("pending_messages").apply()
+                            result.success(messages)
+                        } catch (error: Exception) {
+                            result.error("SMS_QUEUE_READ_FAILED", error.message, null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, attachmentChannel)
             .setMethodCallHandler { call, result ->
                 if (call.method != "open") {
