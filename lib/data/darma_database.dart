@@ -3543,7 +3543,7 @@ class DarmaDatabase {
       balance += inflow-outflow;
       daily.add({'date':date.toIso8601String(),'inflow':inflow,'outflow':outflow,'net_change':inflow-outflow,'projected_balance':balance});
     }
-    return {'opening_balance':opening,'ending_balance':balance,'minimum_balance':daily.fold<int>(opening,(m,d)=>min(m,(d['projected_balance'] as num).toInt())),'days':days,'daily':daily,'events':combined};
+    return {'opening_balance':opening,'ending_balance':balance,'minimum_balance':daily.fold<int>(opening,(m,d)=>min(m,(d['projected_balance'] as num).toInt()).toInt()),'days':days,'daily':daily,'events':combined};
   }
 
 }
