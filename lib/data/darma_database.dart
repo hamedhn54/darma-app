@@ -2328,8 +2328,8 @@ class DarmaDatabase {
       }
       final accountId = loan['account_id'] as int;
       final root = Sqflite.firstIntValue(await txn.rawQuery(
-        "SELECT id FROM accounts WHERE name='وام دریافتی' AND type='liability' AND parent_id IS NOT NULL LIMIT 1"));
-      if (root == null) throw StateError('حساب وام دریافتی یافت نشد');
+        "SELECT id FROM accounts WHERE name='وام‌ها و تسهیلات' AND type='liability' AND parent_id IS NOT NULL LIMIT 1"));
+      if (root == null) throw StateError('حساب وام‌ها و تسهیلات یافت نشد');
       final duplicate = Sqflite.firstIntValue(await txn.rawQuery(
         "SELECT COUNT(*) FROM accounts WHERE name=? AND type='liability' AND parent_id=? AND id!=?",
         [name, root, accountId])) ?? 0;
