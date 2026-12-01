@@ -19,7 +19,7 @@ void main() {
       expect(decoded.files['database/darma.db'], orderedEquals([1, 2, 3, 4]));
       expect(decoded.files['attachments/receipt_1.jpg'], orderedEquals([9, 8, 7]));
       expect(decoded.manifest['format'], 'DARMA_BACKUP');
-      expect(decoded.manifest['database_version'], 16);
+      expect(decoded.manifest['database_version'], 17);
     });
 
     test('accepts a legacy version 15 archive', () {
@@ -120,7 +120,7 @@ void main() {
       };
       final manifestBytes = utf8.encode(jsonEncode(manifest));
       archive.addFile(ArchiveFile('manifest.json', manifestBytes.length, manifestBytes));
-      final encoded = Uint8List.fromList(ZipEncoder().encode(archive)!);
+      final encoded = Uint8List.fromList(ZipEncoder().encode(archive));
       expect(() => BackupArchiveCodec.decode(encoded), throwsFormatException);
     });
 
