@@ -3364,7 +3364,7 @@ class DarmaDatabase {
   Future<List<Map<String, Object?>>> getFinancialGoals({bool includeInactive = true}) async {
     final db = await database;
     return db.rawQuery("""
-      SELECT g.*, a.name AS account_name,
+      SELECT g.*, a.name AS account_name, g.manual_progress AS legacy_progress,
         CASE WHEN g.account_id IS NULL THEN 0
           ELSE MAX(0, COALESCE(a.opening_balance,0) + COALESCE((
             SELECT SUM(e.debit-e.credit) FROM journal_entries e WHERE e.account_id=a.id
