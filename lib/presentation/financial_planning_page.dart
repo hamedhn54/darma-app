@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
+import '../services/loan_notification_service.dart';
 
 String _faDigits(String value) {
   const digits = '۰۱۲۳۴۵۶۷۸۹';
@@ -25,6 +26,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
   DateTime selected = DateTime.now();
   bool loading = true;
   List<Map<String,Object?>> events = [];
+  List<Map<String,Object?>> plannedEvents = [];
   final money = NumberFormat('#,###', 'en_US');
   static const monthNames = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
   static const weekdays = ['ش','ی','د','س','چ','پ','ج'];
@@ -36,9 +38,18 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
     setState(() => loading = true);
     final start = Jalali(month.year,month.month,1).toDateTime();
     final next = month.month == 12 ? Jalali(month.year+1,1,1).toDateTime() : Jalali(month.year,month.month+1,1).toDateTime();
-    final rows = await DarmaDatabase.instance.getFinancialCalendarEvents(startDate:start,endDate:next.subtract(const Duration(days:1)));
+    final end = next.subtract(const Duration(days:1));
+    final rows = await DarmaDatabase.instance.getFinancialCalendarEvents(startDate:start,endDate:end);
+    final planned = await DarmaDatabase.instance.getPlannedFinancialEvents(startDate:start,endDate:end);
     if (!mounted) return;
-    setState(() { events = rows; loading = false; });
+    final plannedRows = planned.map((e) => <String,Object?>{
+      ...e,
+      'event_date': e['occurrence_date'],
+      'event_type': 'planned',
+      'event_status': e['status']=='completed' ? 'انجام‌شده' : 'برنامه‌ریزی‌شده',
+      'source_id': e['id'],
+    }).toList();
+    setState(() { events = [...rows,...plannedRows]..sort((a,b)=>(a['event_date'] as String).compareTo(b['event_date'] as String)); plannedEvents=plannedRows; loading = false; });
   }
 
   void shift(int delta) {
@@ -56,6 +67,70 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
     return date != null && date.year == selected.year && date.month == selected.month && date.day == selected.day;
   }).toList();
 
+
+  Future<void> _editPlannedEvent({Map<String,Object?>? event}) async {
+    final title = TextEditingController(text:event?['title'] as String? ?? '');
+    final amount = TextEditingController(text:event==null?'':(event['amount'] as num).toInt().toString());
+    final note = TextEditingController(text:event?['note'] as String? ?? '');
+    DateTime date = DateTime.tryParse(event?['event_date'] as String? ?? '') ?? selected;
+    String direction = event?['direction'] as String? ?? 'expense';
+    String recurrence = event?['recurrence'] as String? ?? 'none';
+    bool reminder = (event?['reminder_enabled'] as num?)?.toInt()!=0;
+    int reminderDays = (event?['reminder_days_before'] as num?)?.toInt() ?? 1;
+    final key = GlobalKey<FormState>();
+    final saved = await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(
+      title:Text(event==null?'برنامه مالی جدید':'ویرایش برنامه مالی'),
+      content:SizedBox(width:420,child:SingleChildScrollView(child:Form(key:key,child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextFormField(controller:title,decoration:const InputDecoration(labelText:'عنوان رویداد'),validator:(v)=>v==null||v.trim().isEmpty?'عنوان الزامی است':null),
+        const SizedBox(height:10),
+        TextFormField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ (ریال)'),validator:(v)=>(int.tryParse((v??'').replaceAll(',','').replaceAll('٬',''))??0)<=0?'مبلغ معتبر وارد کنید':null),
+        const SizedBox(height:10),
+        SegmentedButton<String>(segments:const [ButtonSegment(value:'expense',label:Text('پرداخت'),icon:Icon(Icons.north_east)),ButtonSegment(value:'income',label:Text('دریافت'),icon:Icon(Icons.south_west))],selected:{direction},onSelectionChanged:(v)=>setDialog(()=>direction=v.first)),
+        const SizedBox(height:10),
+        OutlinedButton.icon(onPressed:()async{final picked=await showDatePicker(context:ctx,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)setDialog(()=>date=picked);},icon:const Icon(Icons.event),label:Text('تاریخ: ${_jalaliLabel(date)}')),
+        const SizedBox(height:10),
+        DropdownButtonFormField<String>(value:recurrence,decoration:const InputDecoration(labelText:'تکرار'),items:const [
+          DropdownMenuItem(value:'none',child:Text('بدون تکرار')),
+          DropdownMenuItem(value:'weekly',child:Text('هفتگی')),
+          DropdownMenuItem(value:'monthly',child:Text('ماهانه')),
+          DropdownMenuItem(value:'yearly',child:Text('سالانه')),
+        ],onChanged:(v)=>setDialog(()=>recurrence=v??'none')),
+        SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('یادآوری اعلان'),value:reminder,onChanged:(v)=>setDialog(()=>reminder=v)),
+        if(reminder)DropdownButtonFormField<int>(value:reminderDays,decoration:const InputDecoration(labelText:'چند روز قبل یادآوری شود؟'),items:List.generate(31,(i)=>DropdownMenuItem(value:i,child:Text(i==0?'روز سررسید':'${i} روز قبل'))),onChanged:(v)=>setDialog(()=>reminderDays=v??1)),
+        TextFormField(controller:note,decoration:const InputDecoration(labelText:'یادداشت (اختیاری)')),
+      ])))),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:(){if(key.currentState!.validate())Navigator.pop(ctx,true);},child:const Text('ذخیره'))],
+    )));
+    if(saved==true){
+      try{
+        final value=int.parse(amount.text.replaceAll(',','').replaceAll('٬',''));
+        if(event==null){
+          await DarmaDatabase.instance.createPlannedFinancialEvent(title:title.text,amount:value,direction:direction,eventDate:date,recurrence:recurrence,reminderEnabled:reminder,reminderDaysBefore:reminderDays,note:note.text);
+        }else{
+          await DarmaDatabase.instance.updatePlannedFinancialEvent(id:event['id'] as int,title:title.text,amount:value,direction:direction,eventDate:date,recurrence:recurrence,reminderEnabled:reminder,reminderDaysBefore:reminderDays,note:note.text);
+        }
+        await LoanNotificationService.instance.syncAllReminders();
+        await load();
+      }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
+    }
+    title.dispose();amount.dispose();note.dispose();
+  }
+
+  Future<void> _changePlannedStatus(Map<String,Object?> event,String status) async {
+    await DarmaDatabase.instance.setPlannedFinancialEventStatus(event['id'] as int,status);
+    await LoanNotificationService.instance.syncAllReminders();
+    await load();
+  }
+
+  Future<void> _deletePlannedEvent(Map<String,Object?> event) async {
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('حذف رویداد'),
+      content:Text('«${event['title']}» حذف شود؟'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))],
+    ));
+    if(ok==true){await DarmaDatabase.instance.deletePlannedFinancialEvent(event['id'] as int);await LoanNotificationService.instance.syncAllReminders();await load();}
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -63,7 +138,8 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
     final days = month.monthLength;
     final cells = ((firstWeekday + days + 6) ~/ 7) * 7;
     return Directionality(textDirection:ui.TextDirection.rtl,child:Scaffold(
-      appBar:AppBar(title:const Text('تقویم مالی')),
+      appBar:AppBar(title:const Text('تقویم مالی'),actions:[IconButton(tooltip:'پیش‌بینی جریان نقدی',onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const FinancialCashflowPage())),icon:const Icon(Icons.insights_outlined))]),
+      floatingActionButton:FloatingActionButton.extended(onPressed:()=>_editPlannedEvent(),icon:const Icon(Icons.add),label:const Text('رویداد جدید')),
       body:ListView(padding:const EdgeInsets.all(16),children:[
         Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(children:[
           Row(children:[
@@ -114,7 +190,20 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
             leading:CircleAvatar(backgroundColor:color.withValues(alpha:.12),child:Icon(type=='transaction'?Icons.receipt_long_outlined:type.contains('installment')?Icons.event_repeat_outlined:Icons.people_outline,color:color)),
             title:Text(e['title'] as String? ?? 'رویداد مالی',style:const TextStyle(fontWeight:FontWeight.w700,fontSize:12)),
             subtitle:Text('${date==null?'':_jalaliLabel(date)} • ${e['event_status'] ?? ''}',style:TextStyle(fontSize:10,color:scheme.onSurfaceVariant)),
-            trailing:Text('${money.format((e['amount'] as num?)?.toInt()??0)} ریال',style:TextStyle(fontSize:10,fontWeight:FontWeight.w800,color:color)),
+            trailing:Row(mainAxisSize:MainAxisSize.min,children:[
+              Text('${money.format((e['amount'] as num?)?.toInt()??0)} ریال',style:TextStyle(fontSize:10,fontWeight:FontWeight.w800,color:color)),
+              if(type=='planned')PopupMenuButton<String>(onSelected:(v){
+                if(v=='edit')_editPlannedEvent(event:e);
+                if(v=='complete')_changePlannedStatus(e,'completed');
+                if(v=='cancel')_changePlannedStatus(e,'cancelled');
+                if(v=='delete')_deletePlannedEvent(e);
+              },itemBuilder:(_)=>[
+                const PopupMenuItem(value:'edit',child:Text('ویرایش')),
+                const PopupMenuItem(value:'complete',child:Text('علامت‌گذاری انجام‌شده')),
+                const PopupMenuItem(value:'cancel',child:Text('لغو')),
+                const PopupMenuItem(value:'delete',child:Text('حذف')),
+              ]),
+            ]),
           ));
         }),
         const SizedBox(height:18),
