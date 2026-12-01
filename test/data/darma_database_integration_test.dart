@@ -43,8 +43,8 @@ void main() {
     rawDatabase = await database.database;
 
     final bankGroupId = await findAccountId('حساب بانکی', 'asset');
-    final incomeGroupId = await findAccountId('حقوق و دستمزد', 'income');
-    final expenseGroupId = await findAccountId('خوراک و مواد غذایی', 'expense');
+    final incomeGroupId = await findAccountId('حقوق', 'income');
+    final expenseGroupId = await findAccountId('اغذیه و خوراک', 'expense');
 
     bankOneId = await database.createAccount(
       name: 'بانک آزمایشی یک',
@@ -80,6 +80,50 @@ void main() {
   });
 
   group('DarmaDatabase SQLite integration', () {
+    test('seeds the agreed three-level default chart without a sales category', () async {
+      final rows = await rawDatabase.rawQuery('''
+        SELECT child.name AS main_name, detail.name AS detail_name
+        FROM accounts root
+        JOIN accounts child ON child.parent_id = root.id
+        LEFT JOIN accounts detail ON detail.parent_id = child.id
+        WHERE root.parent_id IS NULL
+      ''');
+      expect(rows.any((row) =>
+          row['main_name'] == 'خودرو' && row['detail_name'] != null), isTrue);
+      expect(rows.any((row) =>
+          row['main_name'] == 'حمل‌ونقل' && row['detail_name'] != null), isTrue);
+      expect(rows.any((row) =>
+          row['main_name'] == 'فرهنگی و سرگرمی' &&
+          row['detail_name'] == 'هدایا و کادو'), isTrue);
+      expect(rows.any((row) =>
+          row['main_name'] == 'سود سرمایه‌گذاری' &&
+          row['detail_name'] == 'سود سهام'), isTrue);
+      expect(rows.any((row) => row['main_name'] == 'فروش'), isFalse);
+      expect(rows.any((row) => row['main_name'] == 'هزینه‌های شخصی'), isFalse);
+      expect(rows.any((row) =>
+          row['main_name'] == 'هزینه‌های اداری و کارمزدها' &&
+          row['detail_name'] == 'کارمزد بانکی'), isTrue);
+    });
+
+    test('reset removes user data and recreates only built-in account defaults', () async {
+      await database.createPerson(fullName: 'شخص برای ریست');
+      await database.createAccount(
+        name: 'حساب سفارشی برای ریست',
+        type: 'expense',
+      );
+      await database.resetToDefaults();
+      rawDatabase = await database.database;
+      expect(await rawDatabase.query('people'), isEmpty);
+      expect(await rawDatabase.query('journal_transactions'), isEmpty);
+      expect(await rawDatabase.query('accounts',
+          where: 'name = ?', whereArgs: ['حساب سفارشی برای ریست']), isEmpty);
+      expect(await rawDatabase.query('accounts',
+          where: 'name = ? AND type = ?', whereArgs: ['اغذیه و خوراک', 'expense']),
+          hasLength(1));
+      expect(await rawDatabase.query('accounts',
+          where: 'name = ? AND type = ?', whereArgs: ['حقوق', 'income']),
+          hasLength(1));
+    });
     test('upgrades an existing v7 database without losing records', () async {
       final path = 'darma_v7_migration_${DateTime.now().microsecondsSinceEpoch}.db';
       final legacy = await databaseFactory.openDatabase(
