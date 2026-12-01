@@ -1,8 +1,10 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
+import 'widgets/darma_formatters.dart';
 import '../services/loan_notification_service.dart';
 
 String _faDigits(String value) {
@@ -78,7 +80,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
 
   Future<void> _editPlannedEvent({Map<String,Object?>? event}) async {
     final title = TextEditingController(text:event?['title'] as String? ?? '');
-    final amount = TextEditingController(text:event==null?'':(event['amount'] as num).toInt().toString());
+    final amount = TextEditingController(text:event==null?'':formatPersianNumber(event['amount']));
     final note = TextEditingController(text:event?['note'] as String? ?? '');
     DateTime date = DateTime.tryParse(event?['base_event_date'] as String? ?? event?['event_date'] as String? ?? '') ?? selected;
     String direction = event?['direction'] as String? ?? 'expense';
@@ -91,7 +93,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
       content:SizedBox(width:420,child:SingleChildScrollView(child:Form(key:key,child:Column(mainAxisSize:MainAxisSize.min,children:[
         TextFormField(controller:title,decoration:const InputDecoration(labelText:'عنوان رویداد'),validator:(v)=>v==null||v.trim().isEmpty?'عنوان الزامی است':null),
         const SizedBox(height:10),
-        TextFormField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ (ریال)'),validator:(v)=>(int.tryParse((v??'').replaceAll(',','').replaceAll('٬',''))??0)<=0?'مبلغ معتبر وارد کنید':null),
+        TextFormField(controller:amount,keyboardType:TextInputType.number,inputFormatters:const [PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ (ریال)'),validator:(v)=>parseLocalizedInteger(v??'')<=0?'مبلغ معتبر وارد کنید':null),
         const SizedBox(height:10),
         SegmentedButton<String>(segments:const [ButtonSegment(value:'expense',label:Text('پرداخت'),icon:Icon(Icons.north_east)),ButtonSegment(value:'income',label:Text('دریافت'),icon:Icon(Icons.south_west))],selected:{direction},onSelectionChanged:(v)=>setDialog(()=>direction=v.first)),
         const SizedBox(height:10),
@@ -111,7 +113,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
     )));
     if(saved==true){
       try{
-        final value=int.parse(amount.text.replaceAll(',','').replaceAll('٬',''));
+        final value=parseLocalizedInteger(amount.text);
         if(event==null){
           await DarmaDatabase.instance.createPlannedFinancialEvent(title:title.text,amount:value,direction:direction,eventDate:date,recurrence:recurrence,reminderEnabled:reminder,reminderDaysBefore:reminderDays,note:note.text);
         }else{
@@ -272,7 +274,7 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
 
   Future<void> editGoal({Map<String,Object?>? goal}) async {
     final title=TextEditingController(text:goal?['title'] as String? ?? '');
-    final amount=TextEditingController(text:goal==null?'':(goal['target_amount'] as num).toInt().toString());
+    final amount=TextEditingController(text:goal==null?'':formatPersianNumber(goal['target_amount']));
     final note=TextEditingController(text:goal?['note'] as String? ?? '');
     DateTime? date=DateTime.tryParse(goal?['target_date'] as String? ?? '');
     int? accountId;
@@ -285,7 +287,7 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
       content:SizedBox(width:420,child:SingleChildScrollView(child:Form(key:formKey,child:Column(mainAxisSize:MainAxisSize.min,children:[
         TextFormField(controller:title,decoration:const InputDecoration(labelText:'عنوان هدف'),validator:(v)=>v==null||v.trim().isEmpty?'عنوان را وارد کنید':null),
         const SizedBox(height:10),
-        TextFormField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ هدف (ریال)'),validator:(v)=>(int.tryParse((v??'').replaceAll(',','').replaceAll('٬',''))??0)<=0?'مبلغ معتبر وارد کنید':null),
+        TextFormField(controller:amount,keyboardType:TextInputType.number,inputFormatters:const [PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ هدف (ریال)'),validator:(v)=>parseLocalizedInteger(v??'')<=0?'مبلغ معتبر وارد کنید':null),
         const SizedBox(height:10),
         DropdownButtonFormField<int>(value:accountId,isExpanded:true,decoration:const InputDecoration(labelText:'حساب اختصاصی هدف *'),items:accounts.map((a)=>DropdownMenuItem<int>(value:a['id'] as int,child:Text(a['name'] as String))).toList(),onChanged:(v)=>setDialog(()=>accountId=v),validator:(v)=>v==null?'اتصال هدف به حساب بانکی، صندوق یا کیف پول الزامی است':null),
         if(goal!=null && goal['account_id']==null && ((goal['legacy_progress'] as num?)?.toInt()??0)>0)
@@ -330,7 +332,7 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
     final saved=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(
       title:const Text('تأمین مالی هدف'),
       content:Form(key:key,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-        TextFormField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ انتقال (ریال)'),validator:(v)=>(int.tryParse((v??'').replaceAll(',','').replaceAll('٬',''))??0)<=0?'مبلغ معتبر وارد کنید':null),
+        TextFormField(controller:amount,keyboardType:TextInputType.number,inputFormatters:const [PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ انتقال (ریال)'),validator:(v)=>parseLocalizedInteger(v??'')<=0?'مبلغ معتبر وارد کنید':null),
         const SizedBox(height:10),
         DropdownButtonFormField<int>(value:sourceId,isExpanded:true,decoration:const InputDecoration(labelText:'حساب مبدأ'),items:sourceAccounts.map((a)=>DropdownMenuItem<int>(value:a['id'] as int,child:Text(a['name'] as String))).toList(),onChanged:(v)=>setDialog(()=>sourceId=v??sourceId)),
         OutlinedButton.icon(onPressed:()async{final p=await showDatePicker(context:ctx,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(p!=null)setDialog(()=>date=p);},icon:const Icon(Icons.event),label:Text(_jalaliLabel(date))),
