@@ -3284,7 +3284,7 @@ class DarmaDatabase {
     required DateTime endDate,
     bool includeOverdue = false,
   }) async {
-    if (!endDate.isAfter(startDate)) throw ArgumentError('بازه تقویم معتبر نیست');
+    if (endDate.isBefore(startDate)) throw ArgumentError('بازه تقویم معتبر نیست');
     final db = await database;
     final from = DateTime(startDate.year, startDate.month, startDate.day).toIso8601String();
     final to = DateTime(endDate.year, endDate.month, endDate.day).add(const Duration(days: 1)).toIso8601String();
