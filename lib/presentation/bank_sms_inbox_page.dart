@@ -91,6 +91,7 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
     await DarmaDatabase.instance.saveBankSmsMessages(
       messages.map((message) => message.toMap()).toList(),
     );
+    await BankSmsService.instance.acknowledgeReceivedMessages();
     _showMessage(messages.isEmpty
         ? 'پیامک مالی جدیدی در صف دریافت وجود ندارد.'
         : 'پیامک‌های جدید بررسی و به صندوق اضافه شدند.');
@@ -196,6 +197,24 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
     amount.dispose();
     if (accepted == true) {
       _showMessage('تراکنش ثبت شد و پیامک از فهرست در انتظار خارج شد.');
+      await _load();
+    }
+  }
+
+  Future<void> _deleteMessage(int id) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('حذف پیامک از دارما'),
+        content: const Text('این پیامک فقط از صندوق داخلی دارما حذف می‌شود و پیامک اصلی گوشی دست‌نخورده باقی می‌ماند.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('انصراف')),
+          FilledButton.tonal(onPressed: () => Navigator.pop(context, true), child: const Text('حذف')),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await DarmaDatabase.instance.deleteBankSms(id);
       await _load();
     }
   }
@@ -320,6 +339,11 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
                                   alignment: WrapAlignment.end,
                                   spacing: 8,
                                   children: [
+                                    IconButton(
+                                      tooltip: 'حذف پیامک از صندوق دارما',
+                                      onPressed: () => _deleteMessage(sms['id'] as int),
+                                      icon: const Icon(Icons.delete_outline_rounded),
+                                    ),
                                     TextButton.icon(
                                       onPressed: () => _setStatus(sms['id'] as int, 'ignored'),
                                       icon: const Icon(Icons.visibility_off_outlined, size: 17),
