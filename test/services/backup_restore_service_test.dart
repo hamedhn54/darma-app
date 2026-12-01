@@ -40,7 +40,7 @@ void main() {
       };
       final manifestBytes = utf8.encode(jsonEncode(manifest));
       archive.addFile(ArchiveFile('manifest.json', manifestBytes.length, manifestBytes));
-      final encoded = Uint8List.fromList(ZipEncoder().encode(archive)!);
+      final encoded = Uint8List.fromList(ZipEncoder().encode(archive));
       expect(() => BackupArchiveCodec.decode(encoded), throwsFormatException);
     });
 
