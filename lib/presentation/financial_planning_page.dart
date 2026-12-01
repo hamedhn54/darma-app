@@ -220,9 +220,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
                 if(v=='cancel')_changePlannedStatus(e,'skipped');
                 if(v=='delete')_deletePlannedEvent(e);
               },itemBuilder:(_)=>[
-                const PopupMenuItem(value:'edit',child:Text('ویرایش هدف')),
-              const PopupMenuItem(value:'contribute',child:Text('ثبت تأمین مالی')),
-              const PopupMenuItem(value:'history',child:Text('تاریخچه تأمین مالی')),
+                const PopupMenuItem(value:'edit',child:Text('ویرایش برنامه مالی')),
                 const PopupMenuItem(value:'complete',child:Text('علامت‌گذاری این نوبت به‌عنوان انجام‌شده')),
                 const PopupMenuItem(value:'cancel',child:Text('رد کردن این نوبت')),
                 const PopupMenuItem(value:'delete',child:Text('حذف')),
@@ -368,7 +366,9 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
           final date=DateTime.tryParse(g['target_date'] as String? ?? '');
           return Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             Row(children:[Expanded(child:Text(g['title'] as String,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:14))),PopupMenuButton<String>(onSelected:(v){if(v=='edit')editGoal(goal:g);if(v=='contribute')addContribution(g);if(v=='history')showContributionHistory(g);if(v=='pause')changeStatus(g,'paused');if(v=='resume')changeStatus(g,'active');if(v=='complete')changeStatus(g,'completed');if(v=='delete')deleteGoal(g);},itemBuilder:(_)=>[
-              const PopupMenuItem(value:'edit',child:Text('ویرایش')),
+              const PopupMenuItem(value:'edit',child:Text('ویرایش هدف')),
+              const PopupMenuItem(value:'contribute',child:Text('ثبت تأمین مالی')),
+              const PopupMenuItem(value:'history',child:Text('تاریخچه تأمین مالی')),
               if(status=='active')const PopupMenuItem(value:'pause',child:Text('توقف موقت')),
               if(status=='paused')const PopupMenuItem(value:'resume',child:Text('فعال‌سازی')),
               if(status!='completed')const PopupMenuItem(value:'complete',child:Text('تکمیل هدف')),
