@@ -266,14 +266,13 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
     ]);
     final histories=await Future.wait(values[0].map((g)=>DarmaDatabase.instance.getFinancialGoalContributions((g['id'] as num).toInt())));
     if(!mounted)return;
-    setState((){goals=values[0];accounts=values[1].where((a)=>(a['child_count'] as num?)?.toInt()==0).toList();contributionsByGoal={for(var i=0;i<values[0].length;i++) (values[0][i]['id'] as num).toInt():histories[i]};loading=false;});
+    setState((){goals=values[0];accounts=values[1].where((a)=>(a['child_count'] as num?)?.toInt()==0 && a['account_kind']!=null).toList();contributionsByGoal={for(var i=0;i<values[0].length;i++) (values[0][i]['id'] as num).toInt():histories[i]};loading=false;});
   }
   void message(String value)=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(value)));
 
   Future<void> editGoal({Map<String,Object?>? goal}) async {
     final title=TextEditingController(text:goal?['title'] as String? ?? '');
     final amount=TextEditingController(text:goal==null?'':(goal['target_amount'] as num).toInt().toString());
-    final progress=TextEditingController(text:goal==null?'0':(goal['manual_progress'] as num).toInt().toString());
     final note=TextEditingController(text:goal?['note'] as String? ?? '');
     DateTime? date=DateTime.tryParse(goal?['target_date'] as String? ?? '');
     int? accountId=goal?['account_id'] as int?;
@@ -283,10 +282,11 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
       content:SizedBox(width:420,child:SingleChildScrollView(child:Form(key:formKey,child:Column(mainAxisSize:MainAxisSize.min,children:[
         TextFormField(controller:title,decoration:const InputDecoration(labelText:'عنوان هدف'),validator:(v)=>v==null||v.trim().isEmpty?'عنوان را وارد کنید':null),
         const SizedBox(height:10),
-        TextFormField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ هدف (ریال)'),validator:(v)=>(int.tryParse((v??'').replaceAll(',',''))??0)<=0?'مبلغ معتبر وارد کنید':null),
+        TextFormField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ هدف (ریال)'),validator:(v)=>(int.tryParse((v??'').replaceAll(',','').replaceAll('٬',''))??0)<=0?'مبلغ معتبر وارد کنید':null),
         const SizedBox(height:10),
-        DropdownButtonFormField<int?>(value:accountId,decoration:const InputDecoration(labelText:'حساب پس‌انداز (اختیاری)'),items:[const DropdownMenuItem<int?>(value:null,child:Text('بدون اتصال به حساب')),...accounts.map((a)=>DropdownMenuItem<int?>(value:a['id'] as int,child:Text(a['name'] as String)))],onChanged:(v)=>setDialog(()=>accountId=v)),
-        if(accountId==null)TextFormField(controller:progress,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'پیشرفت فعلی (ریال)')),
+        DropdownButtonFormField<int>(value:accountId,isExpanded:true,decoration:const InputDecoration(labelText:'حساب اختصاصی هدف *'),items:accounts.map((a)=>DropdownMenuItem<int>(value:a['id'] as int,child:Text(a['name'] as String))).toList(),onChanged:(v)=>setDialog(()=>accountId=v),validator:(v)=>v==null?'اتصال هدف به حساب بانکی، صندوق یا کیف پول الزامی است':null),
+        const SizedBox(height:6),
+        Text('مبالغ تأمین مالی و برداشت از طریق انتقال واقعی به این حساب ثبت می‌شوند.',style:TextStyle(fontSize:11,color:Theme.of(ctx).colorScheme.onSurfaceVariant)),
         const SizedBox(height:10),
         OutlinedButton.icon(onPressed:()async{final picked=await showDatePicker(context:ctx,initialDate:date??DateTime.now(),firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)setDialog(()=>date=picked);},icon:const Icon(Icons.event),label:Text(date==null?'تعیین مهلت هدف':_jalaliLabel(date!))),
         TextFormField(controller:note,decoration:const InputDecoration(labelText:'یادداشت (اختیاری)')),
@@ -296,16 +296,12 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
     if(saved==true){
       try{
         final target=int.parse(amount.text.replaceAll(',','').replaceAll('٬',''));
-        final current=int.tryParse(progress.text.replaceAll(',','').replaceAll('٬',''))??0;
-        if(goal==null){
-          await DarmaDatabase.instance.createFinancialGoal(title:title.text,targetAmount:target,targetDate:date,accountId:accountId,manualProgress:current,note:note.text);
-        }else{
-          await DarmaDatabase.instance.updateFinancialGoal(goalId:goal['id'] as int,title:title.text,targetAmount:target,targetDate:date,accountId:accountId,manualProgress:current,note:note.text);
-        }
+        if(goal==null){await DarmaDatabase.instance.createFinancialGoal(title:title.text,targetAmount:target,targetDate:date,accountId:accountId,note:note.text);}
+        else{await DarmaDatabase.instance.updateFinancialGoal(goalId:goal['id'] as int,title:title.text,targetAmount:target,targetDate:date,accountId:accountId,note:note.text);}
         await load();
       }catch(e){message(e.toString().replaceFirst('Bad state: ',''));}
     }
-    title.dispose();amount.dispose();progress.dispose();note.dispose();
+    title.dispose();amount.dispose();note.dispose();
   }
 
   Future<void> changeStatus(Map<String,Object?> goal,String status) async {
@@ -319,19 +315,29 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
 
 
   Future<void> addContribution(Map<String,Object?> goal) async {
-    final amount=TextEditingController(); final note=TextEditingController();
-    DateTime date=DateTime.now(); final key=GlobalKey<FormState>();
+    final goalAccountId=goal['account_id'] as int?;
+    if(goalAccountId==null){message('ابتدا هدف را ویرایش و به یک حساب بانکی، صندوق یا کیف پول متصل کنید.');return;}
+    final sourceAccounts=(await DarmaDatabase.instance.getTransactionAccounts('asset')).where((a)=>(a['child_count'] as num?)?.toInt()==0 && a['account_kind']!=null && a['id']!=goalAccountId).toList();
+    if(sourceAccounts.isEmpty){message('حساب مبدأ دیگری برای تأمین مالی تعریف نشده است.');return;}
+    final amount=TextEditingController();final note=TextEditingController();
+    DateTime date=DateTime.now();int sourceId=sourceAccounts.first['id'] as int;
+    final key=GlobalKey<FormState>();
     final saved=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(
-      title:const Text('ثبت سابقه تأمین مالی'),
-      content:Form(key:key,child:Column(mainAxisSize:MainAxisSize.min,children:[
-        TextFormField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ (ریال)'),validator:(v)=>(int.tryParse((v??'').replaceAll(',','').replaceAll('٬',''))??0)<=0?'مبلغ معتبر وارد کنید':null),
+      title:const Text('تأمین مالی هدف'),
+      content:Form(key:key,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextFormField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ انتقال (ریال)'),validator:(v)=>(int.tryParse((v??'').replaceAll(',','').replaceAll('٬',''))??0)<=0?'مبلغ معتبر وارد کنید':null),
+        const SizedBox(height:10),
+        DropdownButtonFormField<int>(value:sourceId,isExpanded:true,decoration:const InputDecoration(labelText:'حساب مبدأ'),items:sourceAccounts.map((a)=>DropdownMenuItem<int>(value:a['id'] as int,child:Text(a['name'] as String))).toList(),onChanged:(v)=>setDialog(()=>sourceId=v??sourceId)),
         OutlinedButton.icon(onPressed:()async{final p=await showDatePicker(context:ctx,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(p!=null)setDialog(()=>date=p);},icon:const Icon(Icons.event),label:Text(_jalaliLabel(date))),
         TextFormField(controller:note,decoration:const InputDecoration(labelText:'توضیح (اختیاری)')),
-        Text((goal['account_id']==null)?'این مبلغ به پیشرفت دستی هدف اضافه می‌شود.':'پیشرفت از مانده واقعی حساب متصل محاسبه می‌شود؛ این سابقه مانده حساب را تغییر نمی‌دهد.',style:TextStyle(fontSize:11,color:Theme.of(ctx).colorScheme.onSurfaceVariant)),
-      ])),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:(){if(key.currentState!.validate())Navigator.pop(ctx,true);},child:const Text('ثبت'))],
+        Text('مبلغ با یک انتقال واقعی از حساب مبدأ به حساب اختصاصی هدف منتقل می‌شود.',style:TextStyle(fontSize:11,color:Theme.of(ctx).colorScheme.onSurfaceVariant)),
+      ]))),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:(){if(key.currentState!.validate())Navigator.pop(ctx,true);},child:const Text('انتقال و ثبت'))],
     )));
-    if(saved==true){await DarmaDatabase.instance.addFinancialGoalContribution(goalId:goal['id'] as int,amount:int.parse(amount.text.replaceAll(',','').replaceAll('٬','')),contributionDate:date,note:note.text);await load();}
+    if(saved==true){
+      try{await DarmaDatabase.instance.addTransfer(title:'تأمین مالی: '+(goal['title'] as String),amount:int.parse(amount.text.replaceAll(',','').replaceAll('٬','')),fromAccountId:sourceId,toAccountId:goalAccountId,transactionDate:date);message('تأمین مالی با انتقال واقعی ثبت شد.');await load();}
+      catch(e){message(e.toString().replaceFirst('Bad state: ',''));}
+    }
     amount.dispose();note.dispose();
   }
 
