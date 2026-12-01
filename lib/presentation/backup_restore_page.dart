@@ -149,7 +149,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'تمام اطلاعاتی که در دارما وارد کرده‌اید حذف می‌شود؛ از جمله حساب‌های شخصی، تراکنش‌ها، اشخاص، وام‌ها، اقساط، خریدهای اعتباری، بودجه‌ها، اهداف، رویدادها و پیوست‌ها.',
+                'تمام اطلاعاتی که در دارما وارد کرده‌اید حذف می‌شود؛ از جمله حساب‌های شخصی، تراکنش‌ها، اشخاص، وام‌ها، اقساط، خریدهای اعتباری، بودجه‌ها، اهداف، رویدادها، صندوق پیامک بانکی و پیوست‌ها.',
                 style: TextStyle(height: 1.7),
               ),
               const SizedBox(height: 10),
