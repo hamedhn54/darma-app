@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/darma_database.dart';
 import 'loan_notification_service.dart';
+import 'bank_sms_service.dart';
 
 class BackupArchiveData {
   const BackupArchiveData({required this.files, required this.manifest});
@@ -339,6 +340,7 @@ class BackupRestoreService {
   /// Built-in database schema and default accounts are recreated from the app template.
   Future<void> resetUserData() async {
     await LoanNotificationService.instance.clearUserSchedules();
+    await BankSmsService.instance.clearPendingMessages();
     await DarmaDatabase.instance.resetToDefaults();
     final preferences = await SharedPreferences.getInstance();
     await preferences.remove('last_backup_at');
