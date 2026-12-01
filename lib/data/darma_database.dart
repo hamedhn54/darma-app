@@ -2626,8 +2626,12 @@ class DarmaDatabase {
       'SELECT COUNT(*) FROM bank_reconciliations WHERE account_id = ?',
       [id],
     )) ?? 0;
-    if ((used ?? 0) > 0 || (children ?? 0) > 0 || reconciliations > 0) {
-      throw StateError('این حساب سابقه مالی، مغایرت یا زیرحساب دارد و قابل حذف نیست');
+    final linkedGoals = Sqflite.firstIntValue(await db.rawQuery(
+      "SELECT COUNT(*) FROM financial_goals WHERE account_id = ?",
+      [id],
+    )) ?? 0;
+    if ((used ?? 0) > 0 || (children ?? 0) > 0 || reconciliations > 0 || linkedGoals > 0) {
+      throw StateError('این حساب سابقه مالی، مغایرت، هدف متصل یا زیرحساب دارد و قابل حذف نیست');
     }
     await db.delete('accounts', where: 'id = ?', whereArgs: [id]);
   }
@@ -3278,6 +3282,7 @@ class DarmaDatabase {
   Future<List<Map<String, Object?>>> getFinancialCalendarEvents({
     required DateTime startDate,
     required DateTime endDate,
+    bool includeOverdue = false,
   }) async {
     if (!endDate.isAfter(startDate)) throw ArgumentError('بازه تقویم معتبر نیست');
     final db = await database;
@@ -3301,9 +3306,9 @@ class DarmaDatabase {
         CASE WHEN date(i.due_date)<date('now','localtime') THEN 'معوق' ELSE 'سررسید' END AS event_status
       FROM loan_installments i JOIN loans l ON l.id=i.loan_id
       WHERE l.status='active' AND i.status!='paid'
-        AND i.due_date>=? AND i.due_date<?
+        AND i.due_date<? AND (?=1 OR i.due_date>=?)
       ORDER BY i.due_date
-    """, [from, to]);
+    """, [to, includeOverdue ? 1 : 0, from]);
     events.addAll(loans);
     final credit = await db.rawQuery("""
       SELECT i.id AS source_id, i.due_date AS event_date,
@@ -3315,9 +3320,9 @@ class DarmaDatabase {
       JOIN credit_purchases c ON c.id=i.purchase_id
       JOIN credit_platforms p ON p.id=c.platform_id
       WHERE c.status NOT IN ('cancelled','settled') AND i.paid_amount<i.amount
-        AND i.due_date>=? AND i.due_date<?
+        AND i.due_date<? AND (?=1 OR i.due_date>=?)
       ORDER BY i.due_date
-    """, [from, to]);
+    """, [to, includeOverdue ? 1 : 0, from]);
     events.addAll(credit);
     final counterparties = await db.rawQuery("""
       SELECT i.id AS source_id, i.due_date AS event_date,
@@ -3327,10 +3332,19 @@ class DarmaDatabase {
         CASE WHEN date(i.due_date)<date('now','localtime') THEN 'معوق' ELSE 'سررسید' END AS event_status
       FROM counterparty_items i JOIN people p ON p.id=i.person_id
       WHERE i.status!='settled' AND i.due_date IS NOT NULL
-        AND i.due_date>=? AND i.due_date<?
+        AND i.due_date<? AND (?=1 OR i.due_date>=?)
       ORDER BY i.due_date
-    """, [from, to]);
+    """, [to, includeOverdue ? 1 : 0, from]);
     events.addAll(counterparties);
+    if (includeOverdue) {
+      final startBoundary = DateTime(startDate.year, startDate.month, startDate.day);
+      for (final event in events) {
+        final eventDate = DateTime.tryParse(event['event_date'] as String? ?? '');
+        if (eventDate != null && eventDate.isBefore(startBoundary)) {
+          event['event_date'] = from;
+        }
+      }
+    }
     events.sort((a,b) => (a['event_date'] as String).compareTo(b['event_date'] as String));
     return events;
   }
@@ -3513,11 +3527,13 @@ class DarmaDatabase {
     if (days < 1 || days > 365) throw ArgumentError('بازه پیش‌بینی باید بین ۱ تا ۳۶۵ روز باشد');
     final from = fromDate ?? DateTime.now();
     final start = DateTime(from.year,from.month,from.day);
-    final end = start.add(Duration(days:days));
+    final end = start.add(Duration(days:days - 1));
     final accounts = await getTransactionAccounts('asset');
     final cashAccounts = accounts.where((a)=>(a['child_count'] as num?)?.toInt()==0 && a['account_kind'] != null).toList();
     final opening = cashAccounts.fold<int>(0,(sum,a)=>sum+((a['balance'] as num?)?.toInt()??0));
-    final events = await getFinancialCalendarEvents(startDate:start,endDate:end);
+    final events = await getFinancialCalendarEvents(
+      startDate:start, endDate:end, includeOverdue:true,
+    );
     final planned = await getPlannedFinancialEvents(startDate:start,endDate:end);
     final combined = <Map<String,Object?>>[
       ...events.where((e)=>e['event_status']!='انجام‌شده'),
@@ -3529,7 +3545,7 @@ class DarmaDatabase {
     combined.sort((a,b)=>(a['event_date'] as String).compareTo(b['event_date'] as String));
     var balance = opening;
     final daily = <Map<String,Object?>>[];
-    for (var i=0;i<=days;i++) {
+    for (var i=0;i<days;i++) {
       final date = start.add(Duration(days:i));
       var inflow=0, outflow=0;
       for (final event in combined) {
