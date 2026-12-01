@@ -254,6 +254,11 @@ void main() {
 
 
   test('upgrades a v16 database by adding financial planning v2 tables', () async {
+    final goalId = await db.createFinancialGoal(
+      title: 'هدف باقی‌مانده از نسخه ۱۶',
+      targetAmount: 250000,
+      accountId: bankId,
+    );
     final raw = await db.database;
     await raw.execute('DROP TABLE financial_goal_contributions');
     await raw.execute('DROP TABLE planned_event_occurrences');
@@ -273,6 +278,8 @@ void main() {
       'financial_goal_contributions',
     ]));
     expect(Sqflite.firstIntValue(await upgraded.rawQuery('PRAGMA user_version')), 17);
+    expect(await upgraded.query('financial_goals', where: 'id=?', whereArgs: [goalId]),
+        hasLength(1));
   });
 
 
