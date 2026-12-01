@@ -438,10 +438,47 @@ class LoanNotificationService {
         }
         await _saveTracked(_counterpartyIdsKey, ids);
       }
+      await syncPlannedFinancialEventReminders();
       await syncDailyActivityReminder();
     } catch (_) {
       // Reminder failures must never interrupt accounting operations or app startup.
     }
+  }
+
+
+  static const _plannedEventIdsKey = 'darma.notification.planned_event_ids';
+
+  Future<void> syncPlannedFinancialEventReminders() async {
+    await initialize();
+    final settings = await loadSettings();
+    await _cancelTracked(_plannedEventIdsKey);
+    if (!settings.enabled) return;
+    final now = DateTime.now();
+    final rows = await DarmaDatabase.instance.getPlannedFinancialEvents(
+      startDate: DateTime(now.year,now.month,now.day),
+      endDate: DateTime(now.year,now.month,now.day).add(const Duration(days:180)),
+    );
+    final ids = <int>[];
+    for (final event in rows) {
+      if ((event['reminder_enabled'] as num?)?.toInt()!=1 ||
+          event['status']!='planned') continue;
+      final date = DateTime.tryParse(event['occurrence_date'] as String? ?? '');
+      if (date==null) continue;
+      final days = (event['reminder_days_before'] as num?)?.toInt() ?? 1;
+      final targetDate = DateTime(date.year,date.month,date.day).subtract(Duration(days:days));
+      final target = DateTime(targetDate.year,targetDate.month,targetDate.day,
+        int.parse(settings.defaultTime.split(':')[0]),
+        int.parse(settings.defaultTime.split(':')[1]));
+      final key = 'planned:${event['occurrence_key']}';
+      final id = _notificationId(key);
+      final direction = event['direction']=='income' ? 'دریافت' : 'پرداخت';
+      if (await _schedule(id,'یادآوری برنامه مالی',
+        '$direction «${event['title']}» به مبلغ ${event['amount']} ریال',
+        target,'planned:${event['occurrence_key']}')) {
+        ids.add(id);
+      }
+    }
+    await _saveTracked(_plannedEventIdsKey,ids);
   }
 
   Future<void> _scheduleDateReminders({
