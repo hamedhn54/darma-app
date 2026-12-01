@@ -30,7 +30,7 @@ void main() {
     expenseRootId = Sqflite.firstIntValue(await raw.rawQuery(
       "SELECT id FROM accounts WHERE type='expense' AND parent_id IS NULL"))!;
     expenseId = Sqflite.firstIntValue(await raw.rawQuery(
-      "SELECT id FROM accounts WHERE name='خوراک و مواد غذایی' AND type='expense'"))!;
+      "SELECT id FROM accounts WHERE name='اغذیه و خوراک' AND type='expense'"))!;
     secondExpenseId = Sqflite.firstIntValue(await raw.rawQuery(
       "SELECT id FROM accounts WHERE name='سایر هزینه‌ها' AND type='expense'"))!;
   });
