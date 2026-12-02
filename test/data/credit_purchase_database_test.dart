@@ -141,6 +141,97 @@ void main() {
     }
   });
 
+  test('batch payment settles selected installments across purchases from one account atomically', () async {
+    final platformId = await db.createCreditPlatform(name: 'پرداخت گروهی');
+    final firstPurchase = await db.createCreditPurchase(
+      platformId: platformId,
+      title: 'خرید گروهی اول',
+      purchaseAmount: 100000,
+      categoryAccountId: expenseId,
+      installmentCount: 2,
+      period: 'monthly',
+      purchasedAt: DateTime(2026, 1, 1),
+      firstDueDate: DateTime(2026, 2, 1),
+    );
+    final secondPurchase = await db.createCreditPurchase(
+      platformId: platformId,
+      title: 'خرید گروهی دوم',
+      purchaseAmount: 100000,
+      categoryAccountId: expenseId,
+      installmentCount: 2,
+      period: 'monthly',
+      purchasedAt: DateTime(2026, 1, 2),
+      firstDueDate: DateTime(2026, 2, 2),
+    );
+
+    await db.payCreditPurchase(
+      purchaseId: firstPurchase,
+      amount: 10000,
+      financialAccountId: bankId,
+      paidAt: DateTime(2026, 2, 3),
+    );
+    final installments = await db.getCreditPurchaseInstallments();
+    final firstSelected = installments.singleWhere(
+      (row) => row['purchase_id'] == firstPurchase && row['installment_no'] == 1,
+    );
+    final secondSelected = installments.singleWhere(
+      (row) => row['purchase_id'] == secondPurchase && row['installment_no'] == 1,
+    );
+
+    final paymentDocuments = await db.payCreditPurchaseInstallments(
+      installmentIds: [
+        firstSelected['id'] as int,
+        secondSelected['id'] as int,
+      ],
+      financialAccountId: bankId,
+      paidAt: DateTime(2026, 2, 4),
+    );
+    expect(paymentDocuments, 2);
+
+    final refreshed = await db.getCreditPurchaseInstallments();
+    expect(
+      refreshed.where((row) =>
+        (row['purchase_id'] == firstPurchase || row['purchase_id'] == secondPurchase) &&
+        row['installment_no'] == 1
+      ).every((row) => row['status'] == 'paid'),
+      isTrue,
+    );
+    expect(
+      refreshed.where((row) =>
+        (row['purchase_id'] == firstPurchase || row['purchase_id'] == secondPurchase) &&
+        row['installment_no'] == 2
+      ).every((row) => row['status'] == 'pending'),
+      isTrue,
+    );
+
+    final purchases = await db.getCreditPurchases();
+    final first = purchases.singleWhere((row) => row['id'] == firstPurchase);
+    final second = purchases.singleWhere((row) => row['id'] == secondPurchase);
+    expect(first['paid_amount'], 50000);
+    expect(first['remaining_amount'], 50000);
+    expect(first['status'], 'partial');
+    expect(second['paid_amount'], 50000);
+    expect(second['remaining_amount'], 50000);
+    expect(second['status'], 'partial');
+
+    final bank = (await db.getAccountSummaries())
+        .singleWhere((row) => row['id'] == bankId);
+    expect(bank['balance'], 900000);
+
+    final raw = await db.database;
+    final docs = await raw.rawQuery(
+      "SELECT id FROM journal_transactions WHERE transaction_type='credit_purchase_payment'",
+    );
+    expect(docs, hasLength(3));
+    for (final document in docs) {
+      final totals = await raw.rawQuery(
+        'SELECT SUM(debit) AS debit, SUM(credit) AS credit FROM journal_entries WHERE transaction_id=?',
+        [document['id']],
+      );
+      expect(totals.single['debit'], totals.single['credit']);
+    }
+  });
+
   test('purchase edit and delete are blocked after a payment; unpaid purchase can be removed', () async {
     final platformId = await db.createCreditPlatform(name: 'اسنپ‌پی');
     final purchaseId = await db.createCreditPurchase(
