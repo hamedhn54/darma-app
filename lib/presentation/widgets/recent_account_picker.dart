@@ -14,7 +14,7 @@ class RecentAccountPicker extends StatefulWidget {
   });
 
   final List<Map<String, Object?>> accounts;
-  final int selectedId;
+  final int? selectedId;
   final String label;
   final ValueChanged<int> onChanged;
 
