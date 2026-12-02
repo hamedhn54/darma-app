@@ -232,6 +232,68 @@ void main() {
     }
   });
 
+  test('batch installment payment rejects installments from different platforms atomically', () async {
+    final firstPlatform = await db.createCreditPlatform(name: 'تارا');
+    final secondPlatform = await db.createCreditPlatform(name: 'اسنپ‌پی');
+    final firstPurchase = await db.createCreditPurchase(
+      platformId: firstPlatform,
+      title: 'خرید تارا',
+      purchaseAmount: 100000,
+      categoryAccountId: expenseId,
+      installmentCount: 2,
+      period: 'monthly',
+      purchasedAt: DateTime(2026, 1, 1),
+      firstDueDate: DateTime(2026, 2, 1),
+    );
+    final secondPurchase = await db.createCreditPurchase(
+      platformId: secondPlatform,
+      title: 'خرید اسنپ‌پی',
+      purchaseAmount: 100000,
+      categoryAccountId: expenseId,
+      installmentCount: 2,
+      period: 'monthly',
+      purchasedAt: DateTime(2026, 1, 2),
+      firstDueDate: DateTime(2026, 2, 2),
+    );
+    final installments = await db.getCreditPurchaseInstallments();
+    final firstInstallment = installments.singleWhere(
+      (row) => row['purchase_id'] == firstPurchase && row['installment_no'] == 1,
+    );
+    final secondInstallment = installments.singleWhere(
+      (row) => row['purchase_id'] == secondPurchase && row['installment_no'] == 1,
+    );
+
+    await expectLater(
+      db.payCreditPurchaseInstallments(
+        installmentIds: [
+          firstInstallment['id'] as int,
+          secondInstallment['id'] as int,
+        ],
+        financialAccountId: bankId,
+        paidAt: DateTime(2026, 2, 3),
+      ),
+      throwsStateError,
+    );
+
+    final refreshed = await db.getCreditPurchaseInstallments();
+    expect(
+      refreshed.where((row) =>
+        row['purchase_id'] == firstPurchase || row['purchase_id'] == secondPurchase
+      ).every((row) => row['paid_amount'] == 0),
+      isTrue,
+    );
+    final purchases = await db.getCreditPurchases();
+    expect(purchases.every((row) => row['paid_amount'] == 0), isTrue);
+    final bank = (await db.getAccountSummaries())
+        .singleWhere((row) => row['id'] == bankId);
+    expect(bank['balance'], 1000000);
+    final raw = await db.database;
+    final docs = await raw.rawQuery(
+      "SELECT id FROM journal_transactions WHERE transaction_type='credit_purchase_payment'",
+    );
+    expect(docs, isEmpty);
+  });
+
   test('purchase edit and delete are blocked after a payment; unpaid purchase can be removed', () async {
     final platformId = await db.createCreditPlatform(name: 'اسنپ‌پی');
     final purchaseId = await db.createCreditPurchase(
