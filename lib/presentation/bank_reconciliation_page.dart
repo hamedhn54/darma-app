@@ -185,7 +185,7 @@ class _BankReconciliationPageState extends State<BankReconciliationPage> {
                                   ),
                                 ),
                                 const SizedBox(height: 12),
-                                TextFormField(
+                                DarmaNumericField(
                                   controller: _actualBalance,
                                   keyboardType: TextInputType.number,
                                   inputFormatters: [PersianAmountInputFormatter()],
