@@ -5,7 +5,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'widgets/darma_formatters.dart';
-import 'widgets/recent_account_picker.dart';
+import 'widgets/darma_payment_form.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
 import '../services/loan_notification_service.dart';
@@ -1389,135 +1389,66 @@ class _LoansPageState extends State<LoansPage> {
   }
 
   Future<void> pay(Map<String, Object?> i) async {
-    final p = TextEditingController(
-            text: formatPersianNumber(i['remaining_principal'])),
-        s = TextEditingController(
-            text: formatPersianNumber(i['remaining_interest'])),
-        fee = TextEditingController(text: '0');
-    DateTime paidAt = DateTime.now();
-    final acc = await DarmaDatabase.instance.getTransactionAccounts('asset');
-    final usable = acc.where((x) => x['child_count'] == 0).toList();
-    int? cash = usable.isEmpty ? null : usable.first['id'] as int;
-    final files = <PlatformFile>[];
+    final accounts = (await DarmaDatabase.instance
+            .getTransactionAccounts('asset'))
+        .where((account) =>
+            account['child_count'] == 0 &&
+            ((account['account_kind'] != null) ||
+                account['name'] == 'کیف پول نقدی'))
+        .toList();
     if (!mounted) return;
-    final ok = await showDialog<bool>(
-        context: context,
-        builder: (d) => StatefulBuilder(
-            builder: (c, set) => AlertDialog(
-                    title: Text('پرداخت قسط ${i['installment_no']}'),
-                    content: SingleChildScrollView(
-                        child:
-                            Column(mainAxisSize: MainAxisSize.min, children: [
-                      DarmaNumericField(
-                          controller: p,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [PersianAmountInputFormatter()],
-                          decoration:
-                              const InputDecoration(labelText: 'اصل پرداختی'),
-                          onChanged: (_) => set(() {})),
-                      DarmaNumericField(
-                          controller: s,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [PersianAmountInputFormatter()],
-                          decoration:
-                              const InputDecoration(labelText: 'سود پرداختی'),
-                          onChanged: (_) => set(() {})),
-                      DarmaNumericField(
-                          controller: fee,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [PersianAmountInputFormatter()],
-                          decoration:
-                              const InputDecoration(labelText: 'کارمزد'),
-                          onChanged: (_) => set(() {})),
-                      if (cash != null)
-                        RecentAccountPicker(
-                          accounts: usable,
-                          selectedId: cash!,
-                          label: 'حساب پرداخت‌کننده',
-                          onChanged: (v) => set(() => cash = v),
-                        ),
-                      ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('تاریخ پرداخت'),
-                          subtitle: Text(date(paidAt.toIso8601String())),
-                          trailing: const Icon(Icons.calendar_month),
-                          onTap: () async {
-                            final x = await showDarmaJalaliDatePicker(c,
-                                initialDate: paidAt);
-                            if (x != null) set(() => paidAt = x);
-                          }),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                            color:
-                                Theme.of(c).colorScheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(12)),
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('جمع پرداخت با کارمزد',
-                                  style: TextStyle(fontSize: 11)),
-                              Text(
-                                  '${money(parseLocalizedInteger(p.text) + parseLocalizedInteger(s.text) + parseLocalizedInteger(fee.text))} ریال',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w900,
-                                      fontSize: 16))
-                            ]),
-                      ),
-                      OutlinedButton.icon(
-                          onPressed: () async {
-                            final r = await FilePicker.pickFiles();
-                            if (r.isNotEmpty) {
-                              set(() => files.addAll(r));
-                            }
-                          },
-                          icon: const Icon(Icons.attach_file),
-                          label: Text(
-                              'پیوست رسیدها (${fa(files.length.toString())})'))
-                    ])),
-                    actions: [
-                      TextButton(
-                          onPressed: () => Navigator.pop(d, false),
-                          child: const Text('انصراف')),
-                      FilledButton(
-                          onPressed: cash == null
-                              ? null
-                              : () async {
-                                  try {
-                                    final id = await DarmaDatabase.instance
-                                        .payLoanInstallment(
-                                            installmentId: i['id'] as int,
-                                            financialAccountId: cash!,
-                                            principalAmount:
-                                                parseLocalizedInteger(p.text),
-                                            interestAmount:
-                                                parseLocalizedInteger(s.text),
-                                            feeAmount:
-                                                parseLocalizedInteger(fee.text),
-                                            paidAt: paidAt);
-                                    for (final f in files) {
-                                      final path = await _persistAttachment(f);
-                                      if (path != null) {
-                                        await DarmaDatabase.instance
-                                            .addLoanPaymentAttachment(
-                                                paymentId: id,
-                                                fileName: f.name,
-                                                filePath: path);
-                                      }
-                                    }
-                                    if (d.mounted) Navigator.pop(d, true);
-                                  } catch (e) {
-                                    if (!c.mounted) return;
-                                    ScaffoldMessenger.of(c).showSnackBar(
-                                        SnackBar(content: Text(e.toString())));
-                                  }
-                                },
-                          child: const Text('ثبت پرداخت'))
-                    ])));
-    if (ok == true) {
+    if (accounts.isEmpty) {
+      message('حساب بانکی یا نقدی برای پرداخت پیدا نشد.');
+      return;
+    }
+
+    final files = <PlatformFile>[];
+    final initialAccountId = accounts.first['id'] as int;
+    final payment = await DarmaPaymentForm.show(
+      context: context,
+      title: 'پرداخت قسط ${i['installment_no']}',
+      accounts: accounts,
+      initialAccountId: initialAccountId,
+      initialDate: DateTime.now(),
+      datePicker: showDarmaJalaliDatePicker,
+      loanPayment: true,
+      initialPrincipal: (i['remaining_principal'] as num?)?.toInt() ?? 0,
+      initialInterest: (i['remaining_interest'] as num?)?.toInt() ?? 0,
+      extraContent: (setSheet) => OutlinedButton.icon(
+        onPressed: () async {
+          final result = await FilePicker.pickFiles();
+          if (result.isNotEmpty) {
+            setSheet(() => files.addAll(result));
+          }
+        },
+        icon: const Icon(Icons.attach_file),
+        label: Text('پیوست رسیدها (${fa(files.length.toString())})'),
+      ),
+    );
+    if (payment == null) return;
+
+    try {
+      final paymentId = await DarmaDatabase.instance.payLoanInstallment(
+        installmentId: i['id'] as int,
+        financialAccountId: payment.accountId,
+        principalAmount: payment.principalAmount,
+        interestAmount: payment.interestAmount,
+        feeAmount: payment.feeAmount,
+        paidAt: payment.paidAt,
+      );
+      for (final file in files) {
+        final path = await _persistAttachment(file);
+        if (path != null) {
+          await DarmaDatabase.instance.addLoanPaymentAttachment(
+            paymentId: paymentId,
+            fileName: file.name,
+            filePath: path,
+          );
+        }
+      }
       await refresh();
       message('پرداخت قسط ثبت شد');
+    } catch (error) {
+      message(error.toString().replaceFirst('Exception: ', ''));
     }
-  }
-}
+  }}
