@@ -249,9 +249,19 @@ class _RecentAccountPickerState extends State<RecentAccountPicker> {
     );
     final bank = account['bank_name'] as String?;
     final balance = _balance(account['balance']);
-    final displayName = widget.allowAll && widget.selectedId == null
+    final hasAccount = account.isNotEmpty;
+    final selectingAll = widget.allowAll && widget.selectedId == null;
+    final displayName = selectingAll
         ? widget.allLabel
         : account['name'] as String? ?? 'انتخاب حساب';
+    final accountDetails = selectingAll
+        ? 'شامل همه حساب‌ها'
+        : hasAccount
+            ? [
+                if (bank != null && bank.isNotEmpty) bank,
+                'مانده $balance ریال',
+              ].join(' • ')
+            : 'برای ادامه حسابی انتخاب کنید';
     return InkWell(
       onTap: _openPicker,
       borderRadius: BorderRadius.circular(15),
@@ -271,10 +281,7 @@ class _RecentAccountPickerState extends State<RecentAccountPicker> {
                   Text(displayName,
                       style: const TextStyle(fontWeight: FontWeight.w800)),
                   Text(
-                    [
-                      if (bank != null && bank.isNotEmpty) bank,
-                      'مانده $balance ریال',
-                    ].join(' • '),
+                    accountDetails,
                     style: TextStyle(
                       fontSize: 10,
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
