@@ -5,6 +5,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'widgets/darma_formatters.dart';
+import 'widgets/recent_account_picker.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
 import '../services/loan_notification_service.dart';
@@ -444,17 +445,13 @@ class _LoansPageState extends State<LoansPage> {
                                 initialDate: first);
                             if (x != null) set(() => first = x);
                           }),
-                      if (kind == 'current' && usable.isNotEmpty)
-                        DropdownButtonFormField<int>(
-                            initialValue: cash,
-                            decoration: const InputDecoration(
-                                labelText: 'حساب دریافت‌کننده'),
-                            items: usable
-                                .map((x) => DropdownMenuItem(
-                                    value: x['id'] as int,
-                                    child: Text(x['name'] as String)))
-                                .toList(),
-                            onChanged: (v) => set(() => cash = v)),
+                      if (kind == 'current' && usable.isNotEmpty && cash != null)
+                        RecentAccountPicker(
+                          accounts: usable,
+                          selectedId: cash!,
+                          label: 'حساب دریافت‌کننده',
+                          onChanged: (v) => set(() => cash = v),
+                        ),
                       if (kind == 'current' && usable.isEmpty)
                         const Padding(
                             padding: EdgeInsets.all(8),
@@ -1437,16 +1434,13 @@ class _LoansPageState extends State<LoansPage> {
                           decoration:
                               const InputDecoration(labelText: 'کارمزد'),
                           onChanged: (_) => set(() {})),
-                      DropdownButtonFormField<int>(
-                          initialValue: cash,
-                          decoration: const InputDecoration(
-                              labelText: 'حساب پرداخت‌کننده'),
-                          items: usable
-                              .map((x) => DropdownMenuItem(
-                                  value: x['id'] as int,
-                                  child: Text(x['name'] as String)))
-                              .toList(),
-                          onChanged: (v) => set(() => cash = v)),
+                      if (cash != null)
+                        RecentAccountPicker(
+                          accounts: usable,
+                          selectedId: cash!,
+                          label: 'حساب پرداخت‌کننده',
+                          onChanged: (v) => set(() => cash = v),
+                        ),
                       ListTile(
                           contentPadding: EdgeInsets.zero,
                           title: const Text('تاریخ پرداخت'),
