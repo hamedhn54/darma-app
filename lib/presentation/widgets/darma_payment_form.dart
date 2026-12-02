@@ -50,7 +50,9 @@ class DarmaPaymentForm {
       text: formatPersianNumber(initialInterest),
     );
     final fee = TextEditingController(text: formatPersianNumber(initialFee));
-    var accountId = initialAccountId;
+    var accountId = accounts.any((account) => account['id'] == initialAccountId)
+        ? initialAccountId
+        : accounts.first['id'] as int;
     var paidAt = initialDate;
 
     final result = await showModalBottomSheet<DarmaPaymentFormResult>(
@@ -66,6 +68,13 @@ class DarmaPaymentForm {
           final total = loanPayment
               ? principalValue + interestValue + feeValue
               : creditTotal;
+          final accountExists =
+              accounts.any((account) => account['id'] == accountId);
+          final amountsAreValid = !loanPayment ||
+              (principalValue >= 0 &&
+                  interestValue >= 0 &&
+                  feeValue >= 0 &&
+                  principalValue + interestValue > 0);
           return Directionality(
             textDirection: TextDirection.rtl,
             child: SafeArea(
@@ -205,9 +214,10 @@ class DarmaPaymentForm {
                       ],
                       const SizedBox(height: 14),
                       FilledButton.icon(
-                        onPressed: accountId <= 0 ||
-                                (loanPayment &&
-                                    principalValue + interestValue <= 0)
+                        onPressed: !accountExists ||
+                                (loanPayment
+                                    ? !amountsAreValid
+                                    : creditTotal <= 0)
                             ? null
                             : () => Navigator.pop(
                                   sheetContext,
