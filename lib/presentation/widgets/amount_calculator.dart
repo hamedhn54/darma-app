@@ -7,6 +7,7 @@ class AmountCalculatorField extends StatefulWidget {
   final String label;
   final String? Function(String?)? validator;
   final bool enabled;
+  final ValueChanged<String>? onChanged;
 
   const AmountCalculatorField({
     super.key,
@@ -14,6 +15,7 @@ class AmountCalculatorField extends StatefulWidget {
     this.label = 'مبلغ به ریال',
     this.validator,
     this.enabled = true,
+    this.onChanged,
   });
 
   @override
@@ -53,6 +55,7 @@ class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
           keyboardType: TextInputType.none,
           readOnly: true,
           onTap: widget.enabled ? _openCalculator : null,
+          onChanged: widget.onChanged,
           textDirection: TextDirection.ltr,
           decoration: InputDecoration(
             labelText: widget.label,
