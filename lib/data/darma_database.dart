@@ -1351,6 +1351,7 @@ class DarmaDatabase {
     return db.rawQuery('''
       SELECT a.id, a.name, a.parent_id,
         (SELECT parent.name FROM accounts parent WHERE parent.id = a.parent_id) AS parent_name,
+        (SELECT root.id FROM accounts root WHERE root.type = a.type AND root.parent_id IS NULL LIMIT 1) AS root_id,
         a.account_kind, a.bank_name, a.card_number, a.opening_balance,
         a.person_id, a.person_balance_type,
         COALESCE(a.opening_balance, 0) + COALESCE((
