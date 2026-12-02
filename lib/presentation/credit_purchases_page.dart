@@ -5,7 +5,7 @@ import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
 import '../services/loan_notification_service.dart';
 import 'widgets/darma_formatters.dart';
-import 'widgets/recent_account_picker.dart';
+import 'widgets/darma_payment_form.dart';
 
 class CreditPurchasesPage extends StatefulWidget {
   const CreditPurchasesPage({super.key});
@@ -1126,9 +1126,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
 
   Future<void> _payInstallments(List<int> installmentIds) async {
     final selected = _installments
-        .where(
-          (row) => installmentIds.contains(row['id']),
-        )
+        .where((row) => installmentIds.contains(row['id']))
         .toList();
     if (selected.isEmpty) {
       _notice('قسط قابل پرداختی انتخاب نشده است.');
@@ -1141,9 +1139,8 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
       return;
     }
     final payable = selected
-        .where(
-          (row) => (row['amount'] as int) > (row['paid_amount'] as int),
-        )
+        .where((row) =>
+            (row['amount'] as int) > (row['paid_amount'] as int))
         .toList();
     if (payable.length != installmentIds.toSet().length) {
       _notice('وضعیت یکی از اقساط تغییر کرده است؛ فهرست را تازه‌سازی کنید.');
@@ -1152,70 +1149,38 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
     }
     final total = payable.fold<int>(
       0,
-      (sum, row) => sum + (row['amount'] as int) - (row['paid_amount'] as int),
+      (sum, row) =>
+          sum + (row['amount'] as int) - (row['paid_amount'] as int),
     );
     final accounts = (await _db.getTransactionAccounts('asset'))
-        .where((a) =>
-            (a['child_count'] as int? ?? 0) == 0 &&
-            ((a['account_kind'] != null) || a['name'] == 'کیف پول نقدی'))
+        .where((account) =>
+            (account['child_count'] as int? ?? 0) == 0 &&
+            ((account['account_kind'] != null) ||
+                account['name'] == 'کیف پول نقدی'))
         .toList();
     if (!mounted) return;
     if (accounts.isEmpty) {
       _notice('حساب بانکی یا نقدی برای پرداخت پیدا نشد.');
       return;
     }
-    int account = accounts.first['id'] as int;
-    DateTime date = DateTime.now();
-    final save = await showModalBottomSheet<bool>(
+
+    final payment = await DarmaPaymentForm.show(
       context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheet) => StatefulBuilder(
-        builder: (sheet, setSheet) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              18,
-              12,
-              18,
-              MediaQuery.of(sheet).viewInsets.bottom + 22,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'پرداخت اقساط انتخاب‌شده',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
-                ),
-                const SizedBox(height: 8),
-                Text('تعداد اقساط: ${faDigits(payable.length.toString())}'),
-                Text('مبلغ کل پرداخت: ${_money(total)}'),
-                RecentAccountPicker(
-                  accounts: accounts,
-                  selectedId: account,
-                  label: 'پرداخت از حساب',
-                  onChanged: (value) => setSheet(() => account = value),
-                ),
-                _dateTile('تاریخ پرداخت', date, sheet,
-                    (value) => setSheet(() => date = value)),
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: () => Navigator.pop(sheet, true),
-                  child: const Text('ثبت پرداخت'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      title: 'پرداخت اقساط انتخاب‌شده',
+      accounts: accounts,
+      initialAccountId: accounts.first['id'] as int,
+      initialDate: DateTime.now(),
+      datePicker: showDarmaJalaliDatePicker,
+      creditInstallmentCount: payable.length,
+      creditTotal: total,
     );
-    if (save != true) return;
+    if (payment == null) return;
+
     try {
       final paymentCount = await _db.payCreditPurchaseInstallments(
         installmentIds: installmentIds,
-        financialAccountId: account,
-        paidAt: date,
+        financialAccountId: payment.accountId,
+        paidAt: payment.paidAt,
       );
       _selectedInstallmentIds.removeAll(installmentIds);
       await _load();
@@ -1226,6 +1191,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
       _notice(error.toString().replaceFirst('Exception: ', ''));
     }
   }
+
 
   Future<void> _paymentHistory(Map<String, Object?> purchase) async {
     final list = await _db.getCreditPurchasePayments(purchase['id'] as int);
