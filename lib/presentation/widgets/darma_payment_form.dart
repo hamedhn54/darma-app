@@ -40,6 +40,7 @@ class DarmaPaymentForm {
     int initialFee = 0,
     int creditInstallmentCount = 0,
     int creditTotal = 0,
+    Widget Function(StateSetter setSheet)? extraContent,
   }) async {
     if (accounts.isEmpty) return null;
     final principal = TextEditingController(
@@ -198,6 +199,10 @@ class DarmaPaymentForm {
                           ],
                         ),
                       ),
+                      if (extraContent != null) ...[
+                        const SizedBox(height: 8),
+                        extraContent(setSheet),
+                      ],
                       const SizedBox(height: 14),
                       FilledButton.icon(
                         onPressed: accountId <= 0 ||
