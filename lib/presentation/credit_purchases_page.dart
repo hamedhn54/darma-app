@@ -1100,19 +1100,6 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
     });
   }
 
-  Widget _dateTile(String label, DateTime value, BuildContext sheet,
-          ValueChanged<DateTime> onChanged) =>
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        title: Text(label),
-        subtitle: Text(_date(value)),
-        trailing: const Icon(Icons.calendar_month_outlined),
-        onTap: () async {
-          final v = await showDarmaJalaliDatePicker(sheet, initialDate: value);
-          if (v != null) onChanged(v);
-        },
-      );
-
   Future<void> _payInstallments(List<int> installmentIds) async {
     final selected = _installments
         .where((row) => installmentIds.contains(row['id']))
