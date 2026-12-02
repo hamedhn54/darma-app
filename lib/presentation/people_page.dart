@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'widgets/darma_formatters.dart';
+import 'widgets/amount_calculator.dart';
 import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
@@ -260,15 +261,12 @@ class _PeoplePageState extends State<PeoplePage> {
                       },
                     ),
                     const SizedBox(height: 13),
-                    DarmaNumericField(
+                    AmountCalculatorField(
                       controller: openingAmount,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [PersianAmountInputFormatter()],
-                      decoration: const InputDecoration(
-                        labelText: 'مبلغ مانده افتتاحیه (ریال)',
-                        hintText: 'اختیاری؛ صفر یعنی بدون مانده',
-                        prefixIcon: Icon(Icons.account_balance_wallet_outlined),
-                      ),
+                      label: 'مبلغ مانده افتتاحیه (ریال)',
+                      hintText: 'اختیاری؛ صفر یعنی بدون مانده',
+                      prefixIcon:
+                          const Icon(Icons.account_balance_wallet_outlined),
                       validator: (value) {
                         final digits = (value ?? '')
                             .replaceAll(RegExp(r'[^0-9۰-۹٠-٩]'), '');
@@ -514,15 +512,11 @@ class _PeoplePageState extends State<PeoplePage> {
                           ]),
                     ),
                     const SizedBox(height: 14),
-                    DarmaNumericField(
+                    AmountCalculatorField(
                       controller: amount,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [PersianAmountInputFormatter()],
-                      decoration: const InputDecoration(
-                        labelText: 'مبلغ این تسویه',
-                        suffixText: 'ریال',
-                        prefixIcon: Icon(Icons.payments_outlined),
-                      ),
+                      label: 'مبلغ این تسویه',
+                      suffixText: 'ریال',
+                      prefixIcon: const Icon(Icons.payments_outlined),
                       validator: (v) {
                         final n = parseLocalizedInteger(v ?? '');
                         final left = (item['remaining_amount'] as num).toInt();
