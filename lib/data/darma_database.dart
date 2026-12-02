@@ -1266,8 +1266,10 @@ class DarmaDatabase {
   Future<List<Map<String, Object?>>> getTransactionAccounts(String type) async {
     final db = await database;
     return db.rawQuery('''
-      SELECT a.id, a.name, a.parent_id, a.account_kind, a.bank_name,
-        a.card_number, a.opening_balance, a.person_id, a.person_balance_type,
+      SELECT a.id, a.name, a.parent_id,
+        (SELECT parent.name FROM accounts parent WHERE parent.id = a.parent_id) AS parent_name,
+        a.account_kind, a.bank_name, a.card_number, a.opening_balance,
+        a.person_id, a.person_balance_type,
         COALESCE(a.opening_balance, 0) + COALESCE((
           SELECT SUM(e.debit - e.credit) FROM journal_entries e
           WHERE e.account_id = a.id
