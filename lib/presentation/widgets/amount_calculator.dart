@@ -39,8 +39,9 @@ class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
       builder: (_) =>
           _CalculatorSheet(initialValue: _parse(widget.controller.text)),
     );
-    if (result != null && result > 0) {
+    if (result != null) {
       widget.controller.text = formatPersianNumber(result);
+      widget.onChanged?.call(widget.controller.text);
     }
   }
 
