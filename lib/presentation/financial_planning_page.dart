@@ -707,29 +707,14 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
                                                 ? 'مبلغ معتبر وارد کنید'
                                                 : null),
                                     const SizedBox(height: 10),
-                                    if (accountId != null)
-                                      RecentAccountPicker(
-                                          accounts: accounts,
-                                          selectedId: accountId!,
-                                          label: 'حساب اختصاصی هدف *',
-                                          onChanged: (value) => setDialog(() {
-                                                accountId = value;
-                                                accountError = false;
-                                              }))
-                                    else
-                                      OutlinedButton.icon(
-                                          onPressed: () async {
-                                            final value = await showModalBottomSheet<int>(
-                                              context: ctx,
-                                              showDragHandle: true,
-                                              builder: (_) => const SizedBox.shrink(),
-                                            );
-                                            if (value != null) {
-                                              setDialog(() => accountId = value);
-                                            }
-                                          },
-                                          icon: const Icon(Icons.account_balance_wallet_outlined),
-                                          label: const Text('انتخاب حساب اختصاصی هدف')),
+                                    RecentAccountPicker(
+                                        accounts: accounts,
+                                        selectedId: accountId,
+                                        label: 'حساب اختصاصی هدف *',
+                                        onChanged: (value) => setDialog(() {
+                                              accountId = value;
+                                              accountError = false;
+                                            })),
                                     if (accountError)
                                       const Align(
                                         alignment: Alignment.centerRight,
