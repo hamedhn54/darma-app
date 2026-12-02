@@ -5,6 +5,7 @@ import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
 import 'widgets/darma_formatters.dart';
 import 'widgets/amount_calculator.dart';
+import 'widgets/recent_account_picker.dart';
 import '../services/loan_notification_service.dart';
 
 String _faDigits(String value) {
@@ -674,6 +675,7 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
       accountId = goal['account_id'] as int?;
     }
     final formKey = GlobalKey<FormState>();
+    bool accountError = false;
     final saved = await showDialog<bool>(
         context: context,
         builder: (ctx) => StatefulBuilder(
@@ -705,22 +707,40 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
                                                 ? 'مبلغ معتبر وارد کنید'
                                                 : null),
                                     const SizedBox(height: 10),
-                                    DropdownButtonFormField<int>(
-                                        initialValue: accountId,
-                                        isExpanded: true,
-                                        decoration: const InputDecoration(
-                                            labelText: 'حساب اختصاصی هدف *'),
-                                        items: accounts
-                                            .map((a) => DropdownMenuItem<int>(
-                                                value: a['id'] as int,
-                                                child:
-                                                    Text(a['name'] as String)))
-                                            .toList(),
-                                        onChanged: (v) =>
-                                            setDialog(() => accountId = v),
-                                        validator: (v) => v == null
-                                            ? 'اتصال هدف به حساب بانکی، صندوق یا کیف پول الزامی است'
-                                            : null),
+                                    if (accountId != null)
+                                      RecentAccountPicker(
+                                          accounts: accounts,
+                                          selectedId: accountId!,
+                                          label: 'حساب اختصاصی هدف *',
+                                          onChanged: (value) => setDialog(() {
+                                                accountId = value;
+                                                accountError = false;
+                                              }))
+                                    else
+                                      OutlinedButton.icon(
+                                          onPressed: () async {
+                                            final value = await showModalBottomSheet<int>(
+                                              context: ctx,
+                                              showDragHandle: true,
+                                              builder: (_) => const SizedBox.shrink(),
+                                            );
+                                            if (value != null) {
+                                              setDialog(() => accountId = value);
+                                            }
+                                          },
+                                          icon: const Icon(Icons.account_balance_wallet_outlined),
+                                          label: const Text('انتخاب حساب اختصاصی هدف')),
+                                    if (accountError)
+                                      const Align(
+                                        alignment: Alignment.centerRight,
+                                        child: Padding(
+                                          padding: EdgeInsets.only(top: 5),
+                                          child: Text(
+                                            'اتصال هدف به حساب بانکی، صندوق یا کیف پول الزامی است',
+                                            style: TextStyle(color: Colors.red, fontSize: 11),
+                                          ),
+                                        ),
+                                      ),
                                     if (goal != null &&
                                         goal['account_id'] == null &&
                                         ((goal['legacy_progress'] as num?)
@@ -770,9 +790,12 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
                         child: const Text('انصراف')),
                     FilledButton(
                         onPressed: () {
-                          if (formKey.currentState!.validate()) {
-                            Navigator.pop(ctx, true);
+                          if (!formKey.currentState!.validate()) return;
+                          if (accountId == null) {
+                            setDialog(() => accountError = true);
+                            return;
                           }
+                          Navigator.pop(ctx, true);
                         },
                         child: const Text('ذخیره'))
                   ],
@@ -879,18 +902,12 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
                                     ? 'مبلغ معتبر وارد کنید'
                                     : null),
                         const SizedBox(height: 10),
-                        DropdownButtonFormField<int>(
-                            initialValue: sourceId,
-                            isExpanded: true,
-                            decoration:
-                                const InputDecoration(labelText: 'حساب مبدأ'),
-                            items: sourceAccounts
-                                .map((a) => DropdownMenuItem<int>(
-                                    value: a['id'] as int,
-                                    child: Text(a['name'] as String)))
-                                .toList(),
-                            onChanged: (v) =>
-                                setDialog(() => sourceId = v ?? sourceId)),
+                        RecentAccountPicker(
+                            accounts: sourceAccounts,
+                            selectedId: sourceId,
+                            label: 'حساب مبدأ',
+                            onChanged: (value) =>
+                                setDialog(() => sourceId = value)),
                         OutlinedButton.icon(
                             onPressed: () async {
                               final p = await showDatePicker(
