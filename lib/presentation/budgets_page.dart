@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
 import 'widgets/darma_formatters.dart';
+import 'widgets/amount_calculator.dart';
 
 class BudgetsPage extends StatefulWidget {
   const BudgetsPage({super.key});
@@ -163,13 +164,9 @@ class _BudgetsPageState extends State<BudgetsPage> {
             Text(account['name'] as String,
                 style: const TextStyle(fontWeight: FontWeight.w800)),
             const SizedBox(height: 12),
-            DarmaNumericField(
+            AmountCalculatorField(
               controller: controller,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              inputFormatters: [PersianAmountInputFormatter()],
-              decoration: const InputDecoration(
-                  labelText: 'مبلغ به ریال', border: OutlineInputBorder()),
+              label: 'مبلغ به ریال',
             ),
           ],
         ),
@@ -250,66 +247,288 @@ class _BudgetsPageState extends State<BudgetsPage> {
     }
   }
 
+  String _accountPath(int id) {
+    final byId = {for (final row in accounts) row['id'] as int: row};
+    final names = <String>[];
+    int? current = id;
+    while (current != null) {
+      final row = byId[current];
+      if (row == null) break;
+      names.insert(0, row['name'] as String);
+      current = row['parent_id'] as int?;
+    }
+    return names.join('  ‹  ');
+  }
+
+  bool _accountsShareHierarchy(int firstId, int secondId) {
+    final byId = {for (final row in accounts) row['id'] as int: row};
+    bool isAncestorOf(int ancestor, int child) {
+      int? current = byId[child]?['parent_id'] as int?;
+      while (current != null) {
+        if (current == ancestor) return true;
+        current = byId[current]?['parent_id'] as int?;
+      }
+      return false;
+    }
+
+    return isAncestorOf(firstId, secondId) ||
+        isAncestorOf(secondId, firstId);
+  }
+
+  Future<int?> _chooseBudgetAccount({
+    required String title,
+    required Set<int> selectableIds,
+    int? selectedId,
+  }) async {
+    if (selectableIds.isEmpty) return null;
+    final searchController = TextEditingController();
+    final selected = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheet) {
+          final query = searchController.text.trim().toLowerCase();
+          final visible = accounts.where((account) {
+            final id = account['id'] as int;
+            return selectableIds.contains(id) &&
+                (query.isEmpty ||
+                    _accountPath(id).toLowerCase().contains(query));
+          }).toList();
+          final children = <int, List<Map<String, Object?>>>{};
+          for (final account in accounts) {
+            final parentId = account['parent_id'] as int?;
+            if (parentId != null) {
+              children.putIfAbsent(parentId, () => []).add(account);
+            }
+          }
+
+          Widget node(Map<String, Object?> account) {
+            final id = account['id'] as int;
+            final childRows = (children[id] ?? [])
+                .where((row) => selectableIds.contains(row['id']))
+                .toList();
+            final canSelect = selectableIds.contains(id);
+            if (query.isNotEmpty) {
+              return const SizedBox.shrink();
+            }
+            return Card(
+              margin: const EdgeInsets.only(bottom: 6),
+              child: ExpansionTile(
+                initiallyExpanded: selectedId == id,
+                title: Text(
+                  account['name'] as String,
+                  style: TextStyle(
+                    fontWeight:
+                        selectedId == id ? FontWeight.w900 : FontWeight.w600,
+                  ),
+                ),
+                trailing: canSelect
+                    ? IconButton(
+                        tooltip: 'انتخاب این سرفصل',
+                        onPressed: () => Navigator.pop(sheetContext, id),
+                        icon: Icon(
+                          selectedId == id
+                              ? Icons.check_circle
+                              : Icons.radio_button_unchecked,
+                          color: selectedId == id
+                              ? Theme.of(sheetContext).colorScheme.primary
+                              : null,
+                        ),
+                      )
+                    : const Icon(Icons.account_tree_outlined),
+                children: [
+                  for (final child in childRows) node(child),
+                  if (childRows.isEmpty && canSelect)
+                    ListTile(
+                      dense: true,
+                      title: const Text('انتخاب سرفصل'),
+                      trailing: const Icon(Icons.arrow_back_rounded),
+                      onTap: () => Navigator.pop(sheetContext, id),
+                    ),
+                ],
+              ),
+            );
+          }
+
+          final rootRows = accounts
+              .where((row) => row['parent_id'] == null)
+              .toList();
+          return Directionality(
+            textDirection: TextDirection.rtl,
+            child: SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  8,
+                  16,
+                  MediaQuery.of(sheetContext).viewInsets.bottom + 16,
+                ),
+                child: SizedBox(
+                  height: MediaQuery.of(sheetContext).size.height * .72,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(title,
+                          style: const TextStyle(
+                              fontSize: 17, fontWeight: FontWeight.w900)),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: searchController,
+                        onChanged: (_) => setSheet(() {}),
+                        decoration: InputDecoration(
+                          hintText: 'جستجوی سرفصل',
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: searchController.text.isEmpty
+                              ? null
+                              : IconButton(
+                                  onPressed: () {
+                                    searchController.clear();
+                                    setSheet(() {});
+                                  },
+                                  icon: const Icon(Icons.close),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: query.isNotEmpty
+                            ? ListView(
+                                children: [
+                                  for (final account in visible)
+                                    ListTile(
+                                      leading: const Icon(
+                                          Icons.account_tree_outlined),
+                                      title: Text(
+                                          account['name'] as String),
+                                      subtitle: Text(_accountPath(
+                                          account['id'] as int)),
+                                      trailing: const Icon(
+                                          Icons.check_circle_outline),
+                                      onTap: () => Navigator.pop(
+                                          sheetContext,
+                                          account['id'] as int),
+                                    ),
+                                ],
+                              )
+                            : ListView(
+                                children: [
+                                  for (final root in rootRows)
+                                    if (selectableIds.contains(
+                                            root['id'] as int) ||
+                                        (children[root['id'] as int] ?? [])
+                                            .any((child) =>
+                                                selectableIds.contains(
+                                                    child['id'] as int)))
+                                      node(root),
+                                ],
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    searchController.dispose();
+    return selected;
+  }
+
   Future<void> transfer() async {
-    if (budgets.isEmpty || accounts.length < 2) {
+    final budgetedIds = budgets.map((row) => row['account_id'] as int).toSet();
+    if (budgetedIds.isEmpty || accounts.length < 2) {
       message('ابتدا برای یک سرفصل بودجه تعریف کنید');
       return;
     }
     final amountController = TextEditingController();
     var from = budgets.first['account_id'] as int;
-    int? to = accounts.firstWhere((a) => a['id'] != from)['id'] as int;
+    int? to;
+    final targets = accounts
+        .where((account) {
+          final id = account['id'] as int;
+          return id != from && !_accountsShareHierarchy(from, id);
+        })
+        .toList();
+    if (targets.isNotEmpty) to = targets.first['id'] as int;
+
     final ok = await showDialog<bool>(
       context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, setDialog) => AlertDialog(
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialog) => AlertDialog(
           title: const Text('انتقال بودجه'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<int>(
-                initialValue: from,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'از سرفصل'),
-                items: budgets
-                    .map((b) => DropdownMenuItem(
-                          value: b['account_id'] as int,
-                          child: Text(b['account_name'] as String),
-                        ))
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) setDialog(() => from = v);
-                },
-              ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<int>(
-                initialValue: to,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'به سرفصل'),
-                items: accounts
-                    .where((a) => a['id'] != from)
-                    .map((a) => DropdownMenuItem(
-                          value: a['id'] as int,
-                          child: Text(a['name'] as String),
-                        ))
-                    .toList(),
-                onChanged: (v) => setDialog(() => to = v),
-              ),
-              const SizedBox(height: 10),
-              DarmaNumericField(
-                controller: amountController,
-                keyboardType: TextInputType.number,
-                inputFormatters: [PersianAmountInputFormatter()],
-                decoration: const InputDecoration(labelText: 'مبلغ به ریال'),
-              ),
-            ],
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('از سرفصل بودجه‌دار'),
+                  subtitle: Text(_accountPath(from)),
+                  trailing: const Icon(Icons.unfold_more_rounded),
+                  onTap: () async {
+                    final value = await _chooseBudgetAccount(
+                      title: 'انتخاب سرفصل مبدأ',
+                      selectableIds: budgetedIds,
+                      selectedId: from,
+                    );
+                    if (value == null) return;
+                    setDialog(() {
+                      from = value;
+                      final available = accounts.where((account) {
+                        final id = account['id'] as int;
+                        return id != from &&
+                            !_accountsShareHierarchy(from, id);
+                      }).toList();
+                      to = available.isEmpty
+                          ? null
+                          : available.first['id'] as int;
+                    });
+                  },
+                ),
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('به سرفصل مقصد'),
+                  subtitle: Text(
+                    to == null ? 'مقصدی در دسترس نیست' : _accountPath(to!),
+                  ),
+                  trailing: const Icon(Icons.unfold_more_rounded),
+                  onTap: () async {
+                    final validIds = accounts
+                        .map((account) => account['id'] as int)
+                        .where((id) =>
+                            id != from && !_accountsShareHierarchy(from, id))
+                        .toSet();
+                    final value = await _chooseBudgetAccount(
+                      title: 'انتخاب سرفصل مقصد',
+                      selectableIds: validIds,
+                      selectedId: to,
+                    );
+                    if (value != null) setDialog(() => to = value);
+                  },
+                ),
+                const SizedBox(height: 10),
+                AmountCalculatorField(
+                  controller: amountController,
+                  label: 'مبلغ انتقال (ریال)',
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(c, false),
-                child: const Text('انصراف')),
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('انصراف'),
+            ),
             FilledButton(
-                onPressed: () => Navigator.pop(c, true),
-                child: const Text('انتقال')),
+              onPressed: to == null
+                  ? null
+                  : () => Navigator.pop(dialogContext, true),
+              child: const Text('انتقال'),
+            ),
           ],
         ),
       ),
@@ -324,12 +543,15 @@ class _BudgetsPageState extends State<BudgetsPage> {
         );
         await load();
         if (mounted) message('انتقال بودجه انجام شد');
-      } catch (e) {
-        if (mounted) message(e.toString().replaceFirst('Bad state: ', ''));
+      } catch (error) {
+        if (mounted) {
+          message(error.toString().replaceFirst('Bad state: ', ''));
+        }
       }
     }
     amountController.dispose();
   }
+
 
   Future<void> history() async {
     final rows = await DarmaDatabase.instance.getBudgetHistory(key);
