@@ -6,6 +6,7 @@ import '../data/darma_database.dart';
 import '../services/loan_notification_service.dart';
 import 'widgets/darma_formatters.dart';
 import 'widgets/darma_payment_form.dart';
+import 'widgets/amount_calculator.dart';
 
 class CreditPurchasesPage extends StatefulWidget {
   const CreditPurchasesPage({super.key});
@@ -798,12 +799,9 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                               controller: title,
                               decoration:
                                   const InputDecoration(labelText: 'شرح خرید')),
-                          DarmaNumericField(
+                          AmountCalculatorField(
                               controller: amount,
-                              keyboardType: TextInputType.number,
-                              inputFormatters: [PersianAmountInputFormatter()],
-                              decoration: const InputDecoration(
-                                  labelText: 'مبلغ خرید (ریال)'),
+                              label: 'مبلغ خرید (ریال)',
                               onChanged: (_) => setS(() {
                                     planAmounts = _equalPlan(
                                         parseLocalizedInteger(amount.text),
@@ -946,21 +944,12 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                                                             FontWeight.w700))),
                                             SizedBox(
                                                 width: 130,
-                                                child: DarmaNumericField(
+                                                child: AmountCalculatorField(
                                                   key: ValueKey(
                                                       'credit-plan-amount-$i-$planCount'),
                                                   controller:
                                                       planControllers[i],
-                                                  keyboardType:
-                                                      TextInputType.number,
-                                                  inputFormatters: [
-                                                    PersianAmountInputFormatter()
-                                                  ],
-                                                  decoration:
-                                                      const InputDecoration(
-                                                          labelText:
-                                                              'مبلغ (ریال)',
-                                                          isDense: true),
+                                                  label: 'مبلغ قسط ${i + 1} (ریال)',
                                                   onChanged: (v) {
                                                     final parsed =
                                                         parseLocalizedInteger(
