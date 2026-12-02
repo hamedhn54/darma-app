@@ -206,6 +206,12 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
       if (_filter == 'overdue') return overdue;
       return true;
     }).toList();
+    final selectedRows = _installments
+        .where((row) => _selectedInstallmentIds.contains(row['id']))
+        .toList();
+    final selectedPlatformId = selectedRows.isEmpty
+        ? null
+        : selectedRows.first['platform_id'] as int;
     final selectedTotal = _installments
         .where((row) => _selectedInstallmentIds.contains(row['id']))
         .fold<int>(0, (sum, row) {
@@ -246,6 +252,11 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                 'پرداخت ${faDigits(_selectedInstallmentIds.length.toString())} قسط • ${_money(selectedTotal)}',
               ),
             ),
+            const SizedBox(height: 4),
+            Text(
+              'پرداخت گروهی فقط برای اقساط یک پلتفرم مجاز است.',
+              style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
           ),
         ),
       Expanded(
@@ -273,6 +284,12 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                                 value: selected,
                                 onChanged: (value) => setState(() {
                                   if (value == true) {
+                                    final rowPlatformId = p['platform_id'] as int;
+                                    if (selectedPlatformId != null &&
+                                        selectedPlatformId != rowPlatformId) {
+                                      _notice('برای پرداخت گروهی، فقط اقساط یک پلتفرم را انتخاب کنید.');
+                                      return;
+                                    }
                                     _selectedInstallmentIds.add(id);
                                   } else {
                                     _selectedInstallmentIds.remove(id);
@@ -689,6 +706,11 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
     ).toList();
     if (selected.isEmpty) {
       _notice('قسط قابل پرداختی انتخاب نشده است.');
+      return;
+    }
+    final platformIds = selected.map((row) => row['platform_id'] as int).toSet();
+    if (platformIds.length != 1) {
+      _notice('پرداخت گروهی فقط برای اقساط یک پلتفرم مجاز است.');
       return;
     }
     final payable = selected.where(
