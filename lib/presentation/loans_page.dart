@@ -395,6 +395,17 @@ class _LoansPageState extends State<LoansPage> {
                           inputFormatters: [PersianAmountInputFormatter()],
                           decoration: const InputDecoration(
                               labelText: 'مبلغ کل سود (ریال)')),
+                      ListTile(
+                          title: const Text('تاریخ دریافت'),
+                          subtitle: Text(date(received.toIso8601String())),
+                          onTap: () async {
+                            final x = await showDarmaJalaliDatePicker(c,
+                                initialDate: received);
+                            if (x != null) set(() => received = x);
+                          }),
+
+                      ],
+                      if (step == 1) ...[
                       DarmaNumericField(
                           controller: count,
                           keyboardType: TextInputType.number,
@@ -426,17 +437,6 @@ class _LoansPageState extends State<LoansPage> {
                               labelText: period == 'monthly'
                                   ? 'هر چند ماه یک‌بار؟'
                                   : 'هر چند روز یک‌بار؟')),
-                      ListTile(
-                          title: const Text('تاریخ دریافت'),
-                          subtitle: Text(date(received.toIso8601String())),
-                          onTap: () async {
-                            final x = await showDarmaJalaliDatePicker(c,
-                                initialDate: received);
-                            if (x != null) set(() => received = x);
-                          }),
-
-                      ],
-                      if (step == 1) ...[
                       ListTile(
                           title: const Text('اولین سررسید'),
                           subtitle: Text(date(first.toIso8601String())),
