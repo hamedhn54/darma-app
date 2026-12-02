@@ -719,7 +719,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (sheet, setSheet) => StatefulBuilder(
+      builder: (sheet) => StatefulBuilder(
         builder: (sheet, setSheet) => Directionality(
           textDirection: TextDirection.rtl,
           child: Padding(
@@ -778,46 +778,6 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
     }
   }
 
-  Future<void> _paymentForm(Map<String,Object?> purchase) async {
-    final accounts=(await _db.getTransactionAccounts('asset')).where((a)=>(a['child_count'] as int? ?? 0)==0&&((a['account_kind']!=null)||a['name']=='کیف پول نقدی')).toList();
-    if(!mounted)return;
-    if(accounts.isEmpty){_notice('حساب بانکی یا نقدی برای پرداخت پیدا نشد.');return;}
-    final remaining=purchase['remaining_amount'] as int? ?? 0;
-    final amount=TextEditingController(text:formatPersianNumber(remaining));final fee=TextEditingController();
-    final files=<PlatformFile>[];
-    int account=accounts.first['id'] as int;DateTime date=DateTime.now();
-    final save=await showModalBottomSheet<bool>(context:context,isScrollControlled:true,showDragHandle:true,builder:(s)=>StatefulBuilder(builder:(s,setS)=>Directionality(
-      textDirection:TextDirection.rtl,
-      child:Padding(padding:EdgeInsets.fromLTRB(18,12,18,MediaQuery.of(s).viewInsets.bottom+22),
-        child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          Text('پرداخت اقساط '+purchase['title'].toString(),style:const TextStyle(fontSize:17,fontWeight:FontWeight.w900)),
-          Text('مانده کل: '+_money(remaining)+' • پرداخت به ترتیب سررسید بین اقساط تخصیص می‌یابد.',style:const TextStyle(fontSize:11)),
-          DarmaNumericField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ پرداخت (ریال)')),
-          DarmaNumericField(controller:fee,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'کارمزد (اختیاری، ریال)')),
-          DropdownButtonFormField<int>(value:account,decoration:const InputDecoration(labelText:'پرداخت از حساب'),items:accounts.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v){if(v!=null)setS(()=>account=v);}),
-          _dateTile('تاریخ پرداخت',date,s,(d)=>setS(()=>date=d)),
-          OutlinedButton.icon(
-            onPressed:()async{
-              final picked=await FilePicker.platform.pickFiles(allowMultiple:true);
-              if(picked!=null)setS(()=>files.addAll(picked.files));
-            },
-            icon:const Icon(Icons.attach_file),
-            label:Text('پیوست رسیدها ('+faDigits(files.length.toString())+')'),
-          ),
-          const SizedBox(height:10),FilledButton(onPressed:()=>Navigator.pop(s,true),child:const Text('ثبت پرداخت')),
-        ])),
-      ),
-    )));
-    if(save!=true)return;
-    try{
-      final paymentId=await _db.payCreditPurchase(purchaseId:purchase['id'] as int,amount:parseLocalizedInteger(amount.text),financialAccountId:account,feeAmount:parseLocalizedInteger(fee.text),paidAt:date);
-      for(final file in files){
-        final path=await _persistAttachment(file);
-        if(path!=null)await _db.addCreditPurchasePaymentAttachment(paymentId:paymentId,fileName:file.name,filePath:path);
-      }
-      await _load();_notice('پرداخت ثبت و بین اقساط تخصیص داده شد.');
-    }catch(e){_notice(e.toString());}
-  }
 
   Future<void> _paymentHistory(Map<String,Object?> purchase) async {
     final list=await _db.getCreditPurchasePayments(purchase['id'] as int);
