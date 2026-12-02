@@ -4056,7 +4056,7 @@ class DarmaDatabase {
       final placeholders = List.filled(ids.length, '?').join(',');
       final rows = await txn.rawQuery('''
         SELECT i.*, c.id AS purchase_id, c.title AS purchase_title,
-          p.liability_account_id
+          c.platform_id, p.liability_account_id
         FROM credit_purchase_installments i
         JOIN credit_purchases c ON c.id = i.purchase_id
         JOIN credit_platforms p ON p.id = c.platform_id
@@ -4065,6 +4065,10 @@ class DarmaDatabase {
       ''', ids);
       if (rows.length != ids.length) {
         throw StateError('یک یا چند قسط انتخاب‌شده پیدا نشد');
+      }
+      final platformIds = rows.map((row) => row['platform_id'] as int).toSet();
+      if (platformIds.length != 1) {
+        throw StateError('پرداخت گروهی فقط برای اقساط یک پلتفرم اعتباری مجاز است');
       }
       for (final row in rows) {
         final amount = (row['amount'] as num).toInt();
