@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'widgets/darma_formatters.dart';
 import 'widgets/amount_calculator.dart';
+import 'widgets/recent_account_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
@@ -433,7 +434,10 @@ class _PeoplePageState extends State<PeoplePage> {
   Future<void> _settleCounterpartyItem(Map<String, Object?> item) async {
     final rows = await DarmaDatabase.instance.getTransactionAccounts('asset');
     final accounts =
-        rows.where((a) => (a['child_count'] as num?)?.toInt() == 0).toList();
+        rows.where((a) =>
+            (a['child_count'] as num?)?.toInt() == 0 &&
+            ((a['account_kind'] != null) || a['name'] == 'کیف پول نقدی'))
+        .toList();
     if (accounts.isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -526,23 +530,12 @@ class _PeoplePageState extends State<PeoplePage> {
                       },
                     ),
                     const SizedBox(height: 13),
-                    DropdownButtonFormField<int>(
-                      initialValue: selected,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'حساب بانکی یا نقدی',
-                        prefixIcon: Icon(Icons.account_balance_outlined),
-                      ),
-                      items: accounts
-                          .map((a) => DropdownMenuItem<int>(
-                                value: a['id'] as int,
-                                child: Text(a['name'] as String,
-                                    overflow: TextOverflow.ellipsis),
-                              ))
-                          .toList(),
-                      onChanged: (v) {
-                        if (v != null) setDialogState(() => selected = v);
-                      },
+                    RecentAccountPicker(
+                      accounts: accounts,
+                      selectedId: selected,
+                      label: 'حساب بانکی یا نقدی',
+                      onChanged: (value) =>
+                          setDialogState(() => selected = value),
                     ),
                     const SizedBox(height: 13),
                     _dateField(
