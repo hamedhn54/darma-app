@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'widgets/darma_formatters.dart';
 import 'widgets/darma_payment_form.dart';
+import 'widgets/amount_calculator.dart';
 import 'widgets/recent_account_picker.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
@@ -384,18 +385,12 @@ class _LoansPageState extends State<LoansPage> {
                                 child: Text('قبلاً گرفته‌ام'))
                           ],
                           onChanged: (v) => set(() => kind = v ?? kind)),
-                      DarmaNumericField(
+                      AmountCalculatorField(
                           controller: p,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [PersianAmountInputFormatter()],
-                          decoration: const InputDecoration(
-                              labelText: 'اصل وام (ریال)')),
-                      DarmaNumericField(
+                          label: 'اصل وام (ریال)'),
+                      AmountCalculatorField(
                           controller: interest,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [PersianAmountInputFormatter()],
-                          decoration: const InputDecoration(
-                              labelText: 'مبلغ کل سود (ریال)')),
+                          label: 'مبلغ کل سود (ریال)'),
                       ListTile(
                           title: const Text('تاریخ دریافت'),
                           subtitle: Text(date(received.toIso8601String())),
@@ -413,12 +408,9 @@ class _LoansPageState extends State<LoansPage> {
                           inputFormatters: [PersianAmountInputFormatter()],
                           decoration: const InputDecoration(
                               labelText: 'تعداد کل اقساط')),
-                      DarmaNumericField(
+                      AmountCalculatorField(
                           controller: inst,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [PersianAmountInputFormatter()],
-                          decoration: const InputDecoration(
-                              labelText: 'مبلغ هر قسط (ریال)')),
+                          label: 'مبلغ هر قسط (ریال)'),
                       DropdownButtonFormField<String>(
                           initialValue: period,
                           decoration:
@@ -1021,18 +1013,12 @@ class _LoansPageState extends State<LoansPage> {
                       label: 'حساب پرداخت‌کننده',
                       onChanged: (v) => set(() => cash = v),
                     ),
-                    DarmaNumericField(
+                    AmountCalculatorField(
                         controller: fee,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [PersianAmountInputFormatter()],
-                        decoration: const InputDecoration(
-                            labelText: 'کارمزد تسویه (ریال)')),
-                    DarmaNumericField(
+                        label: 'کارمزد تسویه (ریال)'),
+                    AmountCalculatorField(
                         controller: discount,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [PersianAmountInputFormatter()],
-                        decoration: const InputDecoration(
-                            labelText: 'تخفیف سود زودهنگام (اختیاری، ریال)'),
+                        label: 'تخفیف سود زودهنگام (اختیاری، ریال)',
                         onChanged: (_) => set(() {})),
                     ListTile(
                         contentPadding: EdgeInsets.zero,
@@ -1147,24 +1133,15 @@ class _LoansPageState extends State<LoansPage> {
                         controller: title,
                         decoration:
                             const InputDecoration(labelText: 'عنوان وام')),
-                    DarmaNumericField(
+                    AmountCalculatorField(
                         controller: principal,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [PersianAmountInputFormatter()],
-                        decoration:
-                            const InputDecoration(labelText: 'اصل وام (ریال)')),
-                    DarmaNumericField(
+                        label: 'اصل وام (ریال)'),
+                    AmountCalculatorField(
                         controller: interest,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [PersianAmountInputFormatter()],
-                        decoration:
-                            const InputDecoration(labelText: 'سود کل (ریال)')),
-                    DarmaNumericField(
+                        label: 'سود کل (ریال)'),
+                    AmountCalculatorField(
                         controller: installment,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [PersianAmountInputFormatter()],
-                        decoration: const InputDecoration(
-                            labelText: 'مبلغ هر قسط (ریال)')),
+                        label: 'مبلغ هر قسط (ریال)'),
                     DarmaNumericField(
                         controller: count,
                         keyboardType: TextInputType.number,
@@ -1306,18 +1283,12 @@ class _LoansPageState extends State<LoansPage> {
                       'ویرایش قسط ${fa(installment['installment_no'].toString())}'),
                   content: SingleChildScrollView(
                       child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    DarmaNumericField(
+                    AmountCalculatorField(
                         controller: principal,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [PersianAmountInputFormatter()],
-                        decoration: const InputDecoration(
-                            labelText: 'مبلغ اصل قسط (ریال)')),
-                    DarmaNumericField(
+                        label: 'مبلغ اصل قسط (ریال)'),
+                    AmountCalculatorField(
                         controller: interest,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [PersianAmountInputFormatter()],
-                        decoration: const InputDecoration(
-                            labelText: 'مبلغ سود قسط (ریال)')),
+                        label: 'مبلغ سود قسط (ریال)'),
                     ListTile(
                         contentPadding: EdgeInsets.zero,
                         title: const Text('سررسید قسط'),
