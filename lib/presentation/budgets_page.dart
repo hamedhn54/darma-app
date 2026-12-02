@@ -303,10 +303,23 @@ class _BudgetsPageState extends State<BudgetsPage> {
             }
           }
 
+          bool hasSelectableDescendant(Map<String, Object?> account) {
+            final id = account['id'] as int;
+            for (final child in children[id] ?? const <Map<String, Object?>>[]) {
+              if (selectableIds.contains(child['id']) ||
+                  hasSelectableDescendant(child)) {
+                return true;
+              }
+            }
+            return false;
+          }
+
           Widget node(Map<String, Object?> account) {
             final id = account['id'] as int;
             final childRows = (children[id] ?? [])
-                .where((row) => selectableIds.contains(row['id']))
+                .where((row) =>
+                    selectableIds.contains(row['id']) ||
+                    hasSelectableDescendant(row))
                 .toList();
             final canSelect = selectableIds.contains(id);
             if (query.isNotEmpty) {
@@ -416,10 +429,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
                                   for (final root in rootRows)
                                     if (selectableIds.contains(
                                             root['id'] as int) ||
-                                        (children[root['id'] as int] ?? [])
-                                            .any((child) =>
-                                                selectableIds.contains(
-                                                    child['id'] as int)))
+                                        hasSelectableDescendant(root))
                                       node(root),
                                 ],
                               ),
