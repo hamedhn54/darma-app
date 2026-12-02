@@ -192,11 +192,9 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
                                     const SizedBox(height: 10),
                                     OutlinedButton.icon(
                                         onPressed: () async {
-                                          final picked = await showDatePicker(
-                                              context: ctx,
-                                              initialDate: date,
-                                              firstDate: DateTime(2000),
-                                              lastDate: DateTime(2100));
+                                          final picked = await showDarmaJalaliDatePicker(
+                                              ctx,
+                                              initialDate: date);
                                           if (picked != null) {
                                             setDialog(() => date = picked);
                                           }
@@ -750,12 +748,10 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
                                     const SizedBox(height: 10),
                                     OutlinedButton.icon(
                                         onPressed: () async {
-                                          final picked = await showDatePicker(
-                                              context: ctx,
+                                          final picked = await showDarmaJalaliDatePicker(
+                                              ctx,
                                               initialDate:
-                                                  date ?? DateTime.now(),
-                                              firstDate: DateTime(2000),
-                                              lastDate: DateTime(2100));
+                                                  date ?? DateTime.now());
                                           if (picked != null) {
                                             setDialog(() => date = picked);
                                           }
@@ -895,11 +891,9 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
                                 setDialog(() => sourceId = value)),
                         OutlinedButton.icon(
                             onPressed: () async {
-                              final p = await showDatePicker(
-                                  context: ctx,
-                                  initialDate: date,
-                                  firstDate: DateTime(2000),
-                                  lastDate: DateTime(2100));
+                              final p = await showDarmaJalaliDatePicker(
+                                  ctx,
+                                  initialDate: date);
                               if (p != null) setDialog(() => date = p);
                             },
                             icon: const Icon(Icons.event),
