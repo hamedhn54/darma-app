@@ -1014,15 +1014,10 @@ class _LoansPageState extends State<LoansPage> {
                   content: Column(mainAxisSize: MainAxisSize.min, children: [
                     Text('مانده اصل و سود قراردادی: ${money(remaining)} ریال'),
                     const SizedBox(height: 8),
-                    DropdownButtonFormField<int>(
-                      initialValue: cash,
-                      decoration:
-                          const InputDecoration(labelText: 'حساب پرداخت‌کننده'),
-                      items: usable
-                          .map((x) => DropdownMenuItem<int>(
-                              value: x['id'] as int,
-                              child: Text(x['name'] as String)))
-                          .toList(),
+                    RecentAccountPicker(
+                      accounts: usable,
+                      selectedId: cash!,
+                      label: 'حساب پرداخت‌کننده',
                       onChanged: (v) => set(() => cash = v),
                     ),
                     DarmaNumericField(
