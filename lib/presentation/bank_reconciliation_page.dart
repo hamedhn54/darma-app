@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
 import 'widgets/darma_formatters.dart';
+import 'widgets/amount_calculator.dart';
 
 class BankReconciliationPage extends StatefulWidget {
   const BankReconciliationPage({
@@ -200,18 +201,11 @@ class _BankReconciliationPageState extends State<BankReconciliationPage> {
                                   ),
                                 ),
                                 const SizedBox(height: 12),
-                                DarmaNumericField(
+                                AmountCalculatorField(
                                   controller: _actualBalance,
-                                  keyboardType: TextInputType.number,
-                                  inputFormatters: [
-                                    PersianAmountInputFormatter()
-                                  ],
-                                  decoration: const InputDecoration(
-                                    labelText: 'موجودی واقعی بانک (ریال)',
-                                    helperText:
-                                        'موجودی قابل مشاهده در اپلیکیشن یا صورتحساب بانک را وارد کنید.',
-                                    border: OutlineInputBorder(),
-                                  ),
+                                  label: 'موجودی واقعی بانک (ریال)',
+                                  helperText:
+                                      'موجودی قابل مشاهده در اپلیکیشن یا صورتحساب بانک را وارد کنید.',
                                   onChanged: (_) => setState(() {}),
                                   validator: (value) {
                                     final parsed = _parseAmount(value ?? '');
