@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import '../data/darma_database.dart';
 import 'widgets/darma_formatters.dart';
+import 'widgets/amount_calculator.dart';
+import 'widgets/recent_account_picker.dart';
+import 'widgets/account_purpose_picker.dart';
 import '../services/bank_sms_service.dart';
 
 class BankSmsInboxPage extends StatefulWidget {
@@ -41,22 +44,24 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
       final rows =
           await DarmaDatabase.instance.getBankSmsInbox(status: _filter);
       final accounts = await db.rawQuery("""
-        SELECT a.id, a.name, a.bank_name FROM accounts a
+        SELECT a.id, a.name, a.bank_name, a.parent_id,
+          (SELECT p.name FROM accounts p WHERE p.id=a.parent_id) AS parent_name
+        FROM accounts a
         WHERE a.type='asset' AND a.parent_id IS NOT NULL
           AND NOT EXISTS (SELECT 1 FROM accounts c WHERE c.parent_id=a.id)
         ORDER BY a.id
       """);
       final income = await db.rawQuery("""
-        SELECT a.id,a.name FROM accounts a
-        WHERE a.type='income' AND a.parent_id IS NOT NULL
-          AND NOT EXISTS (SELECT 1 FROM accounts c WHERE c.parent_id=a.id)
-        ORDER BY a.name
+        SELECT a.id,a.name,a.parent_id,
+          (SELECT root.id FROM accounts root WHERE root.type=a.type AND root.parent_id IS NULL LIMIT 1) AS root_id
+        FROM accounts a WHERE a.type='income' AND a.parent_id IS NOT NULL
+        ORDER BY a.parent_id,a.name
       """);
       final expense = await db.rawQuery("""
-        SELECT a.id,a.name FROM accounts a
-        WHERE a.type='expense' AND a.parent_id IS NOT NULL
-          AND NOT EXISTS (SELECT 1 FROM accounts c WHERE c.parent_id=a.id)
-        ORDER BY a.name
+        SELECT a.id,a.name,a.parent_id,
+          (SELECT root.id FROM accounts root WHERE root.type=a.type AND root.parent_id IS NULL LIMIT 1) AS root_id
+        FROM accounts a WHERE a.type='expense' AND a.parent_id IS NOT NULL
+        ORDER BY a.parent_id,a.name
       """);
       if (!mounted) return;
       setState(() {
@@ -151,42 +156,21 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
                     controller: title,
                     decoration: const InputDecoration(labelText: 'شرح تراکنش')),
                 const SizedBox(height: 10),
-                DarmaNumericField(
+                AmountCalculatorField(
                     controller: amount,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [PersianAmountInputFormatter()],
-                    decoration:
-                        const InputDecoration(labelText: 'مبلغ به ریال')),
+                    label: 'مبلغ به ریال'),
                 const SizedBox(height: 10),
-                DropdownButtonFormField<int>(
-                  initialValue: accountId,
-                  isExpanded: true,
-                  decoration:
-                      const InputDecoration(labelText: 'حساب بانکی / نقدی'),
-                  items: _accounts
-                      .map((a) => DropdownMenuItem<int>(
-                            value: a['id'] as int,
-                            child: Text(a['name'].toString() +
-                                (a['bank_name'] == null
-                                    ? ''
-                                    : ' • ${a['bank_name']}')),
-                          ))
-                      .toList(),
+                RecentAccountPicker(
+                  accounts: _accounts,
+                  selectedId: accountId,
+                  label: 'حساب بانکی / نقدی',
                   onChanged: (value) => setSheet(() => accountId = value),
                 ),
                 const SizedBox(height: 10),
-                DropdownButtonFormField<int>(
-                  initialValue: categoryId,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                      labelText:
-                          kind == 'income' ? 'سرفصل درآمد' : 'سرفصل هزینه'),
-                  items: categories
-                      .map((a) => DropdownMenuItem<int>(
-                            value: a['id'] as int,
-                            child: Text(a['name'] as String),
-                          ))
-                      .toList(),
+                AccountPurposePicker(
+                  accounts: categories,
+                  selectedId: categoryId,
+                  label: kind == 'income' ? 'بابت درآمد' : 'بابت هزینه',
                   onChanged: (value) => setSheet(() => categoryId = value),
                 ),
                 const SizedBox(height: 16),
