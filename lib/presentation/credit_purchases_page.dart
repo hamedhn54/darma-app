@@ -403,10 +403,8 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
           text: index < planAmounts.length ? formatPersianNumber(planAmounts[index]) : '۰',
         ));
       }
-      while (planControllers.length > planCount) {
-        planControllers.removeLast().dispose();
-      }
-      for (var i = 0; i < planControllers.length; i++) {
+      // Keep controllers for hidden rows alive until the sheet closes.
+      for (var i = 0; i < planCount; i++) {
         final formatted = formatPersianNumber(planAmounts[i]);
         if (planControllers[i].text != formatted) {
           planControllers[i].value = TextEditingValue(
