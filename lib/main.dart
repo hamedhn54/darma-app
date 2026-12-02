@@ -2716,8 +2716,6 @@ class _DarmaHomeState extends State<DarmaHome> {
       clipBehavior: Clip.antiAlias,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) {
-          final mains = categoryAccounts(selected);
-          final details = detailsFor(selectedMainId);
           final selectedCategoryId = selectedDetailId ?? selectedMainId;
           return Directionality(
             textDirection: ui.TextDirection.rtl,
