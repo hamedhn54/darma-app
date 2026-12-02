@@ -266,15 +266,120 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
     }catch(e){_notice(e.toString());}
   }
 
+
+  Future<int?> _chooseExpenseCategory(
+    List<Map<String,Object?>> accounts,
+    int selectedId,
+  ) async {
+    final search = TextEditingController();
+    final mains = accounts.where((account) => accounts.any(
+      (child) => child['parent_id'] == account['id'],
+    )).toList();
+    final result = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheet) {
+          final query = search.text.trim().toLowerCase();
+          return Directionality(
+            textDirection: TextDirection.rtl,
+            child: SizedBox(
+              height: MediaQuery.of(sheetContext).size.height * .68,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  16, 8, 16, MediaQuery.of(sheetContext).viewInsets.bottom + 16,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text('انتخاب دسته هزینه',
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: search,
+                      onChanged: (_) => setSheet(() {}),
+                      decoration: const InputDecoration(
+                        hintText: 'جست‌وجوی معین یا تفصیلی هزینه',
+                        prefixIcon: Icon(Icons.search_rounded),
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: ListView(
+                        children: [
+                          for (final main in mains)
+                            Builder(builder: (context) {
+                              final allChildren = accounts.where(
+                                (a) => a['parent_id'] == main['id'],
+                              ).toList();
+                              final mainMatches = main['name'].toString()
+                                  .toLowerCase().contains(query);
+                              final children = query.isEmpty || mainMatches
+                                  ? allChildren
+                                  : allChildren.where((a) => a['name']
+                                      .toString().toLowerCase().contains(query)).toList();
+                              if (children.isEmpty) return const SizedBox.shrink();
+                              return Card(
+                                elevation: 0,
+                                child: ExpansionTile(
+                                  key: ValueKey('expense-main-${main['id']}'),
+                                  initiallyExpanded: query.isNotEmpty,
+                                  title: Text(main['name'].toString(),
+                                    style: const TextStyle(fontWeight: FontWeight.w800)),
+                                  children: children.map((detail) => ListTile(
+                                    dense: true,
+                                    selected: detail['id'] == selectedId,
+                                    title: Text(detail['name'].toString()),
+                                    trailing: detail['id'] == selectedId
+                                        ? const Icon(Icons.check_circle, color: Colors.green)
+                                        : null,
+                                    onTap: () => Navigator.pop(
+                                      sheetContext, detail['id'] as int,
+                                    ),
+                                  )).toList(),
+                                ),
+                              );
+                            }),
+                          if (mains.every((main) {
+                            final children = accounts.where(
+                              (a) => a['parent_id'] == main['id'],
+                            );
+                            return !children.any((a) =>
+                              query.isEmpty ||
+                              main['name'].toString().toLowerCase().contains(query) ||
+                              a['name'].toString().toLowerCase().contains(query));
+                          }))
+                            const Padding(
+                              padding: EdgeInsets.all(24),
+                              child: Center(child: Text('موردی پیدا نشد')),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    search.dispose();
+    return result;
+  }
+
   Future<void> _purchaseForm({Map<String,Object?>? item}) async {
     final platforms=await _db.getCreditPlatforms(activeOnly:item==null);
-    final categories=(await _db.getTransactionAccounts('expense')).where((a)=>(a['child_count'] as int? ?? 0)==0).toList();
+    final expenseAccounts=await _db.getTransactionAccounts('expense');
+    final categories=expenseAccounts.where((a)=>(a['child_count'] as int? ?? 0)==0).toList();
     if(!mounted)return;
     if(platforms.isEmpty){_notice('ابتدا یک پلتفرم اعتباری تعریف کنید.');return;}
     if(categories.isEmpty){_notice('ابتدا حساب تفصیلی هزینه تعریف کنید.');return;}
     final title=TextEditingController(text:item?['title']?.toString()??'');
     final amount=TextEditingController(text:item==null?'':formatPersianNumber(item['purchase_amount']));
-    final count=TextEditingController(text:item?['installment_count']?.toString()??'4');
+    final count=TextEditingController(text:item==null?'۰':formatPersianNumber(item['installment_count']));
     int platformId=item?['platform_id'] as int? ?? platforms.first['id'] as int;
     int categoryId=item?['category_account_id'] as int? ?? categories.first['id'] as int;
     String period=item?['period']?.toString()??'monthly';
@@ -283,13 +388,35 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
     final existingPlan = item == null ? <Map<String,Object?>>[] :
       (await _db.getCreditPurchaseInstallments(purchaseId:item['id'] as int))
         .map((e) => <String,Object?>{'amount':e['amount'],'due_date':DateTime.parse(e['due_date'].toString())}).toList();
-    var planCount = int.tryParse(count.text) ?? 4;
+    var planCount = parseLocalizedInteger(count.text);
     List<int> planAmounts = existingPlan.isNotEmpty
       ? existingPlan.map((e)=>(e['amount'] as num).toInt()).toList()
       : _equalPlan(parseLocalizedInteger(amount.text), planCount);
     List<DateTime> planDates = existingPlan.isNotEmpty
       ? existingPlan.map((e)=>e['due_date'] as DateTime).toList()
       : _planDates(firstDue, planCount, period);
+    final planControllers = <TextEditingController>[];
+    void syncPlanControllers() {
+      while (planControllers.length < planCount) {
+        final index = planControllers.length;
+        planControllers.add(TextEditingController(
+          text: index < planAmounts.length ? formatPersianNumber(planAmounts[index]) : '۰',
+        ));
+      }
+      while (planControllers.length > planCount) {
+        planControllers.removeLast().dispose();
+      }
+      for (var i = 0; i < planControllers.length; i++) {
+        final formatted = formatPersianNumber(planAmounts[i]);
+        if (planControllers[i].text != formatted) {
+          planControllers[i].value = TextEditingValue(
+            text: formatted,
+            selection: TextSelection.collapsed(offset: formatted.length),
+          );
+        }
+      }
+    }
+    syncPlanControllers();
     final save=await showModalBottomSheet<bool>(context:context,isScrollControlled:true,showDragHandle:true,builder:(s)=>StatefulBuilder(builder:(s,setS)=>Directionality(
       textDirection:TextDirection.rtl,
       child:Padding(
@@ -297,20 +424,42 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
         child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Text(item==null?'ثبت خرید اعتباری':'ویرایش خرید اعتباری',style:const TextStyle(fontSize:18,fontWeight:FontWeight.w900)),
           TextField(controller:title,decoration:const InputDecoration(labelText:'شرح خرید')),
-          TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ خرید (ریال)'),
+          DarmaNumericField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ خرید (ریال)'),
             onChanged:(_)=>setS((){
               planAmounts=_equalPlan(parseLocalizedInteger(amount.text),planCount);
+              syncPlanControllers();
             })),
 
           DropdownButtonFormField<int>(value:platformId,decoration:const InputDecoration(labelText:'پلتفرم'),items:platforms.map((p)=>DropdownMenuItem(value:p['id'] as int,child:Text(p['name'].toString()))).toList(),onChanged:(v){if(v!=null)setS(()=>platformId=v);}),
-          DropdownButtonFormField<int>(value:categoryId,decoration:const InputDecoration(labelText:'دسته هزینه'),items:categories.map((p)=>DropdownMenuItem(value:p['id'] as int,child:Text(p['name'].toString()))).toList(),onChanged:(v){if(v!=null)setS(()=>categoryId=v);}),
-          TextField(controller:count,keyboardType:TextInputType.number,inputFormatters:[PersianDigitsInputFormatter()],decoration:const InputDecoration(labelText:'تعداد اقساط'),
+          Builder(builder:(context){
+            final selectedCategory=expenseAccounts.firstWhere(
+              (a)=>a['id']==categoryId,
+              orElse:()=>categories.first,
+            );
+            return InkWell(
+              borderRadius:BorderRadius.circular(12),
+              onTap:()async{
+                final selected=await _chooseExpenseCategory(expenseAccounts,categoryId);
+                if(selected!=null)setS(()=>categoryId=selected);
+              },
+              child:InputDecorator(
+                decoration:const InputDecoration(
+                  labelText:'دسته هزینه',
+                  border:OutlineInputBorder(),
+                  suffixIcon:Icon(Icons.search_rounded),
+                ),
+                child:Text(selectedCategory['name'].toString()),
+              ),
+            );
+          }),
+          DarmaNumericField(controller:count,keyboardType:TextInputType.number,inputFormatters:[PersianDigitsInputFormatter()],formatAsAmount:false,decoration:const InputDecoration(labelText:'تعداد اقساط'),
             onChanged:(v)=>setS((){
               final n=parseLocalizedInteger(v);
-              if(n>0&&n<=60&&n!=planCount){
+              if(n>=0&&n<=60&&n!=planCount){
                 planCount=n;
                 planAmounts=_equalPlan(parseLocalizedInteger(amount.text),n);
                 planDates=_planDates(firstDue,n,period);
+                syncPlanControllers();
               }
             })),
 
@@ -331,6 +480,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
             TextButton.icon(onPressed:()=>setS((){
               planAmounts=_equalPlan(parseLocalizedInteger(amount.text),planCount);
               planDates=_planDates(firstDue,planCount,period);
+              syncPlanControllers();
             }),icon:const Icon(Icons.restart_alt,size:17),label:const Text('تقسیم مساوی')),
           ]),
           Text('مجموع اقساط: ${formatPersianNumber(planAmounts.fold<int>(0,(a,b)=>a+b))} از ${formatPersianNumber(parseLocalizedInteger(amount.text))} ریال',
@@ -340,19 +490,27 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
             child:Padding(padding:const EdgeInsets.all(9),child:Column(children:[
               Row(children:[
                 Expanded(child:Text('قسط ${i+1}',style:const TextStyle(fontWeight:FontWeight.w700))),
-                SizedBox(width:130,child:TextFormField(
-                  key:ValueKey('credit-plan-amount-$i-${planCount}-${i == planCount - 1 ? planAmounts[i] : 0}'),
-                  initialValue:i<planAmounts.length?planAmounts[i].toString():'',
-                  keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],
+                SizedBox(width:130,child:DarmaNumericField(
+                  key:ValueKey('credit-plan-amount-$i-$planCount'),
+                  controller:planControllers[i],
+                  keyboardType:TextInputType.number,
+                  inputFormatters:[PersianAmountInputFormatter()],
                   decoration:const InputDecoration(labelText:'مبلغ (ریال)',isDense:true),
                   onChanged:(v){
                     final parsed=parseLocalizedInteger(v);
                     setS((){
-                      if(i<planAmounts.length)planAmounts[i]=parsed;
-                      else planAmounts.add(parsed);
+                      planAmounts[i]=parsed;
                       if(i<planCount-1){
                         final remainder=parseLocalizedInteger(amount.text)-planAmounts.take(planCount-1).fold<int>(0,(a,b)=>a+b);
                         planAmounts[planCount-1]=remainder;
+                        final lastController=planControllers[planCount-1];
+                        final formatted=formatPersianNumber(remainder);
+                        if(lastController.text!=formatted){
+                          lastController.value=TextEditingValue(
+                            text:formatted,
+                            selection:TextSelection.collapsed(offset:formatted.length),
+                          );
+                        }
                       }
                     });
                   },
@@ -365,7 +523,11 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
         ])),
       ),
     )));
-    if(save!=true)return;
+    if(save!=true){
+      title.dispose();amount.dispose();count.dispose();
+      for(final controller in planControllers){controller.dispose();}
+      return;
+    }
     try{
       final value=parseLocalizedInteger(amount.text);final n=parseLocalizedInteger(count.text);
       if(title.text.trim().isEmpty||value<=0||n<=0)throw ArgumentError('شرح، مبلغ و تعداد اقساط را وارد کنید.');
@@ -378,6 +540,10 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
       }
       await _load();
     }catch(e){_notice(e.toString());}
+    finally{
+      title.dispose();amount.dispose();count.dispose();
+      for(final controller in planControllers){controller.dispose();}
+    }
   }
 
   List<int> _equalPlan(int total,int count){
@@ -419,8 +585,8 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
         child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Text('پرداخت اقساط '+purchase['title'].toString(),style:const TextStyle(fontSize:17,fontWeight:FontWeight.w900)),
           Text('مانده کل: '+_money(remaining)+' • پرداخت به ترتیب سررسید بین اقساط تخصیص می‌یابد.',style:const TextStyle(fontSize:11)),
-          TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ پرداخت (ریال)')),
-          TextField(controller:fee,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'کارمزد (اختیاری، ریال)')),
+          DarmaNumericField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ پرداخت (ریال)')),
+          DarmaNumericField(controller:fee,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'کارمزد (اختیاری، ریال)')),
           DropdownButtonFormField<int>(value:account,decoration:const InputDecoration(labelText:'پرداخت از حساب'),items:accounts.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v){if(v!=null)setS(()=>account=v);}),
           _dateTile('تاریخ پرداخت',date,s,(d)=>setS(()=>date=d)),
           OutlinedButton.icon(
