@@ -4027,6 +4027,139 @@ class DarmaDatabase {
     });
   }
 
+  /// Atomically pays the outstanding balances of selected installments.
+  /// A separate payment/journal document is created per purchase, while every
+  /// document uses the same selected financial account and payment date.
+  Future<int> payCreditPurchaseInstallments({
+    required List<int> installmentIds,
+    required int financialAccountId,
+    DateTime? paidAt,
+  }) async {
+    final ids = installmentIds.toSet().toList();
+    if (ids.isEmpty) throw ArgumentError('حداقل یک قسط را انتخاب کنید');
+    final db = await database;
+    return db.transaction((txn) async {
+      await _validateAssetAccounts(txn, [financialAccountId]);
+      final financial = await txn.query(
+        'accounts',
+        columns: ['id', 'name', 'account_kind'],
+        where: 'id = ?',
+        whereArgs: [financialAccountId],
+        limit: 1,
+      );
+      if (financial.isEmpty ||
+          (financial.first['account_kind'] == null &&
+              financial.first['name'] != 'کیف پول نقدی')) {
+        throw StateError('حساب انتخابی باید بانکی، نقدی یا کیف پول باشد');
+      }
+
+      final placeholders = List.filled(ids.length, '?').join(',');
+      final rows = await txn.rawQuery('''
+        SELECT i.*, c.id AS purchase_id, c.title AS purchase_title,
+          p.liability_account_id
+        FROM credit_purchase_installments i
+        JOIN credit_purchases c ON c.id = i.purchase_id
+        JOIN credit_platforms p ON p.id = c.platform_id
+        WHERE i.id IN ($placeholders)
+        ORDER BY i.due_date, i.installment_no
+      ''', ids);
+      if (rows.length != ids.length) {
+        throw StateError('یک یا چند قسط انتخاب‌شده پیدا نشد');
+      }
+      for (final row in rows) {
+        final amount = (row['amount'] as num).toInt();
+        final paid = (row['paid_amount'] as num).toInt();
+        if (paid >= amount) {
+          throw StateError('یکی از اقساط انتخاب‌شده قبلاً تسویه شده است');
+        }
+      }
+
+      final date = (paidAt ?? DateTime.now()).toIso8601String();
+      final byPurchase = <int, List<Map<String, Object?>>>{};
+      for (final row in rows) {
+        final purchaseId = row['purchase_id'] as int;
+        byPurchase.putIfAbsent(purchaseId, () => []).add(row);
+      }
+
+      for (final entry in byPurchase.entries) {
+        final selected = entry.value;
+        final purchase = selected.first;
+        final purchaseId = entry.key;
+        final paymentAmount = selected.fold<int>(0, (sum, row) {
+          return sum +
+              (row['amount'] as num).toInt() -
+              (row['paid_amount'] as num).toInt();
+        });
+        final txId = await txn.insert('journal_transactions', {
+          'title': 'پرداخت اقساط خرید اعتباری: ${purchase['purchase_title']}',
+          'amount': paymentAmount,
+          'fee': 0,
+          'kind': 'transfer',
+          'transaction_type': 'credit_purchase_payment',
+          'created_at': date,
+        });
+        await _insertJournalEntries(txn, txId, [
+          LedgerEntry(
+            accountId: purchase['liability_account_id'] as int,
+            debit: paymentAmount,
+          ),
+          LedgerEntry(
+            accountId: financialAccountId,
+            credit: paymentAmount,
+          ),
+        ]);
+        await _assertBalanced(txn, txId);
+        final paymentId = await txn.insert('credit_purchase_payments', {
+          'purchase_id': purchaseId,
+          'transaction_id': txId,
+          'amount': paymentAmount,
+          'fee_amount': 0,
+          'paid_at': date,
+        });
+
+        for (final installment in selected) {
+          final due = (installment['amount'] as num).toInt();
+          final paid = (installment['paid_amount'] as num).toInt();
+          final remaining = due - paid;
+          await txn.insert('credit_purchase_payment_allocations', {
+            'payment_id': paymentId,
+            'installment_id': installment['id'],
+            'amount': remaining,
+          });
+          await txn.update(
+            'credit_purchase_installments',
+            {'paid_amount': due, 'status': 'paid'},
+            where: 'id = ?',
+            whereArgs: [installment['id']],
+          );
+        }
+
+        final remaining = Sqflite.firstIntValue(await txn.rawQuery(
+          'SELECT COALESCE(SUM(amount - paid_amount), 0) FROM credit_purchase_installments WHERE purchase_id = ?',
+          [purchaseId],
+        )) ?? 0;
+        final paidTotal = Sqflite.firstIntValue(await txn.rawQuery(
+          'SELECT COALESCE(SUM(paid_amount), 0) FROM credit_purchase_installments WHERE purchase_id = ?',
+          [purchaseId],
+        )) ?? 0;
+        await txn.update(
+          'credit_purchases',
+          {
+            'status': remaining == 0
+                ? 'settled'
+                : paidTotal > 0
+                    ? 'partial'
+                    : 'active',
+            'updated_at': date,
+          },
+          where: 'id = ?',
+          whereArgs: [purchaseId],
+        );
+      }
+      return byPurchase.length;
+    });
+  }
+
   Future<List<Map<String, Object?>>> getCreditPurchasePayments(
       int purchaseId) async {
     final db = await database;
