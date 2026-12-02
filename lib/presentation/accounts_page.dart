@@ -338,7 +338,7 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                       ),
                     ],
                     const SizedBox(height: 12),
-                    TextFormField(
+                    DarmaNumericField(
                       controller: opening,
                       keyboardType: TextInputType.number,
                       inputFormatters: [PersianAmountInputFormatter()],
@@ -484,7 +484,7 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                       ),
                     ],
                     const SizedBox(height: 12),
-                    TextFormField(
+                    DarmaNumericField(
                       controller: opening,
                       enabled: !hasEntries,
                       keyboardType: TextInputType.number,
