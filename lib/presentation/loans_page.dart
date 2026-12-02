@@ -290,6 +290,7 @@ class _LoansPageState extends State<LoansPage> {
         paid = TextEditingController(text: '0'),
         periodIntervalController = TextEditingController(text: '1');
     String kind = 'current', period = 'monthly';
+    int step = 0;
     DateTime received = DateTime.now(),
         first = _nextJalaliMonthDate(DateTime.now());
     DateTime? last;
@@ -330,6 +331,41 @@ class _LoansPageState extends State<LoansPage> {
                     content: SingleChildScrollView(
                         child:
                             Column(mainAxisSize: MainAxisSize.min, children: [
+                      Card(
+                        elevation: 0,
+                        color: Theme.of(c).colorScheme.surfaceContainerHighest,
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            children: [
+                              Row(
+                                children: [
+                                  for (var index = 0; index < 3; index++)
+                                    Expanded(
+                                      child: Container(
+                                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                                        height: 5,
+                                        decoration: BoxDecoration(
+                                          color: index <= step
+                                              ? Theme.of(c).colorScheme.primary
+                                              : Theme.of(c).colorScheme.outlineVariant,
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                ['مرحله ۱ از ۳ • اطلاعات وام', 'مرحله ۲ از ۳ • بازپرداخت و اقساط', 'مرحله ۳ از ۳ • تنظیمات و یادآوری'][step],
+                                style: const TextStyle(fontWeight: FontWeight.w900),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (step == 0) ...[
                       TextField(
                           controller: title,
                           decoration:
@@ -397,6 +433,9 @@ class _LoansPageState extends State<LoansPage> {
                                 initialDate: received);
                             if (x != null) set(() => received = x);
                           }),
+
+                      ],
+                      if (step == 1) ...[
                       ListTile(
                           title: const Text('اولین سررسید'),
                           subtitle: Text(date(first.toIso8601String())),
@@ -405,6 +444,45 @@ class _LoansPageState extends State<LoansPage> {
                                 initialDate: first);
                             if (x != null) set(() => first = x);
                           }),
+                      if (kind == 'current' && usable.isNotEmpty)
+                        DropdownButtonFormField<int>(
+                            initialValue: cash,
+                            decoration: const InputDecoration(
+                                labelText: 'حساب دریافت‌کننده'),
+                            items: usable
+                                .map((x) => DropdownMenuItem(
+                                    value: x['id'] as int,
+                                    child: Text(x['name'] as String)))
+                                .toList(),
+                            onChanged: (v) => set(() => cash = v)),
+                      if (kind == 'current' && usable.isEmpty)
+                        const Padding(
+                            padding: EdgeInsets.all(8),
+                            child: Text(
+                                'برای ثبت وام جدید، ابتدا یک حساب بانکی یا کیف پول نقدی تعریف کنید.',
+                                style: TextStyle(
+                                    color: Colors.red, fontSize: 12))),
+                      if (kind == 'existing') ...[
+                        DarmaNumericField(
+                            controller: paid,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [PersianAmountInputFormatter()],
+                            decoration: const InputDecoration(
+                                labelText: 'اقساط پرداخت‌شده')),
+                        ListTile(
+                            title: const Text('تاریخ آخرین پرداخت'),
+                            subtitle: Text(last == null
+                                ? 'انتخاب نشده'
+                                : date(last!.toIso8601String())),
+                            onTap: () async {
+                              final x = await showDarmaJalaliDatePicker(c,
+                                  initialDate: DateTime.now());
+                              if (x != null) set(() => last = x);
+                            })
+                      ],
+
+                      ],
+                      if (step == 2) ...[
                       Card(
                           child: Padding(
                               padding: const EdgeInsets.all(10),
@@ -488,41 +566,7 @@ class _LoansPageState extends State<LoansPage> {
                                               set(() => remindOverdue = v)),
                                     ],
                                   ]))),
-                      if (kind == 'current' && usable.isNotEmpty)
-                        DropdownButtonFormField<int>(
-                            initialValue: cash,
-                            decoration: const InputDecoration(
-                                labelText: 'حساب دریافت‌کننده'),
-                            items: usable
-                                .map((x) => DropdownMenuItem(
-                                    value: x['id'] as int,
-                                    child: Text(x['name'] as String)))
-                                .toList(),
-                            onChanged: (v) => set(() => cash = v)),
-                      if (kind == 'current' && usable.isEmpty)
-                        const Padding(
-                            padding: EdgeInsets.all(8),
-                            child: Text(
-                                'برای ثبت وام جدید، ابتدا یک حساب بانکی یا کیف پول نقدی تعریف کنید.',
-                                style: TextStyle(
-                                    color: Colors.red, fontSize: 12))),
-                      if (kind == 'existing') ...[
-                        DarmaNumericField(
-                            controller: paid,
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [PersianAmountInputFormatter()],
-                            decoration: const InputDecoration(
-                                labelText: 'اقساط پرداخت‌شده')),
-                        ListTile(
-                            title: const Text('تاریخ آخرین پرداخت'),
-                            subtitle: Text(last == null
-                                ? 'انتخاب نشده'
-                                : date(last!.toIso8601String())),
-                            onTap: () async {
-                              final x = await showDarmaJalaliDatePicker(c,
-                                  initialDate: DateTime.now());
-                              if (x != null) set(() => last = x);
-                            })
+
                       ],
                       const Text(
                           'اصل و سود کل باید برابر مبلغ هر قسط × تعداد اقساط باشد.',
@@ -530,12 +574,34 @@ class _LoansPageState extends State<LoansPage> {
                     ])),
                     actions: [
                       TextButton(
-                          onPressed: () => Navigator.pop(d, false),
-                          child: const Text('انصراف')),
+                          onPressed: step == 0
+                              ? () => Navigator.pop(d, false)
+                              : () => set(() => step--),
+                          child: Text(step == 0 ? 'انصراف' : 'مرحله قبل')),
                       FilledButton(
-                          onPressed: kind == 'current' && cash == null
-                              ? null
-                              : () async {
+                          onPressed: step < 2
+                              ? () {
+                                  if (step == 0 && title.text.trim().isEmpty) {
+                                    ScaffoldMessenger.of(c).showSnackBar(
+                                      const SnackBar(content: Text('عنوان وام را وارد کنید')),
+                                    );
+                                    return;
+                                  }
+                                  if (step == 1 &&
+                                      (parseLocalizedInteger(p.text) <= 0 ||
+                                       parseLocalizedInteger(count.text) <= 0 ||
+                                       parseLocalizedInteger(inst.text) <= 0 ||
+                                       parseLocalizedInteger(periodIntervalController.text) <= 0)) {
+                                    ScaffoldMessenger.of(c).showSnackBar(
+                                      const SnackBar(content: Text('مبالغ، تعداد اقساط و فاصله پرداخت باید بیشتر از صفر باشند')),
+                                    );
+                                    return;
+                                  }
+                                  set(() => step++);
+                                }
+                              : kind == 'current' && cash == null
+                                  ? null
+                                  : () async {
                                   try {
                                     final loanId = await DarmaDatabase
                                         .instance
@@ -597,7 +663,7 @@ class _LoansPageState extends State<LoansPage> {
                                         SnackBar(content: Text(e.toString())));
                                   }
                                 },
-                          child: const Text('ثبت'))
+                          child: Text(step == 2 ? 'ثبت نهایی وام' : 'ادامه'))
                     ])));
     title.dispose();
     p.dispose();
