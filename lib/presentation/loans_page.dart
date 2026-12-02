@@ -77,7 +77,7 @@ class _LoansPageState extends State<LoansPage>{
   final ok=await showDialog<bool>(context:context,builder:(d)=>StatefulBuilder(builder:(c,set)=>AlertDialog(title:const Text('ثبت وام'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
    TextField(controller:title,decoration:const InputDecoration(labelText:'عنوان وام')),
    DropdownButtonFormField<String>(value:kind,decoration:const InputDecoration(labelText:'وضعیت دریافت'),items:const[DropdownMenuItem(value:'current',child:Text('اکنون می‌گیرم')),DropdownMenuItem(value:'existing',child:Text('قبلاً گرفته‌ام'))],onChanged:(v)=>set(()=>kind=v??kind)),
-   TextField(controller:p,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'اصل وام (ریال)')),TextField(controller:interest,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ کل سود (ریال)')),TextField(controller:count,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'تعداد کل اقساط')),TextField(controller:inst,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ هر قسط (ریال)')),
+   DarmaNumericField(controller:p,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'اصل وام (ریال)')),DarmaNumericField(controller:interest,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ کل سود (ریال)')),DarmaNumericField(controller:count,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'تعداد کل اقساط')),DarmaNumericField(controller:inst,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ هر قسط (ریال)')),
    DropdownButtonFormField<String>(value:period,decoration:const InputDecoration(labelText:'دوره پرداخت'),items:const[DropdownMenuItem(value:'monthly',child:Text('ماهانه')),DropdownMenuItem(value:'weekly',child:Text('هفتگی'))],onChanged:(v)=>set(()=>period=v??period)),
    ListTile(title:const Text('تاریخ دریافت'),subtitle:Text(date(received.toIso8601String())),onTap:()async{final x=await showDarmaJalaliDatePicker(c,initialDate:received);if(x!=null)set(()=>received=x);}),
    ListTile(title:const Text('اولین سررسید'),subtitle:Text(date(first.toIso8601String())),onTap:()async{final x=await showDarmaJalaliDatePicker(c,initialDate:first);if(x!=null)set(()=>first=x);}),
@@ -92,7 +92,7 @@ class _LoansPageState extends State<LoansPage>{
     ],
    ]))),
    if(kind=='current')DropdownButtonFormField<int>(value:cash,decoration:const InputDecoration(labelText:'حساب دریافت‌کننده'),items:usable.map((x)=>DropdownMenuItem(value:x['id'] as int,child:Text(x['name'] as String))).toList(),onChanged:(v)=>set(()=>cash=v)),
-   if(kind=='existing')... [TextField(controller:paid,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'اقساط پرداخت‌شده')),ListTile(title:const Text('تاریخ آخرین پرداخت'),subtitle:Text(last==null?'انتخاب نشده':date(last!.toIso8601String())),onTap:()async{final x=await showDarmaJalaliDatePicker(c,initialDate:DateTime.now());if(x!=null)set(()=>last=x);})],
+   if(kind=='existing')... [DarmaNumericField(controller:paid,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'اقساط پرداخت‌شده')),ListTile(title:const Text('تاریخ آخرین پرداخت'),subtitle:Text(last==null?'انتخاب نشده':date(last!.toIso8601String())),onTap:()async{final x=await showDarmaJalaliDatePicker(c,initialDate:DateTime.now());if(x!=null)set(()=>last=x);})],
    const Text('اصل و سود کل باید برابر مبلغ هر قسط × تعداد اقساط باشد.',style:TextStyle(fontSize:10,color:Colors.grey))
   ])),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('انصراف')),FilledButton(onPressed:()async{try{final loanId=await DarmaDatabase.instance.createLoan(title:title.text,loanKind:kind,principalAmount:parseLocalizedInteger(p.text),totalInterest:parseLocalizedInteger(interest.text),installmentAmount:parseLocalizedInteger(inst.text),installmentCount:parseLocalizedInteger(count.text),period:period,receivedAt:received,firstDueDate:first,paidInstallments:kind=='existing'?parseLocalizedInteger(paid.text):0,lastPaymentDate:last,receivingAccountId:kind=='current'?cash:null);await LoanNotificationService.instance.saveLoanConfig(loanId,LoanReminderConfig(enabled:reminderEnabled,daysBefore:reminderDays,time:reminderTime,remindOnDueDay:remindDueDay,remindDailyWhenOverdue:remindOverdue));if(reminderEnabled&&reminderDefaults.enabled){try{reminderPermissionGranted=await LoanNotificationService.instance.requestPermission();}catch(_){reminderPermissionGranted=false;}}await LoanNotificationService.instance.syncAllReminders();if(d.mounted)Navigator.pop(d,true);}catch(e){ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(e.toString())));}},child:const Text('ثبت'))])));
   if(ok==true){await refresh();message(reminderEnabled&&reminderDefaults.enabled&&!reminderPermissionGranted?'وام ثبت شد؛ برای دریافت اعلان، مجوز اعلان دارما را در تنظیمات گوشی فعال کنید':'وام ثبت شد');}
@@ -355,10 +355,10 @@ class _LoansPageState extends State<LoansPage>{
             value: x['id'] as int, child: Text(x['name'] as String))).toList(),
           onChanged: (v) => set(() => cash = v),
         ),
-        TextField(controller: fee, keyboardType: TextInputType.number,
+        DarmaNumericField(controller: fee, keyboardType: TextInputType.number,
           inputFormatters: [PersianAmountInputFormatter()],
           decoration: const InputDecoration(labelText: 'کارمزد تسویه (ریال)')),
-        TextField(controller: discount, keyboardType: TextInputType.number,
+        DarmaNumericField(controller: discount, keyboardType: TextInputType.number,
           inputFormatters: [PersianAmountInputFormatter()],
           decoration: const InputDecoration(labelText: 'تخفیف سود زودهنگام (اختیاری، ریال)'),
           onChanged: (_) => set(() {})),
@@ -417,11 +417,11 @@ class _LoansPageState extends State<LoansPage>{
     title:const Text('ویرایش مشخصات وام'),
     content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
       TextField(controller:title,decoration:const InputDecoration(labelText:'عنوان وام')),
-      TextField(controller:principal,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'اصل وام (ریال)')),
-      TextField(controller:interest,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'سود کل (ریال)')),
-      TextField(controller:installment,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ هر قسط (ریال)')),
-      TextField(controller:count,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'تعداد اقساط')),
-      TextField(controller:paid,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'اقساط قبلاً پرداخت‌شده')),
+      DarmaNumericField(controller:principal,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'اصل وام (ریال)')),
+      DarmaNumericField(controller:interest,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'سود کل (ریال)')),
+      DarmaNumericField(controller:installment,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ هر قسط (ریال)')),
+      DarmaNumericField(controller:count,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'تعداد اقساط')),
+      DarmaNumericField(controller:paid,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'اقساط قبلاً پرداخت‌شده')),
       DropdownButtonFormField<String>(value:kind,decoration:const InputDecoration(labelText:'نوع وام'),items:const[
         DropdownMenuItem(value:'current',child:Text('وام جدید')),
         DropdownMenuItem(value:'existing',child:Text('وام قبلی')),
@@ -463,10 +463,10 @@ class _LoansPageState extends State<LoansPage>{
     StatefulBuilder(builder: (c, set) => AlertDialog(
       title: Text('ویرایش قسط '+fa(installment['installment_no'].toString())),
       content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: principal, keyboardType: TextInputType.number,
+        DarmaNumericField(controller: principal, keyboardType: TextInputType.number,
           inputFormatters: [PersianAmountInputFormatter()],
           decoration: const InputDecoration(labelText: 'مبلغ اصل قسط (ریال)')),
-        TextField(controller: interest, keyboardType: TextInputType.number,
+        DarmaNumericField(controller: interest, keyboardType: TextInputType.number,
           inputFormatters: [PersianAmountInputFormatter()],
           decoration: const InputDecoration(labelText: 'مبلغ سود قسط (ریال)')),
         ListTile(contentPadding: EdgeInsets.zero, title: const Text('سررسید قسط'),
@@ -524,7 +524,7 @@ class _LoansPageState extends State<LoansPage>{
  Future<void> pay(Map<String,Object?> i)async{
   final p=TextEditingController(text:formatPersianNumber(i['remaining_principal'])),s=TextEditingController(text:formatPersianNumber(i['remaining_interest'])),fee=TextEditingController(text:'0');DateTime paidAt=DateTime.now();final acc=await DarmaDatabase.instance.getTransactionAccounts('asset');final usable=acc.where((x)=>x['child_count']==0).toList();int? cash=usable.isEmpty?null:usable.first['id'] as int;final files=<PlatformFile>[];if(!mounted)return;
   final ok=await showDialog<bool>(context:context,builder:(d)=>StatefulBuilder(builder:(c,set)=>AlertDialog(title:Text('پرداخت قسط '+i['installment_no'].toString()),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-   TextField(controller:p,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'اصل پرداختی'),onChanged:(_)=>set((){})),TextField(controller:s,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'سود پرداختی'),onChanged:(_)=>set((){})),TextField(controller:fee,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'کارمزد'),onChanged:(_)=>set((){})),
+   DarmaNumericField(controller:p,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'اصل پرداختی'),onChanged:(_)=>set((){})),TextField(controller:s,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'سود پرداختی'),onChanged:(_)=>set((){})),DarmaNumericField(controller:fee,keyboardType:TextInputType.number,inputFormatters:[PersianAmountInputFormatter()],decoration:const InputDecoration(labelText:'کارمزد'),onChanged:(_)=>set((){})),
    DropdownButtonFormField<int>(value:cash,decoration:const InputDecoration(labelText:'حساب پرداخت‌کننده'),items:usable.map((x)=>DropdownMenuItem(value:x['id'] as int,child:Text(x['name'] as String))).toList(),onChanged:(v)=>set(()=>cash=v)),
    ListTile(contentPadding:EdgeInsets.zero,title:const Text('تاریخ پرداخت'),subtitle:Text(date(paidAt.toIso8601String())),trailing:const Icon(Icons.calendar_month),onTap:()async{final x=await showDarmaJalaliDatePicker(c,initialDate:paidAt);if(x!=null)set(()=>paidAt=x);}),
    Container(width:double.infinity,padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:Theme.of(c).colorScheme.surfaceContainerHighest,borderRadius:BorderRadius.circular(12)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('جمع پرداخت با کارمزد',style:TextStyle(fontSize:11)),Text(money(parseLocalizedInteger(p.text)+parseLocalizedInteger(s.text)+parseLocalizedInteger(fee.text))+' ریال',style:const TextStyle(fontWeight:FontWeight.w900,fontSize:16))]),),
