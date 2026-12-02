@@ -14,6 +14,7 @@ import 'presentation/credit_purchases_page.dart';
 import 'presentation/budgets_page.dart';
 import 'presentation/financial_planning_page.dart';
 import 'presentation/widgets/amount_calculator.dart';
+import 'presentation/widgets/recent_account_picker.dart';
 import 'presentation/notification_settings_page.dart';
 import 'presentation/backup_restore_page.dart';
 import 'presentation/bank_sms_inbox_page.dart';
@@ -412,7 +413,7 @@ class _DarmaHomeState extends State<DarmaHome> {
         ),
         floatingActionButton: _tab == 0 || _tab == 1
             ? FloatingActionButton.extended(
-                onPressed: () => _newTransaction(),
+                onPressed: _showTransactionActions,
                 icon: const Icon(Icons.add),
                 label: const Text('ثبت تراکنش'),
               )
@@ -2120,6 +2121,62 @@ class _DarmaHomeState extends State<DarmaHome> {
     );
   }
 
+  Future<void> _showTransactionActions() async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => Directionality(
+        textDirection: ui.TextDirection.rtl,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text('ثبت تراکنش جدید',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                ),
+                const SizedBox(height: 10),
+                ListTile(
+                  leading: const CircleAvatar(
+                    child: Icon(Icons.north_east_rounded, color: Color(0xFFE16B70)),
+                  ),
+                  title: const Text('پرداخت'),
+                  subtitle: const Text('ثبت هزینه و خروج وجه از حساب'),
+                  onTap: () => Navigator.pop(sheetContext, 'expense'),
+                ),
+                ListTile(
+                  leading: const CircleAvatar(
+                    child: Icon(Icons.south_west_rounded, color: Color(0xFF35B78A)),
+                  ),
+                  title: const Text('دریافت'),
+                  subtitle: const Text('ثبت درآمد و ورود وجه به حساب'),
+                  onTap: () => Navigator.pop(sheetContext, 'income'),
+                ),
+                ListTile(
+                  leading: const CircleAvatar(
+                    child: Icon(Icons.swap_horiz_rounded, color: Color(0xFFD69B45)),
+                  ),
+                  title: const Text('انتقال بین حساب‌ها'),
+                  subtitle: const Text('جابجایی وجه میان حساب‌های خودتان'),
+                  onTap: () => Navigator.pop(sheetContext, 'transfer'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'transfer') {
+      await _newTransfer();
+    } else {
+      await _newTransaction(kind: action);
+    }
+  }
+
   Future<void> _newTransfer({Map<String, Object?>? existing}) async {
     final allAssets =
         await DarmaDatabase.instance.getTransactionAccounts('asset');
@@ -2197,26 +2254,18 @@ class _DarmaHomeState extends State<DarmaHome> {
                       }
                     }),
                     const SizedBox(height: 12),
-                    DropdownButtonFormField<int>(
-                      value: fromId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'حساب مبدأ (برداشت از)',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: assets
-                          .map((a) => DropdownMenuItem<int>(
-                                value: a['id'] as int,
-                                child: Text(a['name'] as String),
-                              ))
-                          .toList(),
-                      onChanged: (v) {
-                        if (v == null) return;
+                    RecentAccountPicker(
+                      key: const ValueKey('transfer-source-account'),
+                      accounts: assets,
+                      selectedId: fromId,
+                      label: 'حساب مبدأ (برداشت از)',
+                      onChanged: (value) {
                         setSheet(() {
-                          fromId = v;
+                          fromId = value;
                           if (toId == fromId) {
                             toId = assets.firstWhere(
-                                (a) => a['id'] != fromId)['id'] as int;
+                              (a) => a['id'] != fromId,
+                            )['id'] as int;
                           }
                         });
                       },
@@ -2237,24 +2286,12 @@ class _DarmaHomeState extends State<DarmaHome> {
                         ),
                       ),
                     const SizedBox(height: 12),
-                    DropdownButtonFormField<int>(
-                      key: ValueKey('transfer-to-$fromId-$toId'),
-                      value: toId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'حساب مقصد (واریز به)',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: assets
-                          .where((a) => a['id'] != fromId)
-                          .map((a) => DropdownMenuItem<int>(
-                                value: a['id'] as int,
-                                child: Text(a['name'] as String),
-                              ))
-                          .toList(),
-                      onChanged: (v) => setSheet(() {
-                        if (v != null) toId = v;
-                      }),
+                    RecentAccountPicker(
+                      key: ValueKey('transfer-destination-$fromId-$toId'),
+                      accounts: assets.where((a) => a['id'] != fromId).toList(),
+                      selectedId: toId,
+                      label: 'حساب مقصد (واریز به)',
+                      onChanged: (value) => setSheet(() => toId = value),
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
@@ -2567,35 +2604,14 @@ class _DarmaHomeState extends State<DarmaHome> {
                         }
                       }),
                       const SizedBox(height: 14),
-                      DropdownButtonFormField<int>(
-                        value: selectedFinancialAccountId,
-                        isExpanded: true,
-                        decoration: InputDecoration(
-                          labelText: selected == 'income'
-                              ? 'واریز به حساب'
-                              : 'پرداخت از حساب',
-                          border: const OutlineInputBorder(),
-                        ),
-                        items: financialAccounts.map((a) {
-                          final bank = (a['bank_name'] as String?)?.trim();
-                          final balance = (a['balance'] as num?)?.toInt() ?? 0;
-                          final label = [
-                            a['name'] as String,
-                            if (bank != null && bank.isNotEmpty) bank,
-                            'مانده ${_moneyText(balance)}',
-                          ].join(' • ');
-                          return DropdownMenuItem<int>(
-                            value: a['id'] as int,
-                            child: Text(label, overflow: TextOverflow.ellipsis),
-                          );
-                        }).toList(),
-                        onChanged: (value) {
-                          if (value != null) {
-                            setSheet(() => selectedFinancialAccountId = value);
-                          }
-                        },
-                        validator: (value) =>
-                            value == null ? 'حساب مالی را انتخاب کنید' : null,
+                      RecentAccountPicker(
+                        accounts: financialAccounts,
+                        selectedId: selectedFinancialAccountId,
+                        label: selected == 'income'
+                            ? 'واریز به حساب'
+                            : 'پرداخت از حساب',
+                        onChanged: (value) =>
+                            setSheet(() => selectedFinancialAccountId = value),
                       ),
                       if (entryMode == 'person') ...[
                         const SizedBox(height: 14),
