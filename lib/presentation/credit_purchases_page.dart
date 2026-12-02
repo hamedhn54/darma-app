@@ -23,6 +23,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
   List<Map<String,Object?>> _installments = [];
   List<Map<String,Object?>> _platforms = [];
   String _filter = 'all';
+  final Set<int> _selectedInstallmentIds = {};
 
   @override
   void initState() { super.initState(); _load(); }
@@ -37,8 +38,16 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
       if (!mounted) return;
       setState(() {
         _summary = v[0] as Map<String,Object?>;
-        _purchases = (v[1] as List).cast<Map<String,Object?>>();
+        _purchases = (v[1] as List).cast<Map<String,Object?>>()
+          ..sort((a, b) {
+            final ad = DateTime.tryParse(a['purchased_at']?.toString() ?? '') ?? DateTime(1970);
+            final bd = DateTime.tryParse(b['purchased_at']?.toString() ?? '') ?? DateTime(1970);
+            final byDate = bd.compareTo(ad);
+            return byDate != 0 ? byDate : (b['id'] as int).compareTo(a['id'] as int);
+          });
         _installments = (v[2] as List).cast<Map<String,Object?>>();
+        final payableIds = _installments.where((row) => (row['paid_amount'] as int) < (row['amount'] as int)).map((row) => row['id'] as int).toSet();
+        _selectedInstallmentIds.removeWhere((id) => !payableIds.contains(id));
         _platforms = (v[3] as List).cast<Map<String,Object?>>();
         _busy = false;
       });
@@ -107,7 +116,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
               final i = DefaultTabController.of(ctx).index;
               if (i == 0) _purchaseForm();
               else if (i == 2) _platformForm();
-              else _notice('برای پرداخت، یک خرید را از زبانه خریدها انتخاب کنید.');
+              else _notice('برای پرداخت، اقساط موردنظر را در زبانه اقساط انتخاب کنید.');
             },
             icon: const Icon(Icons.add), label: const Text('ثبت جدید'),
           )),
@@ -177,7 +186,6 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
           Text(faDigits((p['remaining_installments']??0).toString())+' قسط باقی‌مانده • '+faDigits((p['installment_count']??0).toString())+' قسط قراردادی',style:const TextStyle(fontSize:10,color:Colors.grey)),
           const Divider(height:18),
           Wrap(spacing:5,children:[
-            if(!settled)TextButton.icon(onPressed:()=>_paymentForm(p),icon:const Icon(Icons.payments_outlined),label:const Text('پرداخت')),
             TextButton.icon(onPressed:()=>_paymentHistory(p),icon:const Icon(Icons.history),label:const Text('سوابق')),
             if(paid==0)IconButton(tooltip:'ویرایش',onPressed:()=>_purchaseForm(item:p),icon:const Icon(Icons.edit_outlined)),
             if(paid==0)IconButton(tooltip:'حذف',onPressed:()=>_deletePurchase(p),icon:const Icon(Icons.delete_outline)),
@@ -188,39 +196,145 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
   }
 
   Widget _installmentsTab() {
-    final list=_installments.where((p){
-      final paid=p['paid_amount'] as int? ?? 0;
-      final amount=p['amount'] as int? ?? 0;
-      final overdue=_isPastDue(p['due_date'])&&paid<amount;
-      if(_filter=='pending')return paid==0&&!overdue;
-      if(_filter=='partial')return paid>0&&paid<amount;
-      if(_filter=='paid')return paid>=amount;
-      if(_filter=='overdue')return overdue;
+    final list = _installments.where((p) {
+      final paid = p['paid_amount'] as int? ?? 0;
+      final amount = p['amount'] as int? ?? 0;
+      final overdue = _isPastDue(p['due_date']) && paid < amount;
+      if (_filter == 'pending') return paid == 0 && !overdue;
+      if (_filter == 'partial') return paid > 0 && paid < amount;
+      if (_filter == 'paid') return paid >= amount;
+      if (_filter == 'overdue') return overdue;
       return true;
     }).toList();
-    return Column(children:[
-      SingleChildScrollView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.all(8),child:Row(children:[
-        ...[
-          ['all','همه'],['overdue','معوق'],['pending','پرداخت‌نشده'],['partial','جزئی'],['paid','پرداخت‌شده'],
-        ].map((x)=>Padding(padding:const EdgeInsets.only(left:5),child:ChoiceChip(label:Text(x[1]),selected:_filter==x[0],onSelected:(_)=>setState(()=>_filter=x[0])))),
-      ])),
-      Expanded(child:list.isEmpty?_empty('قسطی در این فیلتر وجود ندارد','فیلتر دیگری را انتخاب کنید.'):RefreshIndicator(onRefresh:_load,child:ListView.builder(
-        padding:const EdgeInsets.fromLTRB(12,2,12,100),itemCount:list.length,
-        itemBuilder:(ctx,i){
-          final p=list[i];final left=(p['amount'] as int)-(p['paid_amount'] as int);
-          final overdue=_isPastDue(p['due_date'])&&left>0;
-          return Card(elevation:0,child:ListTile(
-            leading:CircleAvatar(child:Text(faDigits(p['installment_no'].toString()))),
-            title:Text(p['purchase_title'].toString(),style:const TextStyle(fontWeight:FontWeight.w800)),
-            subtitle:Text(p['platform_name'].toString()+' • '+_date(p['due_date'])+'\nپرداخت‌شده: '+_money(p['paid_amount']),style:const TextStyle(fontSize:11,height:1.6)),
-            isThreeLine:true,
-            trailing:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.end,children:[
-              Text(_money(left),style:TextStyle(fontWeight:FontWeight.w900,color:overdue?Theme.of(ctx).colorScheme.error:null)),
-              Text(left==0?'تسویه':(overdue?'معوق':'مانده'),style:const TextStyle(fontSize:10)),
-            ]),
-          ));
-        },
-      ))),
+    final selectedTotal = _installments
+        .where((row) => _selectedInstallmentIds.contains(row['id']))
+        .fold<int>(0, (sum, row) {
+          return sum +
+              (row['amount'] as int) -
+              (row['paid_amount'] as int);
+        });
+    return Column(children: [
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.all(8),
+        child: Row(children: [
+          ...[
+            ['all', 'همه'],
+            ['overdue', 'معوق'],
+            ['pending', 'پرداخت‌نشده'],
+            ['partial', 'جزئی'],
+            ['paid', 'پرداخت‌شده'],
+          ].map((x) => Padding(
+                padding: const EdgeInsets.only(left: 5),
+                child: ChoiceChip(
+                  label: Text(x[1]),
+                  selected: _filter == x[0],
+                  onSelected: (_) => setState(() => _filter = x[0]),
+                ),
+              )),
+        ]),
+      ),
+      if (_selectedInstallmentIds.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () => _payInstallments(_selectedInstallmentIds.toList()),
+              icon: const Icon(Icons.payments_outlined),
+              label: Text(
+                'پرداخت ${faDigits(_selectedInstallmentIds.length.toString())} قسط • ${_money(selectedTotal)}',
+              ),
+            ),
+          ),
+        ),
+      Expanded(
+        child: list.isEmpty
+            ? _empty('قسطی در این فیلتر وجود ندارد', 'فیلتر دیگری را انتخاب کنید.')
+            : RefreshIndicator(
+                onRefresh: _load,
+                child: ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(12, 2, 12, 100),
+                  itemCount: list.length,
+                  itemBuilder: (ctx, i) {
+                    final p = list[i];
+                    final amount = p['amount'] as int;
+                    final paid = p['paid_amount'] as int;
+                    final left = amount - paid;
+                    final overdue = _isPastDue(p['due_date']) && left > 0;
+                    final id = p['id'] as int;
+                    final canPay = left > 0;
+                    final selected = _selectedInstallmentIds.contains(id);
+                    return Card(
+                      elevation: 0,
+                      child: ListTile(
+                        leading: canPay
+                            ? Checkbox(
+                                value: selected,
+                                onChanged: (value) => setState(() {
+                                  if (value == true) {
+                                    _selectedInstallmentIds.add(id);
+                                  } else {
+                                    _selectedInstallmentIds.remove(id);
+                                  }
+                                }),
+                              )
+                            : CircleAvatar(
+                                child: Text(faDigits(p['installment_no'].toString())),
+                              ),
+                        title: Text(
+                          p['purchase_title'].toString(),
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        subtitle: Text(
+                          'قسط ${faDigits(p['installment_no'].toString())} • ${p['platform_name']} • ${_date(p['due_date'])}\nپرداخت‌شده: ${_money(paid)}',
+                          style: const TextStyle(fontSize: 11, height: 1.6),
+                        ),
+                        isThreeLine: true,
+                        trailing: SizedBox(
+                          width: 118,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      _money(left),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        color: overdue
+                                            ? Theme.of(ctx).colorScheme.error
+                                            : null,
+                                      ),
+                                    ),
+                                    Text(
+                                      left == 0 ? 'تسویه' : (overdue ? 'معوق' : 'مانده'),
+                                      style: const TextStyle(fontSize: 10),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (canPay)
+                                IconButton(
+                                  tooltip: 'پرداخت این قسط',
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: () => _payInstallments([id]),
+                                  icon: const Icon(Icons.payments_outlined, size: 19),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+      ),
     ]);
   }
 
@@ -568,6 +682,101 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
     contentPadding:EdgeInsets.zero,title:Text(label),subtitle:Text(_date(value)),trailing:const Icon(Icons.calendar_month_outlined),
     onTap:()async{final v=await showDarmaJalaliDatePicker(sheet,initialDate:value);if(v!=null)onChanged(v);},
   );
+
+  Future<void> _payInstallments(List<int> installmentIds) async {
+    final selected = _installments.where(
+      (row) => installmentIds.contains(row['id']),
+    ).toList();
+    if (selected.isEmpty) {
+      _notice('قسط قابل پرداختی انتخاب نشده است.');
+      return;
+    }
+    final payable = selected.where(
+      (row) => (row['amount'] as int) > (row['paid_amount'] as int),
+    ).toList();
+    if (payable.length != installmentIds.toSet().length) {
+      _notice('وضعیت یکی از اقساط تغییر کرده است؛ فهرست را تازه‌سازی کنید.');
+      await _load();
+      return;
+    }
+    final total = payable.fold<int>(
+      0,
+      (sum, row) => sum + (row['amount'] as int) - (row['paid_amount'] as int),
+    );
+    final accounts = (await _db.getTransactionAccounts('asset'))
+        .where((a) =>
+            (a['child_count'] as int? ?? 0) == 0 &&
+            ((a['account_kind'] != null) || a['name'] == 'کیف پول نقدی'))
+        .toList();
+    if (!mounted) return;
+    if (accounts.isEmpty) {
+      _notice('حساب بانکی یا نقدی برای پرداخت پیدا نشد.');
+      return;
+    }
+    int account = accounts.first['id'] as int;
+    DateTime date = DateTime.now();
+    final save = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheet, setSheet) => StatefulBuilder(
+        builder: (sheet, setSheet) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18, 12, 18, MediaQuery.of(sheet).viewInsets.bottom + 22,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'پرداخت اقساط انتخاب‌شده',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+                ),
+                const SizedBox(height: 8),
+                Text('تعداد اقساط: ${faDigits(payable.length.toString())}'),
+                Text('مبلغ کل پرداخت: ${_money(total)}'),
+                DropdownButtonFormField<int>(
+                  value: account,
+                  decoration: const InputDecoration(labelText: 'پرداخت از حساب'),
+                  items: accounts.map((a) => DropdownMenuItem(
+                    value: a['id'] as int,
+                    child: Text(a['name'].toString()),
+                  )).toList(),
+                  onChanged: (value) {
+                    if (value != null) setSheet(() => account = value);
+                  },
+                ),
+                _dateTile('تاریخ پرداخت', date, sheet,
+                    (value) => setSheet(() => date = value)),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: () => Navigator.pop(sheet, true),
+                  child: const Text('ثبت پرداخت'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (save != true) return;
+    try {
+      final paymentCount = await _db.payCreditPurchaseInstallments(
+        installmentIds: installmentIds,
+        financialAccountId: account,
+        paidAt: date,
+      );
+      _selectedInstallmentIds.removeAll(installmentIds);
+      await _load();
+      _notice(
+        'پرداخت اقساط ثبت شد؛ ${faDigits(paymentCount.toString())} سند پرداخت ایجاد شد.',
+      );
+    } catch (error) {
+      _notice(error.toString().replaceFirst('Exception: ', ''));
+    }
+  }
 
   Future<void> _paymentForm(Map<String,Object?> purchase) async {
     final accounts=(await _db.getTransactionAccounts('asset')).where((a)=>(a['child_count'] as int? ?? 0)==0&&((a['account_kind']!=null)||a['name']=='کیف پول نقدی')).toList();
