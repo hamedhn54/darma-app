@@ -101,6 +101,7 @@ class DarmaNumericField extends StatefulWidget {
   final bool enabled;
   final bool autofocus;
   final bool formatAsAmount;
+  final TextInputType keyboardType;
   final TextDirection textDirection;
 
   const DarmaNumericField({
@@ -113,6 +114,7 @@ class DarmaNumericField extends StatefulWidget {
     this.enabled = true,
     this.autofocus = false,
     this.formatAsAmount = true,
+    this.keyboardType = TextInputType.number,
     this.textDirection = TextDirection.ltr,
   });
 
@@ -162,7 +164,7 @@ class _DarmaNumericFieldState extends State<DarmaNumericField> {
     focusNode: _focusNode,
     enabled: widget.enabled,
     autofocus: widget.autofocus,
-    keyboardType: TextInputType.number,
+    keyboardType: widget.keyboardType,
     textDirection: widget.textDirection,
     decoration: widget.decoration,
     inputFormatters: widget.inputFormatters ??
