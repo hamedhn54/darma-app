@@ -55,7 +55,7 @@ class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TextFormField(
+        DarmaNumericField(
           controller: widget.controller,
           enabled: widget.enabled,
           keyboardType: TextInputType.number,
