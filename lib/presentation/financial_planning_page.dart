@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
 import 'widgets/darma_formatters.dart';
+import 'widgets/amount_calculator.dart';
 import '../services/loan_notification_service.dart';
 
 String _faDigits(String value) {
@@ -163,14 +164,9 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
                                                 ? 'عنوان الزامی است'
                                                 : null),
                                     const SizedBox(height: 10),
-                                    DarmaNumericField(
+                                    AmountCalculatorField(
                                         controller: amount,
-                                        keyboardType: TextInputType.number,
-                                        inputFormatters: [
-                                          PersianAmountInputFormatter()
-                                        ],
-                                        decoration: const InputDecoration(
-                                            labelText: 'مبلغ (ریال)'),
+                                        label: 'مبلغ (ریال)',
                                         validator: (v) =>
                                             parseLocalizedInteger(v ?? '') <= 0
                                                 ? 'مبلغ معتبر وارد کنید'
@@ -701,14 +697,9 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
                                                 ? 'عنوان را وارد کنید'
                                                 : null),
                                     const SizedBox(height: 10),
-                                    DarmaNumericField(
+                                    AmountCalculatorField(
                                         controller: amount,
-                                        keyboardType: TextInputType.number,
-                                        inputFormatters: [
-                                          PersianAmountInputFormatter()
-                                        ],
-                                        decoration: const InputDecoration(
-                                            labelText: 'مبلغ هدف (ریال)'),
+                                        label: 'مبلغ هدف (ریال)',
                                         validator: (v) =>
                                             parseLocalizedInteger(v ?? '') <= 0
                                                 ? 'مبلغ معتبر وارد کنید'
@@ -880,12 +871,9 @@ class _FinancialGoalsPageState extends State<FinancialGoalsPage> {
                       child: SingleChildScrollView(
                           child:
                               Column(mainAxisSize: MainAxisSize.min, children: [
-                        DarmaNumericField(
+                        AmountCalculatorField(
                             controller: amount,
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [PersianAmountInputFormatter()],
-                            decoration: const InputDecoration(
-                                labelText: 'مبلغ انتقال (ریال)'),
+                            label: 'مبلغ انتقال (ریال)',
                             validator: (v) =>
                                 parseLocalizedInteger(v ?? '') <= 0
                                     ? 'مبلغ معتبر وارد کنید'
