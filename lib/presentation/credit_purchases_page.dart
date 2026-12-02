@@ -7,6 +7,7 @@ import '../services/loan_notification_service.dart';
 import 'widgets/darma_formatters.dart';
 import 'widgets/darma_payment_form.dart';
 import 'widgets/amount_calculator.dart';
+import 'widgets/account_purpose_picker.dart';
 
 class CreditPurchasesPage extends StatefulWidget {
   const CreditPurchasesPage({super.key});
@@ -568,139 +569,6 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
     }
   }
 
-  Future<int?> _chooseExpenseCategory(
-    List<Map<String, Object?>> accounts,
-    int selectedId,
-  ) async {
-    final search = TextEditingController();
-    final mains = accounts
-        .where((account) => accounts.any(
-              (child) => child['parent_id'] == account['id'],
-            ))
-        .toList();
-    final result = await showModalBottomSheet<int>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, setSheet) {
-          final query = search.text.trim().toLowerCase();
-          return Directionality(
-            textDirection: TextDirection.rtl,
-            child: SizedBox(
-              height: MediaQuery.of(sheetContext).size.height * .68,
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  8,
-                  16,
-                  MediaQuery.of(sheetContext).viewInsets.bottom + 16,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text('انتخاب دسته هزینه',
-                        style: TextStyle(
-                            fontSize: 17, fontWeight: FontWeight.w900)),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: search,
-                      onChanged: (_) => setSheet(() {}),
-                      decoration: const InputDecoration(
-                        hintText: 'جست‌وجوی معین یا تفصیلی هزینه',
-                        prefixIcon: Icon(Icons.search_rounded),
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: ListView(
-                        children: [
-                          for (final main in mains)
-                            Builder(builder: (context) {
-                              final allChildren = accounts
-                                  .where(
-                                    (a) => a['parent_id'] == main['id'],
-                                  )
-                                  .toList();
-                              final mainMatches = main['name']
-                                  .toString()
-                                  .toLowerCase()
-                                  .contains(query);
-                              final children = query.isEmpty || mainMatches
-                                  ? allChildren
-                                  : allChildren
-                                      .where((a) => a['name']
-                                          .toString()
-                                          .toLowerCase()
-                                          .contains(query))
-                                      .toList();
-                              if (children.isEmpty) {
-                                return const SizedBox.shrink();
-                              }
-                              return Card(
-                                elevation: 0,
-                                child: ExpansionTile(
-                                  key: ValueKey(
-                                      'expense-main-${main['id']}-$query'),
-                                  initiallyExpanded: query.isNotEmpty,
-                                  title: Text(main['name'].toString(),
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w800)),
-                                  children: children
-                                      .map((detail) => ListTile(
-                                            dense: true,
-                                            selected:
-                                                detail['id'] == selectedId,
-                                            title:
-                                                Text(detail['name'].toString()),
-                                            trailing: detail['id'] == selectedId
-                                                ? const Icon(Icons.check_circle,
-                                                    color: Colors.green)
-                                                : null,
-                                            onTap: () => Navigator.pop(
-                                              sheetContext,
-                                              detail['id'] as int,
-                                            ),
-                                          ))
-                                      .toList(),
-                                ),
-                              );
-                            }),
-                          if (mains.every((main) {
-                            final children = accounts.where(
-                              (a) => a['parent_id'] == main['id'],
-                            );
-                            return !children.any((a) =>
-                                query.isEmpty ||
-                                main['name']
-                                    .toString()
-                                    .toLowerCase()
-                                    .contains(query) ||
-                                a['name']
-                                    .toString()
-                                    .toLowerCase()
-                                    .contains(query));
-                          }))
-                            const Padding(
-                              padding: EdgeInsets.all(24),
-                              child: Center(child: Text('موردی پیدا نشد')),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-    search.dispose();
-    return result;
-  }
-
   Future<void> _purchaseForm({Map<String, Object?>? item}) async {
     final platforms = await _db.getCreditPlatforms(activeOnly: item == null);
     final expenseAccounts = await _db.getTransactionAccounts('expense');
@@ -820,31 +688,13 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                               onChanged: (v) {
                                 if (v != null) setS(() => platformId = v);
                               }),
-                          Builder(builder: (context) {
-                            final selectedCategory = expenseAccounts.firstWhere(
-                              (a) => a['id'] == categoryId,
-                              orElse: () => categories.first,
-                            );
-                            return InkWell(
-                              borderRadius: BorderRadius.circular(12),
-                              onTap: () async {
-                                final selected = await _chooseExpenseCategory(
-                                    expenseAccounts, categoryId);
-                                if (selected != null) {
-                                  setS(() => categoryId = selected);
-                                }
-                              },
-                              child: InputDecorator(
-                                decoration: const InputDecoration(
-                                  labelText: 'دسته هزینه',
-                                  border: OutlineInputBorder(),
-                                  suffixIcon: Icon(Icons.search_rounded),
-                                ),
-                                child:
-                                    Text(selectedCategory['name'].toString()),
-                              ),
-                            );
-                          }),
+                          AccountPurposePicker(
+                            accounts: expenseAccounts,
+                            selectedId: categoryId,
+                            label: 'بابت هزینه',
+                            onChanged: (value) =>
+                                setS(() => categoryId = value),
+                          ),
                           DarmaNumericField(
                               controller: count,
                               keyboardType: TextInputType.number,
