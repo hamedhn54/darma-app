@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'widgets/darma_formatters.dart';
+import 'widgets/recent_account_picker.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
 import 'credit_purchase_reports_section.dart';
@@ -548,22 +549,17 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
                         const Text('فیلتر حساب',
                             style: TextStyle(fontWeight: FontWeight.bold)),
                         const SizedBox(height: 6),
-                        DropdownButtonFormField<int?>(
-                            initialValue: accountId,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                                border: OutlineInputBorder(),
-                                contentPadding: EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 8)),
-                            items: [
-                              const DropdownMenuItem<int?>(
-                                  value: null, child: Text('همه حساب‌ها')),
-                              ...accounts.map((a) => DropdownMenuItem<int?>(
-                                  value: a['id'] as int,
-                                  child: Text(a['name'] as String)))
-                            ],
-                            onChanged: (v) {
-                              setState(() => accountId = v);
+                        RecentAccountPicker(
+                            accounts: accounts,
+                            selectedId: accountId,
+                            label: 'فیلتر حساب',
+                            allowAll: true,
+                            onAllSelected: () {
+                              setState(() => accountId = null);
+                              load();
+                            },
+                            onChanged: (value) {
+                              setState(() => accountId = value);
                               load();
                             })
                       ])),
