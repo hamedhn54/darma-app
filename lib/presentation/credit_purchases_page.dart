@@ -243,20 +243,28 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
       if (_selectedInstallmentIds.isNotEmpty)
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-          child: SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: () => _payInstallments(_selectedInstallmentIds.toList()),
-              icon: const Icon(Icons.payments_outlined),
-              label: Text(
-                'پرداخت ${faDigits(_selectedInstallmentIds.length.toString())} قسط • ${_money(selectedTotal)}',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () => _payInstallments(_selectedInstallmentIds.toList()),
+                  icon: const Icon(Icons.payments_outlined),
+                  label: Text(
+                    'پرداخت ${faDigits(_selectedInstallmentIds.length.toString())} قسط • ${_money(selectedTotal)}',
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'پرداخت گروهی فقط برای اقساط یک پلتفرم مجاز است.',
-              style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
-            ),
+              const SizedBox(height: 4),
+              Text(
+                'پرداخت گروهی فقط برای اقساط یک پلتفرم مجاز است.',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ),
         ),
       Expanded(
