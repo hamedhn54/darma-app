@@ -248,7 +248,7 @@ class _PeoplePageState extends State<PeoplePage> {
                       },
                     ),
                     const SizedBox(height: 13),
-                    TextFormField(
+                    DarmaNumericField(
                       controller: openingAmount,
                       keyboardType: TextInputType.number,
                       inputFormatters: [PersianAmountInputFormatter()],
@@ -460,7 +460,7 @@ class _PeoplePageState extends State<PeoplePage> {
                       ]),
                     ),
                     const SizedBox(height: 14),
-                    TextFormField(
+                    DarmaNumericField(
                       controller: amount,
                       keyboardType: TextInputType.number,
                       inputFormatters: [PersianAmountInputFormatter()],
