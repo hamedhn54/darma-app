@@ -8,6 +8,11 @@ class AmountCalculatorField extends StatefulWidget {
   final String? Function(String?)? validator;
   final bool enabled;
   final ValueChanged<String>? onChanged;
+  final String? helperText;
+  final String? hintText;
+  final String? suffixText;
+  final Widget? prefixIcon;
+  final InputBorder? border;
 
   const AmountCalculatorField({
     super.key,
@@ -16,6 +21,11 @@ class AmountCalculatorField extends StatefulWidget {
     this.validator,
     this.enabled = true,
     this.onChanged,
+    this.helperText,
+    this.hintText,
+    this.suffixText,
+    this.prefixIcon,
+    this.border,
   });
 
   @override
@@ -60,7 +70,11 @@ class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
           textDirection: TextDirection.ltr,
           decoration: InputDecoration(
             labelText: widget.label,
-            border: const OutlineInputBorder(),
+            helperText: widget.helperText,
+            hintText: widget.hintText,
+            suffixText: widget.suffixText,
+            prefixIcon: widget.prefixIcon,
+            border: widget.border ?? const OutlineInputBorder(),
             suffixIcon: IconButton(
               icon: const Icon(Icons.calculate_outlined),
               tooltip: 'ماشین‌حساب',
