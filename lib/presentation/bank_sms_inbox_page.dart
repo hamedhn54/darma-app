@@ -45,7 +45,10 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
           await DarmaDatabase.instance.getBankSmsInbox(status: _filter);
       final accounts = await db.rawQuery("""
         SELECT a.id, a.name, a.bank_name, a.parent_id,
-          (SELECT p.name FROM accounts p WHERE p.id=a.parent_id) AS parent_name
+          (SELECT p.name FROM accounts p WHERE p.id=a.parent_id) AS parent_name,
+          COALESCE(a.opening_balance, 0) +
+            COALESCE((SELECT SUM(e.debit - e.credit)
+              FROM journal_entries e WHERE e.account_id=a.id), 0) AS balance
         FROM accounts a
         WHERE a.type='asset' AND a.parent_id IS NOT NULL
           AND NOT EXISTS (SELECT 1 FROM accounts c WHERE c.parent_id=a.id)
