@@ -324,7 +324,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                               return Card(
                                 elevation: 0,
                                 child: ExpansionTile(
-                                  key: ValueKey('expense-main-${main['id']}'),
+                                  key: ValueKey('expense-main-${main['id']}-$query'),
                                   initiallyExpanded: query.isNotEmpty,
                                   title: Text(main['name'].toString(),
                                     style: const TextStyle(fontWeight: FontWeight.w800)),
