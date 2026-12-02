@@ -3245,9 +3245,9 @@ class _AccountPurposePickerState extends State<_AccountPurposePicker> {
   Widget build(BuildContext context) {
     final selected = widget.accounts.where((a) => a['id'] == widget.selectedId);
     final account = selected.isEmpty ? null : selected.first;
-    final parent = account == null
-        ? null
-        : widget.accounts.where((a) => a['id'] == account['parent_id']);
+    final parent = widget.accounts.where(
+      (a) => account != null && a['id'] == account['parent_id'],
+    );
     final label = account == null
         ? 'انتخاب سرفصل'
         : [
