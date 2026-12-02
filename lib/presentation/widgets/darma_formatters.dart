@@ -90,6 +90,90 @@ class PersianAmountInputFormatter extends TextInputFormatter {
   }
 }
 
+
+/// ورودی عددی یکپارچه با صفر پیش‌فرض و پاک‌شدن صفر نمایشی هنگام فوکوس.
+class DarmaNumericField extends StatefulWidget {
+  final TextEditingController controller;
+  final InputDecoration decoration;
+  final List<TextInputFormatter>? inputFormatters;
+  final String? Function(String?)? validator;
+  final ValueChanged<String>? onChanged;
+  final bool enabled;
+  final bool autofocus;
+  final bool formatAsAmount;
+  final TextDirection textDirection;
+
+  const DarmaNumericField({
+    super.key,
+    required this.controller,
+    required this.decoration,
+    this.inputFormatters,
+    this.validator,
+    this.onChanged,
+    this.enabled = true,
+    this.autofocus = false,
+    this.formatAsAmount = true,
+    this.textDirection = TextDirection.ltr,
+  });
+
+  @override
+  State<DarmaNumericField> createState() => _DarmaNumericFieldState();
+}
+
+class _DarmaNumericFieldState extends State<DarmaNumericField> {
+  late final FocusNode _focusNode;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode = FocusNode()..addListener(_handleFocusChange);
+    _restoreZeroIfEmpty();
+  }
+
+  void _restoreZeroIfEmpty() {
+    if (widget.controller.text.trim().isEmpty) {
+      widget.controller.value = const TextEditingValue(
+        text: '۰',
+        selection: TextSelection.collapsed(offset: 1),
+      );
+    }
+  }
+
+  void _handleFocusChange() {
+    if (_focusNode.hasFocus) {
+      if (parseLocalizedInteger(widget.controller.text) == 0) {
+        widget.controller.clear();
+      }
+    } else {
+      _restoreZeroIfEmpty();
+    }
+  }
+
+  @override
+  void dispose() {
+    _focusNode.removeListener(_handleFocusChange);
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+    controller: widget.controller,
+    focusNode: _focusNode,
+    enabled: widget.enabled,
+    autofocus: widget.autofocus,
+    keyboardType: TextInputType.number,
+    textDirection: widget.textDirection,
+    decoration: widget.decoration,
+    inputFormatters: widget.inputFormatters ??
+        (widget.formatAsAmount
+            ? [PersianAmountInputFormatter()]
+            : [PersianDigitsInputFormatter()]),
+    validator: widget.validator,
+    onChanged: widget.onChanged,
+  );
+}
+
 Future<DateTime?> showDarmaJalaliDatePicker(
   BuildContext context, {
   required DateTime initialDate,
