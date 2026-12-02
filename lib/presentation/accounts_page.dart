@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'widgets/darma_formatters.dart';
+import 'widgets/amount_calculator.dart';
 import '../data/darma_database.dart';
 
 class AccountsPage extends StatelessWidget {
@@ -339,15 +340,11 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                       ),
                     ],
                     const SizedBox(height: 12),
-                    DarmaNumericField(
+                    AmountCalculatorField(
                       controller: opening,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [PersianAmountInputFormatter()],
-                      decoration: const InputDecoration(
-                          labelText: 'موجودی اولیه به ریال',
-                          helperText:
-                              'در صورت نداشتن موجودی اولیه، صفر وارد کنید.',
-                          border: OutlineInputBorder()),
+                      label: 'موجودی اولیه به ریال',
+                      helperText:
+                          'در صورت نداشتن موجودی اولیه، صفر وارد کنید.',
                       validator: (value) {
                         final parsed = _parseInteger(value ?? '');
                         return parsed == null || parsed < 0
@@ -486,17 +483,13 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                       ),
                     ],
                     const SizedBox(height: 12),
-                    DarmaNumericField(
+                    AmountCalculatorField(
                       controller: opening,
                       enabled: !hasEntries,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [PersianAmountInputFormatter()],
-                      decoration: InputDecoration(
-                          labelText: 'موجودی اولیه به ریال',
-                          helperText: hasEntries
-                              ? 'به‌دلیل وجود گردش مالی، موجودی اولیه قفل است. اصلاح مانده از مسیر مغایرت بانکی انجام می‌شود.'
-                              : 'مانده افتتاحیه مستقل از گردش‌های ثبت‌شده است و در محاسبه مانده نهایی لحاظ می‌شود.',
-                          border: const OutlineInputBorder()),
+                      label: 'موجودی اولیه به ریال',
+                      helperText: hasEntries
+                          ? 'به‌دلیل وجود گردش مالی، موجودی اولیه قفل است. اصلاح مانده از مسیر مغایرت بانکی انجام می‌شود.'
+                          : 'مانده افتتاحیه مستقل از گردش‌های ثبت‌شده است و در محاسبه مانده نهایی لحاظ می‌شود.',
                       validator: (value) {
                         final parsed = _parseInteger(value ?? '');
                         return parsed == null || parsed < 0
