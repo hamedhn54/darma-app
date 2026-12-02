@@ -120,7 +120,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
           children: [
             Text(account['name'] as String, style: const TextStyle(fontWeight: FontWeight.w800)),
             const SizedBox(height: 12),
-            TextField(
+            DarmaNumericField(
               controller: controller,
               autofocus: true,
               keyboardType: TextInputType.number,
@@ -237,7 +237,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
                 onChanged: (v) => setDialog(() => to = v),
               ),
               const SizedBox(height: 10),
-              TextField(
+              DarmaNumericField(
                 controller: amountController,
                 keyboardType: TextInputType.number,
                 inputFormatters: [PersianAmountInputFormatter()],
