@@ -19,7 +19,8 @@ void main() {
       expect(result.selection.extentOffset, result.text.length);
     });
 
-    test('keeps cursor at the corresponding digit when editing in the middle', () {
+    test('keeps cursor at the corresponding digit when editing in the middle',
+        () {
       final result = formatter.formatEditUpdate(
         const TextEditingValue(text: '۱۲۳۴۵۶'),
         const TextEditingValue(

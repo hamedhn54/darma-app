@@ -15,8 +15,7 @@ void main() {
 
   setUp(() async {
     db = DarmaDatabase.forTesting(
-      databasePath: 'bank_sms_test_' +
-          DateTime.now().microsecondsSinceEpoch.toString() + '.db',
+      databasePath: 'bank_sms_test_${DateTime.now().microsecondsSinceEpoch}.db',
     );
     final raw = await db.database;
     cashId = Sqflite.firstIntValue(await raw.rawQuery(
@@ -29,7 +28,8 @@ void main() {
 
   tearDown(() async => db.close());
 
-  test('inbox persists messages and ignores duplicate native message keys', () async {
+  test('inbox persists messages and ignores duplicate native message keys',
+      () async {
     final message = <String, Object?>{
       'message_key': 'stable-sms-key',
       'sender': '50001234',
@@ -44,10 +44,13 @@ void main() {
     await db.saveBankSmsMessages([message]);
 
     expect(await db.getPendingBankSmsCount(), 1);
-    expect((await db.getBankSmsInbox()).single['message_key'], 'stable-sms-key');
+    expect(
+        (await db.getBankSmsInbox()).single['message_key'], 'stable-sms-key');
   });
 
-  test('confirming a pending SMS creates one balanced journal and archives inbox item', () async {
+  test(
+      'confirming a pending SMS creates one balanced journal and archives inbox item',
+      () async {
     final raw = await db.database;
     final messageId = await raw.insert('bank_sms_inbox', {
       'message_key': 'record-this-sms',
@@ -74,12 +77,15 @@ void main() {
         where: 'id = ?', whereArgs: [transactionId]);
     expect(rows.single['amount'], 250000);
     expect(await db.getPendingBankSmsCount(), 0);
-    expect((await db.getBankSmsInbox(status: 'recorded')).single['transaction_id'],
+    expect(
+        (await db.getBankSmsInbox(status: 'recorded')).single['transaction_id'],
         transactionId);
     final entries = await raw.query('journal_entries',
         where: 'transaction_id = ?', whereArgs: [transactionId]);
-    final debit = entries.fold<int>(0, (sum, row) => sum + (row['debit'] as int));
-    final credit = entries.fold<int>(0, (sum, row) => sum + (row['credit'] as int));
+    final debit =
+        entries.fold<int>(0, (sum, row) => sum + (row['debit'] as int));
+    final credit =
+        entries.fold<int>(0, (sum, row) => sum + (row['credit'] as int));
     expect(debit, credit);
 
     await expectLater(
@@ -94,8 +100,10 @@ void main() {
       ),
       throwsStateError,
     );
-    expect(Sqflite.firstIntValue(await raw.rawQuery(
-      'SELECT COUNT(*) FROM journal_transactions',
-    )), 1);
+    expect(
+        Sqflite.firstIntValue(await raw.rawQuery(
+          'SELECT COUNT(*) FROM journal_transactions',
+        )),
+        1);
   });
 }

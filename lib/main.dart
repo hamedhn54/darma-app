@@ -1,7 +1,6 @@
 import 'dart:ui' as ui;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'presentation/widgets/darma_formatters.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import 'data/darma_database.dart';
@@ -161,11 +160,33 @@ class _DarmaAppState extends State<DarmaApp> {
           backgroundColor: accent,
           foregroundColor: dark ? const Color(0xFF111827) : Colors.white,
           elevation: 5,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          shape: const CircleBorder(),
         ),
         dividerTheme:
             DividerThemeData(color: scheme.outline.withValues(alpha: .55)),
+        dialogTheme: DialogThemeData(
+          backgroundColor: cardSurface,
+          surfaceTintColor: Colors.transparent,
+          elevation: 18,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(26),
+            side: BorderSide(color: scheme.outline.withValues(alpha: .55)),
+          ),
+          titleTextStyle: TextStyle(
+            color: scheme.onSurface,
+            fontSize: 18,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        bottomSheetTheme: BottomSheetThemeData(
+          backgroundColor: cardSurface,
+          surfaceTintColor: Colors.transparent,
+          modalBackgroundColor: cardSurface,
+          showDragHandle: true,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+        ),
       ),
       home: DarmaHome(
         themeName: _theme,
@@ -187,12 +208,12 @@ class DarmaHome extends StatefulWidget {
 
 class _DarmaHomeState extends State<DarmaHome> {
   int _tab = 0;
+  bool _showRecentTenTransactions = false;
   int _balance = 0;
   List<Map<String, Object?>> _cashAccounts = [];
   int? _selectedCashAccountId;
   DateTime? _selectedTransactionDate;
   int _transactionMonthOffset = 0;
-  List<Map<String, Object?>> _recent = [];
   List<Map<String, Object?>> _transactions = [];
   Map<String, Object?> _loanSummary = {};
   Map<String, Object?> _creditPurchaseSummary = {};
@@ -226,25 +247,24 @@ class _DarmaHomeState extends State<DarmaHome> {
     ''');
     final total = rows.fold<int>(
         0, (s, r) => s + ((r['raw_balance'] as num?)?.toInt() ?? 0));
-    final recent = await db.rawQuery(
-      '''SELECT id, title, amount, fee,
-        CASE WHEN transaction_type = 'standard' THEN kind ELSE transaction_type END AS kind,
-        transaction_type, created_at
-      FROM journal_transactions ORDER BY id DESC LIMIT 5''',
-    );
     final transactions = await DarmaDatabase.instance.getTransactions();
     await LoanNotificationService.instance.syncDailyActivityReminder();
-    final pendingBankSmsCount = await DarmaDatabase.instance.getPendingBankSmsCount();
+    final pendingBankSmsCount =
+        await DarmaDatabase.instance.getPendingBankSmsCount();
     final loanSummary = await DarmaDatabase.instance.getLoanDashboard();
-    final creditPurchaseSummary = await DarmaDatabase.instance.getCreditPurchaseSummary();
+    final creditPurchaseSummary =
+        await DarmaDatabase.instance.getCreditPurchaseSummary();
     final currentJalali = Jalali.now();
-    final currentMonthKey = currentJalali.year.toString().padLeft(4, '0') + '-' +
-        currentJalali.month.toString().padLeft(2, '0');
-    final monthlyBudgets = (await DarmaDatabase.instance.getMonthlyBudgets(currentMonthKey))
-        .where((row) => row['account_type'] == 'expense');
+    final currentMonthKey =
+        '${currentJalali.year.toString().padLeft(4, '0')}-${currentJalali.month.toString().padLeft(2, '0')}';
+    final monthlyBudgets =
+        (await DarmaDatabase.instance.getMonthlyBudgets(currentMonthKey))
+            .where((row) => row['account_type'] == 'expense');
     final budgetSummary = <String, int>{
-      'budget': monthlyBudgets.fold<int>(0, (sum, row) => sum + (row['amount'] as int)),
-      'actual': monthlyBudgets.fold<int>(0, (sum, row) => sum + ((row['actual'] as num?)?.toInt() ?? 0)),
+      'budget': monthlyBudgets.fold<int>(
+          0, (sum, row) => sum + (row['amount'] as int)),
+      'actual': monthlyBudgets.fold<int>(
+          0, (sum, row) => sum + ((row['actual'] as num?)?.toInt() ?? 0)),
     };
     if (mounted) {
       setState(() {
@@ -254,7 +274,6 @@ class _DarmaHomeState extends State<DarmaHome> {
           _selectedCashAccountId = null;
         }
         _balance = total;
-        _recent = recent;
         _transactions = transactions;
         _pendingBankSmsCount = pendingBankSmsCount;
         _loanSummary = loanSummary;
@@ -379,12 +398,22 @@ class _DarmaHomeState extends State<DarmaHome> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text('دارما',
-                      style:
-                          TextStyle(fontWeight: FontWeight.w900, height: 1.1)),
+                      textDirection: ui.TextDirection.rtl,
+                      style: TextStyle(
+                        fontSize: 25,
+                        fontWeight: FontWeight.w900,
+                        height: 1.05,
+                        letterSpacing: -.55,
+                        shadows: [
+                          Shadow(color: Color(0x332D8C83), blurRadius: 10),
+                        ],
+                      )),
+                  SizedBox(height: 4),
                   Text('مدیریت هوشمند مالی',
                       style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w500,
+                          fontSize: 9,
+                          letterSpacing: .15,
+                          fontWeight: FontWeight.w600,
                           color: Colors.grey)),
                 ],
               ),
@@ -396,7 +425,9 @@ class _DarmaHomeState extends State<DarmaHome> {
                 onPressed: _openBankSmsInbox,
                 icon: Badge(
                   isLabelVisible: _pendingBankSmsCount > 0,
-                  label: Text(_pendingBankSmsCount > 99 ? '99+' : '$_pendingBankSmsCount'),
+                  label: Text(_pendingBankSmsCount > 99
+                      ? '99+'
+                      : '$_pendingBankSmsCount'),
                   child: const Icon(Icons.sms_outlined),
                 )),
             IconButton(
@@ -412,10 +443,10 @@ class _DarmaHomeState extends State<DarmaHome> {
           ),
         ),
         floatingActionButton: _tab == 0 || _tab == 1
-            ? FloatingActionButton.extended(
+            ? FloatingActionButton(
                 onPressed: _showTransactionActions,
-                icon: const Icon(Icons.add),
-                label: const Text('ثبت تراکنش'),
+                tooltip: 'ثبت عملیات مالی',
+                child: const Icon(Icons.add_rounded, size: 29),
               )
             : null,
         bottomNavigationBar: NavigationBar(
@@ -475,7 +506,9 @@ class _DarmaHomeState extends State<DarmaHome> {
             (sum, transaction) =>
                 sum + ((transaction['amount'] as num?)?.toInt() ?? 0));
     final monthlyExpense = monthTransactions
-        .where((transaction) => transaction['kind'] == 'expense' || transaction['transaction_type'] == 'credit_purchase')
+        .where((transaction) =>
+            transaction['kind'] == 'expense' ||
+            transaction['transaction_type'] == 'credit_purchase')
         .fold<int>(
             0,
             (sum, transaction) =>
@@ -612,7 +645,7 @@ class _DarmaHomeState extends State<DarmaHome> {
                     ),
                     const SizedBox(height: 10),
                     DropdownButtonFormField<int?>(
-                      value: _selectedCashAccountId,
+                      initialValue: _selectedCashAccountId,
                       isExpanded: true,
                       dropdownColor: const Color(0xFF1B3043),
                       iconEnabledColor: const Color(0xFFE3C783),
@@ -670,7 +703,7 @@ class _DarmaHomeState extends State<DarmaHome> {
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerRight,
                       child: Text(
-                        '${_moneyText(_displayBalance)}',
+                        _moneyText(_displayBalance),
                         maxLines: 1,
                         style: const TextStyle(
                           color: Colors.white,
@@ -757,73 +790,10 @@ class _DarmaHomeState extends State<DarmaHome> {
           _creditPurchaseHomeCard(),
           const SizedBox(height: 12),
           _budgetHomeCard(),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              Expanded(
-                child: Text('عملیات سریع',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -.2,
-                        )),
-              ),
-              Text('ثبت و مدیریت',
-                  style: TextStyle(
-                      fontSize: 10,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant)),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                  child: _actionTile(
-                      'دریافت',
-                      Icons.south_west_rounded,
-                      const Color(0xFF35B78A),
-                      () => _newTransaction(kind: 'income'))),
-              const SizedBox(width: 10),
-              Expanded(
-                  child: _actionTile(
-                      'پرداخت',
-                      Icons.north_east_rounded,
-                      const Color(0xFFE16B70),
-                      () => _newTransaction(kind: 'expense'))),
-              const SizedBox(width: 10),
-              Expanded(
-                  child: _actionTile('انتقال', Icons.swap_horiz_rounded,
-                      const Color(0xFFD69B45), () => _newTransfer())),
-            ],
-          ),
-          const SizedBox(height: 19),
-          Row(
-            children: [
-              Expanded(
-                child: Text('آخرین تراکنش‌ها',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w900,
-                        )),
-              ),
-              TextButton(
-                onPressed: () => setState(() => _tab = 1),
-                style: TextButton.styleFrom(
-                  foregroundColor: accent,
-                  textStyle: const TextStyle(
-                      fontSize: 11, fontWeight: FontWeight.w800),
-                ),
-                child: const Text('مشاهده همه  ←'),
-              ),
-            ],
-          ),
-          if (_recent.isEmpty)
-            const _EmptyState(text: 'هنوز تراکنشی ثبت نشده است')
-          else
-            ..._recent.map((transaction) => _recentTile(transaction)),
         ],
       ),
     );
   }
-
 
   Widget _budgetHomeCard() {
     final scheme = Theme.of(context).colorScheme;
@@ -837,24 +807,33 @@ class _DarmaHomeState extends State<DarmaHome> {
         onTap: _openBudgets,
         child: Padding(
           padding: const EdgeInsets.all(14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
               Icon(Icons.pie_chart_outline_rounded, color: scheme.primary),
               const SizedBox(width: 8),
-              const Expanded(child: Text('بودجه ماهانه', style: TextStyle(fontWeight: FontWeight.w900))),
+              const Expanded(
+                  child: Text('بودجه ماهانه',
+                      style: TextStyle(fontWeight: FontWeight.w900))),
               Icon(Icons.chevron_left, color: scheme.onSurfaceVariant),
             ]),
             const SizedBox(height: 10),
             Row(children: [
-              Expanded(child: _dashboardMetric(
-                title: 'بودجه مصوب', amount: budget,
-                icon: Icons.account_balance_wallet_outlined,
-                color: scheme.primary, dark: Theme.of(context).brightness == Brightness.dark)),
+              Expanded(
+                  child: _dashboardMetric(
+                      title: 'بودجه مصوب',
+                      amount: budget,
+                      icon: Icons.account_balance_wallet_outlined,
+                      color: scheme.primary,
+                      dark: Theme.of(context).brightness == Brightness.dark)),
               const SizedBox(width: 9),
-              Expanded(child: _dashboardMetric(
-                title: 'هزینه واقعی', amount: actual,
-                icon: Icons.receipt_long_outlined,
-                color: const Color(0xFF35B78A), dark: Theme.of(context).brightness == Brightness.dark)),
+              Expanded(
+                  child: _dashboardMetric(
+                      title: 'هزینه واقعی',
+                      amount: actual,
+                      icon: Icons.receipt_long_outlined,
+                      color: const Color(0xFF35B78A),
+                      dark: Theme.of(context).brightness == Brightness.dark)),
             ]),
             const SizedBox(height: 10),
             LinearProgressIndicator(
@@ -864,11 +843,14 @@ class _DarmaHomeState extends State<DarmaHome> {
             ),
             const SizedBox(height: 6),
             Text(
-              budget == 0 ? 'برای این ماه هنوز بودجه‌ای تعریف نشده است'
-                  : (remaining >= 0 ? 'مانده بودجه: ' : 'بیش‌مصرفی: ') +
-                      _money.format(remaining.abs()) + ' ریال',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800,
-                color: remaining < 0 ? scheme.error : scheme.onSurfaceVariant),
+              budget == 0
+                  ? 'برای این ماه هنوز بودجه‌ای تعریف نشده است'
+                  : '${remaining >= 0 ? 'مانده بودجه: ' : 'بیش‌مصرفی: '}${_money.format(remaining.abs())} ریال',
+              style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color:
+                      remaining < 0 ? scheme.error : scheme.onSurfaceVariant),
             ),
           ]),
         ),
@@ -884,27 +866,32 @@ class _DarmaHomeState extends State<DarmaHome> {
   }
 
   Future<void> _openLoans() async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LoansPage()));
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const LoansPage()));
     await _refresh();
   }
 
   Future<void> _openCreditPurchases() async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CreditPurchasesPage()));
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const CreditPurchasesPage()));
     await _refresh();
   }
 
   Future<void> _openBudgets() async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BudgetsPage()));
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const BudgetsPage()));
     await _refresh();
   }
 
   Future<void> _openFinancialCalendar() async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FinancialCalendarPage()));
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const FinancialCalendarPage()));
     await _refresh();
   }
 
   Future<void> _openFinancialGoals() async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FinancialGoalsPage()));
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const FinancialGoalsPage()));
     await _refresh();
   }
 
@@ -917,34 +904,55 @@ class _DarmaHomeState extends State<DarmaHome> {
         onTap: _openLoans,
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
               Icon(Icons.account_balance_outlined, color: scheme.primary),
               const SizedBox(width: 8),
-              const Expanded(child: Text('وام‌ها و تعهدات', style: TextStyle(fontWeight: FontWeight.w900))),
+              const Expanded(
+                  child: Text('وام‌ها و تعهدات',
+                      style: TextStyle(fontWeight: FontWeight.w900))),
               Icon(Icons.chevron_left, color: scheme.onSurfaceVariant),
             ]),
             const SizedBox(height: 12),
             Row(children: [
-              Expanded(child: _loanCardMetric('وام فعال', _digits((_loanSummary['active_count'] ?? 0).toString()))),
-              Expanded(child: _loanCardMetric('تعداد اقساط این ماه', _digits((_loanSummary['month_count'] ?? 0).toString()))),
+              Expanded(
+                  child: _loanCardMetric('وام فعال',
+                      _digits((_loanSummary['active_count'] ?? 0).toString()))),
+              Expanded(
+                  child: _loanCardMetric('تعداد اقساط این ماه',
+                      _digits((_loanSummary['month_count'] ?? 0).toString()))),
             ]),
             const SizedBox(height: 8),
-            _loanCardMetric('مبلغ اقساط باقی‌مانده ماه جاری', _moneyText((_loanSummary['month_amount'] as num?)?.toInt() ?? 0) + ' ریال'),
+            _loanCardMetric('مبلغ اقساط باقی‌مانده ماه جاری',
+                '${_moneyText((_loanSummary['month_amount'] as num?)?.toInt() ?? 0)} ریال'),
             const Divider(height: 20),
-            Text('اولین قسط پیش‌رو', style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
+            Text('اولین قسط پیش‌رو',
+                style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
             const SizedBox(height: 4),
             if (next == null)
-              const Text('قسط پرداخت‌نشده‌ای وجود ندارد', style: TextStyle(fontWeight: FontWeight.w700))
+              const Text('قسط پرداخت‌نشده‌ای وجود ندارد',
+                  style: TextStyle(fontWeight: FontWeight.w700))
             else
               Row(children: [
-                Expanded(child: Text(next['loan_title'] as String, style: const TextStyle(fontWeight: FontWeight.w800))),
-                Text(_moneyText((next['remaining_amount'] as num?)?.toInt() ?? 0) + ' ریال', style: const TextStyle(fontWeight: FontWeight.w900)),
+                Expanded(
+                    child: Text(next['loan_title'] as String,
+                        style: const TextStyle(fontWeight: FontWeight.w800))),
+                Text(
+                    '${_moneyText((next['remaining_amount'] as num?)?.toInt() ?? 0)} ریال',
+                    style: const TextStyle(fontWeight: FontWeight.w900)),
                 const SizedBox(width: 8),
-                Text(_transactionDateText(next['due_date']), style: TextStyle(color: scheme.primary, fontSize: 10)),
+                Text(_transactionDateText(next['due_date']),
+                    style: TextStyle(color: scheme.primary, fontSize: 10)),
               ]),
             const SizedBox(height: 8),
-            Align(alignment: Alignment.centerLeft, child: Text('مشاهده جزئیات و مدیریت وام‌ها', style: TextStyle(color: scheme.primary, fontSize: 11, fontWeight: FontWeight.w800))),
+            Align(
+                alignment: Alignment.centerLeft,
+                child: Text('مشاهده جزئیات و مدیریت وام‌ها',
+                    style: TextStyle(
+                        color: scheme.primary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800))),
           ]),
         ),
       ),
@@ -953,35 +961,55 @@ class _DarmaHomeState extends State<DarmaHome> {
 
   Widget _creditPurchaseHomeCard() {
     final scheme = Theme.of(context).colorScheme;
-    final remaining = (_creditPurchaseSummary['remaining_amount'] as num?)?.toInt() ?? 0;
+    final remaining =
+        (_creditPurchaseSummary['remaining_amount'] as num?)?.toInt() ?? 0;
     final paid = (_creditPurchaseSummary['paid_amount'] as num?)?.toInt() ?? 0;
-    final overdue = (_creditPurchaseSummary['overdue_count'] as num?)?.toInt() ?? 0;
-    final dueSoon = (_creditPurchaseSummary['due_soon_count'] as num?)?.toInt() ?? 0;
+    final overdue =
+        (_creditPurchaseSummary['overdue_count'] as num?)?.toInt() ?? 0;
+    final dueSoon =
+        (_creditPurchaseSummary['due_soon_count'] as num?)?.toInt() ?? 0;
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: _openCreditPurchases,
         child: Padding(
           padding: const EdgeInsets.all(13),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
               Icon(Icons.credit_score_rounded, color: scheme.primary),
               const SizedBox(width: 8),
-              const Expanded(child: Text('خریدهای اعتباری', style: TextStyle(fontWeight: FontWeight.w900))),
+              const Expanded(
+                  child: Text('خریدهای اعتباری',
+                      style: TextStyle(fontWeight: FontWeight.w900))),
               Icon(Icons.chevron_left, color: scheme.onSurfaceVariant),
             ]),
             const SizedBox(height: 12),
             Row(children: [
-              Expanded(child: _loanCardMetric('مانده بدهی', _moneyText(remaining) + ' ریال')),
-              Expanded(child: _loanCardMetric('پرداخت‌شده', _moneyText(paid) + ' ریال')),
+              Expanded(
+                  child: _loanCardMetric(
+                      'مانده بدهی', '${_moneyText(remaining)} ریال')),
+              Expanded(
+                  child: _loanCardMetric(
+                      'پرداخت‌شده', '${_moneyText(paid)} ریال')),
             ]),
             const SizedBox(height: 8),
             Row(children: [
-              Expanded(child: _loanCardMetric('اقساط معوق', _digits(overdue.toString()))),
-              Expanded(child: _loanCardMetric('سررسید ۷ روز آینده', _digits(dueSoon.toString()))),
+              Expanded(
+                  child: _loanCardMetric(
+                      'اقساط معوق', _digits(overdue.toString()))),
+              Expanded(
+                  child: _loanCardMetric(
+                      'سررسید ۷ روز آینده', _digits(dueSoon.toString()))),
             ]),
             const Divider(height: 18),
-            Align(alignment: Alignment.centerLeft, child: Text('مشاهده خریدها، اقساط و پرداخت‌ها', style: TextStyle(color: scheme.primary, fontSize: 11, fontWeight: FontWeight.w800))),
+            Align(
+                alignment: Alignment.centerLeft,
+                child: Text('مشاهده خریدها، اقساط و پرداخت‌ها',
+                    style: TextStyle(
+                        color: scheme.primary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800))),
           ]),
         ),
       ),
@@ -989,13 +1017,18 @@ class _DarmaHomeState extends State<DarmaHome> {
   }
 
   Widget _loanCardMetric(String title, String value) => Padding(
-    padding: const EdgeInsets.only(bottom: 4),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(title, style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-      const SizedBox(height: 3),
-      Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
-    ]),
-  );
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title,
+              style: TextStyle(
+                  fontSize: 10,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          const SizedBox(height: 3),
+          Text(value,
+              style:
+                  const TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
+        ]),
+      );
 
   Widget _dashboardMetric({
     required String title,
@@ -1079,18 +1112,29 @@ class _DarmaHomeState extends State<DarmaHome> {
 
   Widget _recentTile(Map<String, Object?> r) {
     final kind = r['kind'] as String;
-    final special = (r['transaction_type'] as String? ?? 'standard') != 'standard';
+    final special =
+        (r['transaction_type'] as String? ?? 'standard') != 'standard';
     final transfer = kind == 'transfer';
     final income = kind == 'income';
-    final specialLabel = kind == 'receivable' ? 'ثبت طلب' :
-        kind == 'payable' ? 'ثبت بدهی' :
-        kind == 'receivable_settlement' ? 'دریافت طلب' :
-        kind == 'payable_settlement' ? 'پرداخت بدهی' :
-        kind == 'person_receipt' ? 'دریافت از شخص' :
-        kind == 'person_payment' ? 'پرداخت به شخص' :
-        kind == 'person_opening' ? 'مانده افتتاحیه شخص' :
-        kind == 'credit_purchase' ? 'ثبت خرید اعتباری' :
-        kind == 'credit_purchase_payment' ? 'پرداخت خرید اعتباری' : 'عملیات طرف‌حساب';
+    final specialLabel = kind == 'receivable'
+        ? 'ثبت طلب'
+        : kind == 'payable'
+            ? 'ثبت بدهی'
+            : kind == 'receivable_settlement'
+                ? 'دریافت طلب'
+                : kind == 'payable_settlement'
+                    ? 'پرداخت بدهی'
+                    : kind == 'person_receipt'
+                        ? 'دریافت از شخص'
+                        : kind == 'person_payment'
+                            ? 'پرداخت به شخص'
+                            : kind == 'person_opening'
+                                ? 'مانده افتتاحیه شخص'
+                                : kind == 'credit_purchase'
+                                    ? 'ثبت خرید اعتباری'
+                                    : kind == 'credit_purchase_payment'
+                                        ? 'پرداخت خرید اعتباری'
+                                        : 'عملیات طرف‌حساب';
     final fee = (r['fee'] as num?)?.toInt() ?? 0;
     final date = _transactionDateText(r['created_at']);
     return Card(
@@ -1103,11 +1147,13 @@ class _DarmaHomeState extends State<DarmaHome> {
                       : Colors.red)
               .withValues(alpha: 0.14),
           child: Icon(
-            special ? Icons.receipt_long_rounded : transfer
-                ? Icons.sync_alt
-                : income
-                    ? Icons.south_west
-                    : Icons.north_east,
+            special
+                ? Icons.receipt_long_rounded
+                : transfer
+                    ? Icons.sync_alt
+                    : income
+                        ? Icons.south_west
+                        : Icons.north_east,
             color: special || transfer
                 ? Colors.orange
                 : income
@@ -1121,69 +1167,72 @@ class _DarmaHomeState extends State<DarmaHome> {
           '${date.isNotEmpty ? ' • $date' : ''}'
           '${fee > 0 ? ' • کارمزد: ${_moneyText(fee)} ریال' : ''}',
         ),
-        trailing: Text(
-          '${_moneyText((r['amount'] as num).toInt())} ریال',
-          style: const TextStyle(fontWeight: FontWeight.bold),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '${_moneyText((r['amount'] as num).toInt())} ریال',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            if (!special)
+              PopupMenuButton<String>(
+                tooltip: 'عملیات تراکنش',
+                onSelected: (value) async {
+                  if (value == 'edit') {
+                    if (transfer) {
+                      await _newTransfer(existing: r);
+                    } else {
+                      await _newTransaction(existing: r);
+                    }
+                  } else if (value == 'delete') {
+                    final confirm = await showDialog<bool>(
+                      context: context,
+                      builder: (dialogContext) => AlertDialog(
+                        title: const Text('حذف تراکنش'),
+                        content: Text('تراکنش «${r['title']}» حذف شود؟'),
+                        actions: [
+                          TextButton(
+                            onPressed: () =>
+                                Navigator.pop(dialogContext, false),
+                            child: const Text('انصراف'),
+                          ),
+                          FilledButton.tonal(
+                            onPressed: () => Navigator.pop(dialogContext, true),
+                            child: const Text('حذف'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirm == true) {
+                      try {
+                        await DarmaDatabase.instance
+                            .deleteTransaction(r['id'] as int);
+                        await _refresh();
+                      } catch (error) {
+                        _notice(error.toString());
+                      }
+                    }
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'edit', child: Text('ویرایش')),
+                  PopupMenuItem(value: 'delete', child: Text('حذف')),
+                ],
+              ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _actionTile(
-          String title, IconData icon, Color color, VoidCallback tap) =>
-      Material(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(19),
-        child: InkWell(
-          onTap: tap,
-          borderRadius: BorderRadius.circular(19),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 5),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(19),
-              border: Border.all(color: color.withValues(alpha: .22)),
-              gradient: LinearGradient(
-                begin: Alignment.topRight,
-                end: Alignment.bottomLeft,
-                colors: [
-                  color.withValues(alpha: .105),
-                  Theme.of(context).colorScheme.surface,
-                ],
-              ),
-            ),
-            child: Column(
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: .13),
-                    borderRadius: BorderRadius.circular(15),
-                    border: Border.all(color: color.withValues(alpha: .18)),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(icon, color: color, size: 21),
-                ),
-                const SizedBox(height: 7),
-                Text(title,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -.1,
-                    )),
-              ],
-            ),
-          ),
-        ),
-      );
-
   Future<void> _openBalanceReconciliation() async {
-    final banks = _cashAccounts.where((account) =>
-      account['account_kind'] == 'bank'
-    ).toList();
+    final banks = _cashAccounts
+        .where((account) => account['account_kind'] == 'bank')
+        .toList();
     if (banks.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ابتدا یک حساب بانکی در تب حساب‌ها تعریف کنید.')),
+        const SnackBar(
+            content: Text('ابتدا یک حساب بانکی در تب حساب‌ها تعریف کنید.')),
       );
       return;
     }
@@ -1200,13 +1249,16 @@ class _DarmaHomeState extends State<DarmaHome> {
               const Padding(
                 padding: EdgeInsets.fromLTRB(8, 8, 8, 12),
                 child: Text('انتخاب حساب بانکی',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                    style:
+                        TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
               ),
               for (final bank in banks)
                 ListTile(
-                  leading: const CircleAvatar(child: Icon(Icons.account_balance_rounded)),
+                  leading: const CircleAvatar(
+                      child: Icon(Icons.account_balance_rounded)),
                   title: Text(bank['name'] as String),
-                  subtitle: Text(_moneyText((bank['raw_balance'] as num?)?.toInt() ?? 0) + ' ریال'),
+                  subtitle: Text(
+                      '${_moneyText((bank['raw_balance'] as num?)?.toInt() ?? 0)} ریال'),
                   trailing: const Icon(Icons.chevron_left_rounded),
                   onTap: () => Navigator.pop(sheetContext, bank),
                 ),
@@ -1230,8 +1282,8 @@ class _DarmaHomeState extends State<DarmaHome> {
         child: ListView.builder(
           padding: const EdgeInsets.fromLTRB(12, 9, 12, 112),
           itemCount: _visibleTransactions.isEmpty
-              ? 3
-              : _visibleTransactions.length + 2,
+              ? 4
+              : _visibleTransactions.length + 3,
           itemBuilder: (context, index) {
             if (index == 0) {
               return Card(
@@ -1243,16 +1295,20 @@ class _DarmaHomeState extends State<DarmaHome> {
                     width: 38,
                     height: 38,
                     decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.primary.withValues(alpha: .12),
+                      color: Theme.of(context)
+                          .colorScheme
+                          .primary
+                          .withValues(alpha: .12),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(Icons.compare_arrows_rounded,
-                      color: Theme.of(context).colorScheme.primary),
+                        color: Theme.of(context).colorScheme.primary),
                   ),
                   title: const Text('مغایرت موجودی',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900)),
+                      style:
+                          TextStyle(fontSize: 12, fontWeight: FontWeight.w900)),
                   subtitle: const Text('ثبت افزایش یا کاهش موجودی حساب بانکی',
-                    style: TextStyle(fontSize: 10)),
+                      style: TextStyle(fontSize: 10)),
                   trailing: const Icon(Icons.chevron_left_rounded, size: 19),
                   onTap: _openBalanceReconciliation,
                 ),
@@ -1261,10 +1317,26 @@ class _DarmaHomeState extends State<DarmaHome> {
             if (index == 1) {
               final base = Jalali.now();
               final monthDate = base.addMonths(_transactionMonthOffset);
-              const monthNames = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
-              final monthLength = Jalali(monthDate.year, monthDate.month, 1).monthLength;
-              final activeDate = _selectedTransactionDate == null ? null : Jalali.fromDateTime(_selectedTransactionDate!);
-              final weekDays = ['ش','ی','د','س','چ','پ','ج'];
+              const monthNames = [
+                'فروردین',
+                'اردیبهشت',
+                'خرداد',
+                'تیر',
+                'مرداد',
+                'شهریور',
+                'مهر',
+                'آبان',
+                'آذر',
+                'دی',
+                'بهمن',
+                'اسفند'
+              ];
+              final monthLength =
+                  Jalali(monthDate.year, monthDate.month, 1).monthLength;
+              final activeDate = _selectedTransactionDate == null
+                  ? null
+                  : Jalali.fromDateTime(_selectedTransactionDate!);
+              final weekDays = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
               return Card(
                 margin: const EdgeInsets.only(bottom: 10),
                 clipBehavior: Clip.antiAlias,
@@ -1272,72 +1344,128 @@ class _DarmaHomeState extends State<DarmaHome> {
                   padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
                   child: Column(
                     children: [
-                      Row(children:[
+                      Row(children: [
                         IconButton(
-                          visualDensity:VisualDensity.compact,
-                          onPressed:()=>setState(()=>_transactionMonthOffset--),
-                          icon:const Icon(Icons.chevron_right,size:20),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () =>
+                              setState(() => _transactionMonthOffset--),
+                          icon: const Icon(Icons.chevron_right, size: 20),
                         ),
-                        Expanded(child:Center(child:Text(
-                          '${monthNames[monthDate.month-1]} ${_digits(monthDate.year.toString())}',
-                          style:const TextStyle(fontSize:12,fontWeight:FontWeight.w800),
+                        Expanded(
+                            child: Center(
+                                child: Text(
+                          '${monthNames[monthDate.month - 1]} ${_digits(monthDate.year.toString())}',
+                          style: const TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.w800),
                         ))),
-                        if(_selectedTransactionDate!=null)
+                        if (_selectedTransactionDate != null)
                           IconButton(
-                            tooltip:'حذف فیلتر',
-                            visualDensity:VisualDensity.compact,
-                            onPressed:()=>setState(()=>_selectedTransactionDate=null),
-                            icon:const Icon(Icons.close,size:18),
+                            tooltip: 'حذف فیلتر',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () =>
+                                setState(() => _selectedTransactionDate = null),
+                            icon: const Icon(Icons.close, size: 18),
                           ),
                         IconButton(
-                          visualDensity:VisualDensity.compact,
-                          onPressed:()=>setState(()=>_transactionMonthOffset++),
-                          icon:const Icon(Icons.chevron_left,size:20),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () =>
+                              setState(() => _transactionMonthOffset++),
+                          icon: const Icon(Icons.chevron_left, size: 20),
                         ),
                       ]),
                       SizedBox(
-                        height:66,
-                        child:ListView.separated(
-                          scrollDirection:Axis.horizontal,
-                          itemCount:monthLength+1,
-                          separatorBuilder:(_,__)=>const SizedBox(width:5),
-                          itemBuilder:(context,dayIndex){
-                            if(dayIndex==0){
-                              final selected=_selectedTransactionDate==null;
+                        height: 66,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: monthLength + 1,
+                          separatorBuilder: (_, __) => const SizedBox(width: 5),
+                          itemBuilder: (context, dayIndex) {
+                            if (dayIndex == 0) {
+                              final selected = _selectedTransactionDate == null;
                               return InkWell(
-                                borderRadius:BorderRadius.circular(13),
-                                onTap:()=>setState(()=>_selectedTransactionDate=null),
-                                child:Container(
-                                  width:48,
-                                  decoration:BoxDecoration(
-                                    color:selected?Theme.of(context).colorScheme.primary.withValues(alpha:.18):null,
-                                    borderRadius:BorderRadius.circular(13),
-                                    border:Border.all(color:selected?Theme.of(context).colorScheme.primary:Theme.of(context).colorScheme.outline.withValues(alpha:.35)),
+                                borderRadius: BorderRadius.circular(13),
+                                onTap: () => setState(
+                                    () => _selectedTransactionDate = null),
+                                child: Container(
+                                  width: 48,
+                                  decoration: BoxDecoration(
+                                    color: selected
+                                        ? Theme.of(context)
+                                            .colorScheme
+                                            .primary
+                                            .withValues(alpha: .18)
+                                        : null,
+                                    borderRadius: BorderRadius.circular(13),
+                                    border: Border.all(
+                                        color: selected
+                                            ? Theme.of(context)
+                                                .colorScheme
+                                                .primary
+                                            : Theme.of(context)
+                                                .colorScheme
+                                                .outline
+                                                .withValues(alpha: .35)),
                                   ),
-                                  child:const Center(child:Text('همه',style:TextStyle(fontSize:10,fontWeight:FontWeight.w700))),
+                                  child: const Center(
+                                      child: Text('همه',
+                                          style: TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w700))),
                                 ),
                               );
                             }
-                            final day=dayIndex;
-                            final date=Jalali(monthDate.year,monthDate.month,day);
-                            final selected=activeDate!=null&&activeDate.year==date.year&&activeDate.month==date.month&&activeDate.day==day;
-                            final weekday=date.toDateTime().weekday;
+                            final day = dayIndex;
+                            final date =
+                                Jalali(monthDate.year, monthDate.month, day);
+                            final selected = activeDate != null &&
+                                activeDate.year == date.year &&
+                                activeDate.month == date.month &&
+                                activeDate.day == day;
+                            final weekday = date.toDateTime().weekday;
                             return InkWell(
-                              borderRadius:BorderRadius.circular(13),
-                              onTap:()=>setState(()=>_selectedTransactionDate=date.toDateTime()),
-                              child:Container(
-                                width:42,
-                                decoration:BoxDecoration(
-                                  color:selected?Theme.of(context).colorScheme.primary:null,
-                                  borderRadius:BorderRadius.circular(13),
-                                  border:Border.all(color:selected?Theme.of(context).colorScheme.primary:Theme.of(context).colorScheme.outline.withValues(alpha:.35)),
+                              borderRadius: BorderRadius.circular(13),
+                              onTap: () => setState(() =>
+                                  _selectedTransactionDate = date.toDateTime()),
+                              child: Container(
+                                width: 42,
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? Theme.of(context).colorScheme.primary
+                                      : null,
+                                  borderRadius: BorderRadius.circular(13),
+                                  border: Border.all(
+                                      color: selected
+                                          ? Theme.of(context)
+                                              .colorScheme
+                                              .primary
+                                          : Theme.of(context)
+                                              .colorScheme
+                                              .outline
+                                              .withValues(alpha: .35)),
                                 ),
-                                child:Column(
-                                  mainAxisAlignment:MainAxisAlignment.center,
-                                  children:[
-                                    Text(weekDays[weekday%7],style:TextStyle(fontSize:9,color:selected?Theme.of(context).colorScheme.onPrimary:Theme.of(context).colorScheme.onSurfaceVariant)),
-                                    const SizedBox(height:5),
-                                    Text(_digits(day.toString()),style:TextStyle(fontSize:12,fontWeight:FontWeight.w800,color:selected?Theme.of(context).colorScheme.onPrimary:null)),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(weekDays[weekday % 7],
+                                        style: TextStyle(
+                                            fontSize: 9,
+                                            color: selected
+                                                ? Theme.of(context)
+                                                    .colorScheme
+                                                    .onPrimary
+                                                : Theme.of(context)
+                                                    .colorScheme
+                                                    .onSurfaceVariant)),
+                                    const SizedBox(height: 5),
+                                    Text(_digits(day.toString()),
+                                        style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                            color: selected
+                                                ? Theme.of(context)
+                                                    .colorScheme
+                                                    .onPrimary
+                                                : null)),
                                   ],
                                 ),
                               ),
@@ -1345,14 +1473,54 @@ class _DarmaHomeState extends State<DarmaHome> {
                           },
                         ),
                       ),
-                      if(_selectedTransactionDate!=null)
+                      if (_selectedTransactionDate != null)
                         Padding(
-                          padding:const EdgeInsets.only(top:5),
-                          child:Text('تراکنش‌های روز ${_jalaliDateLabel(_selectedTransactionDate!)}',
-                            style:TextStyle(fontSize:9,color:Theme.of(context).colorScheme.primary,fontWeight:FontWeight.w700)),
+                          padding: const EdgeInsets.only(top: 5),
+                          child: Text(
+                              'تراکنش‌های روز ${_jalaliDateLabel(_selectedTransactionDate!)}',
+                              style: TextStyle(
+                                  fontSize: 9,
+                                  color: Theme.of(context).colorScheme.primary,
+                                  fontWeight: FontWeight.w700)),
                         ),
                     ],
                   ),
+                ),
+              );
+            }
+            if (index == 2) {
+              final latest = [..._transactions]..sort((a, b) {
+                  final ad =
+                      DateTime.tryParse(a['created_at']?.toString() ?? '') ??
+                          DateTime(1970);
+                  final bd =
+                      DateTime.tryParse(b['created_at']?.toString() ?? '') ??
+                          DateTime(1970);
+                  final byDate = bd.compareTo(ad);
+                  return byDate != 0
+                      ? byDate
+                      : ((b['id'] as num?)?.toInt() ?? 0)
+                          .compareTo((a['id'] as num?)?.toInt() ?? 0);
+                });
+              final latestTen = latest.take(10).toList();
+              return Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: Column(
+                  children: [
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.history_rounded),
+                      title: const Text('۱۰ تراکنش اخیر',
+                          style: TextStyle(fontWeight: FontWeight.w900)),
+                      trailing: Icon(_showRecentTenTransactions
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded),
+                      onTap: () => setState(() => _showRecentTenTransactions =
+                          !_showRecentTenTransactions),
+                    ),
+                    if (_showRecentTenTransactions)
+                      ...latestTen.map(_recentTile),
+                  ],
                 ),
               );
             }
@@ -1366,24 +1534,37 @@ class _DarmaHomeState extends State<DarmaHome> {
                 ),
               );
             }
-            final transaction = _visibleTransactions[index - 2];
+            final transaction = _visibleTransactions[index - 3];
             final kind = transaction['kind'] as String;
-            final special = (transaction['transaction_type'] as String? ?? 'standard') != 'standard';
+            final special =
+                (transaction['transaction_type'] as String? ?? 'standard') !=
+                    'standard';
             final income = kind == 'income';
             final transfer = kind == 'transfer';
             final specialLabel = kind == 'bank_reconciliation'
                 ? ((transaction['bank_difference'] as num?)?.toInt() ?? 0) > 0
                     ? 'اضافه موجودی'
                     : 'کسر موجودی'
-                : kind == 'receivable' ? 'ثبت طلب' :
-                kind == 'payable' ? 'ثبت بدهی' :
-                kind == 'receivable_settlement' ? 'دریافت طلب' :
-                kind == 'payable_settlement' ? 'پرداخت بدهی' :
-                kind == 'person_receipt' ? 'دریافت از شخص' :
-                kind == 'person_payment' ? 'پرداخت به شخص' :
-                kind == 'person_opening' ? 'مانده افتتاحیه شخص' :
-        kind == 'credit_purchase' ? 'ثبت خرید اعتباری' :
-        kind == 'credit_purchase_payment' ? 'پرداخت خرید اعتباری' : 'عملیات طرف‌حساب';
+                : kind == 'receivable'
+                    ? 'ثبت طلب'
+                    : kind == 'payable'
+                        ? 'ثبت بدهی'
+                        : kind == 'receivable_settlement'
+                            ? 'دریافت طلب'
+                            : kind == 'payable_settlement'
+                                ? 'پرداخت بدهی'
+                                : kind == 'person_receipt'
+                                    ? 'دریافت از شخص'
+                                    : kind == 'person_payment'
+                                        ? 'پرداخت به شخص'
+                                        : kind == 'person_opening'
+                                            ? 'مانده افتتاحیه شخص'
+                                            : kind == 'credit_purchase'
+                                                ? 'ثبت خرید اعتباری'
+                                                : kind ==
+                                                        'credit_purchase_payment'
+                                                    ? 'پرداخت خرید اعتباری'
+                                                    : 'عملیات طرف‌حساب';
             final fee = (transaction['fee'] as num?)?.toInt() ?? 0;
             final date = _transactionDateText(transaction['created_at']);
             final dateLabel = date.isNotEmpty ? ' • $date' : '';
@@ -1394,24 +1575,24 @@ class _DarmaHomeState extends State<DarmaHome> {
                 : special
                     ? '$specialLabel$dateLabel\n${_moneyText((transaction['amount'] as num).toInt())} ریال'
                     : transfer
-                    ? 'انتقال وجه$dateLabel\n'
-                        '${transaction['from_account_name'] ?? 'مبدأ'} ← ${transaction['to_account_name'] ?? 'مقصد'}\n'
-                        '${_moneyText((transaction['amount'] as num).toInt())} ریال'
-                        '${fee > 0 ? ' • کارمزد: ${_moneyText(fee)} ریال' : ''}'
-                    : '${income ? 'دریافت' : 'پرداخت'}$dateLabel • '
-                        '${transaction['parent_name'] ?? transaction['category_name']}\n'
-                        'حساب: ${transaction['financial_account_name'] ?? 'کیف پول نقدی'}\n'
-                        '${_moneyText((transaction['amount'] as num).toInt())} ریال'
-                        '${fee > 0 ? ' • کارمزد: ${_moneyText(fee)} ریال' : ''}';
+                        ? 'انتقال وجه$dateLabel\n'
+                            '${transaction['from_account_name'] ?? 'مبدأ'} ← ${transaction['to_account_name'] ?? 'مقصد'}\n'
+                            '${_moneyText((transaction['amount'] as num).toInt())} ریال'
+                            '${fee > 0 ? ' • کارمزد: ${_moneyText(fee)} ریال' : ''}'
+                        : '${income ? 'دریافت' : 'پرداخت'}$dateLabel • '
+                            '${transaction['parent_name'] ?? transaction['category_name']}\n'
+                            'حساب: ${transaction['financial_account_name'] ?? 'کیف پول نقدی'}\n'
+                            '${_moneyText((transaction['amount'] as num).toInt())} ریال'
+                            '${fee > 0 ? ' • کارمزد: ${_moneyText(fee)} ریال' : ''}';
             final transactionColor = kind == 'bank_reconciliation'
                 ? ((transaction['bank_difference'] as num?)?.toInt() ?? 0) > 0
                     ? const Color(0xFF35B78A)
                     : const Color(0xFFE16B70)
                 : special || transfer
                     ? const Color(0xFFD69B45)
-                : income
-                    ? const Color(0xFF35B78A)
-                    : const Color(0xFFE16B70);
+                    : income
+                        ? const Color(0xFF35B78A)
+                        : const Color(0xFFE16B70);
             return Card(
               clipBehavior: Clip.antiAlias,
               margin: const EdgeInsets.only(bottom: 7),
@@ -1428,19 +1609,24 @@ class _DarmaHomeState extends State<DarmaHome> {
                 child: ListTile(
                   contentPadding:
                       const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
-                  onTap: special ? null : transfer
-                      ? () => _newTransfer(existing: transaction)
-                      : () => _newTransaction(existing: transaction),
+                  onTap: special
+                      ? null
+                      : transfer
+                          ? () => _newTransfer(existing: transaction)
+                          : () => _newTransaction(existing: transaction),
                   leading: CircleAvatar(
                     radius: 17,
                     backgroundColor: transactionColor.withValues(alpha: 0.14),
                     child: Icon(
-                      kind == 'bank_reconciliation' ? Icons.compare_arrows_rounded
-                          : special ? Icons.receipt_long_rounded : transfer
-                          ? Icons.sync_alt
-                          : income
-                              ? Icons.south_west
-                              : Icons.north_east,
+                      kind == 'bank_reconciliation'
+                          ? Icons.compare_arrows_rounded
+                          : special
+                              ? Icons.receipt_long_rounded
+                              : transfer
+                                  ? Icons.sync_alt
+                                  : income
+                                      ? Icons.south_west
+                                      : Icons.north_east,
                       color: transactionColor,
                     ),
                   ),
@@ -1448,52 +1634,57 @@ class _DarmaHomeState extends State<DarmaHome> {
                     kind == 'bank_reconciliation'
                         ? '$specialLabel • ${transaction['bank_account_name'] ?? 'حساب بانکی'}'
                         : transaction['title'] as String,
-                    style: const TextStyle(fontWeight: FontWeight.w700,fontSize:12),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w700, fontSize: 12),
                   ),
-                  subtitle: Text(subtitle,style:const TextStyle(fontSize:10,height:1.25)),
-                  trailing: special ? null : PopupMenuButton<String>(
-                    onSelected: (value) async {
-                      if (value == 'edit') {
-                        if (transfer) {
-                          await _newTransfer(existing: transaction);
-                        } else {
-                          await _newTransaction(existing: transaction);
-                        }
-                      } else if (value == 'delete') {
-                        final confirm = await showDialog<bool>(
-                          context: context,
-                          builder: (dialogContext) => AlertDialog(
-                            title: const Text('حذف تراکنش'),
-                            content: Text(
-                                'تراکنش «${transaction['title']}» حذف شود؟ این عملیات قابل بازگشت نیست.'),
-                            actions: [
-                              TextButton(
-                                  onPressed: () =>
-                                      Navigator.pop(dialogContext, false),
-                                  child: const Text('انصراف')),
-                              FilledButton.tonal(
-                                  onPressed: () =>
-                                      Navigator.pop(dialogContext, true),
-                                  child: const Text('حذف')),
-                            ],
-                          ),
-                        );
-                        if (confirm == true) {
-                          try {
-                            await DarmaDatabase.instance
-                                .deleteTransaction(transaction['id'] as int);
-                            await _refresh();
-                          } catch (error) {
-                            _notice(error.toString());
-                          }
-                        }
-                      }
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'edit', child: Text('ویرایش')),
-                      PopupMenuItem(value: 'delete', child: Text('حذف')),
-                    ],
-                  ),
+                  subtitle: Text(subtitle,
+                      style: const TextStyle(fontSize: 10, height: 1.25)),
+                  trailing: special
+                      ? null
+                      : PopupMenuButton<String>(
+                          onSelected: (value) async {
+                            if (value == 'edit') {
+                              if (transfer) {
+                                await _newTransfer(existing: transaction);
+                              } else {
+                                await _newTransaction(existing: transaction);
+                              }
+                            } else if (value == 'delete') {
+                              final confirm = await showDialog<bool>(
+                                context: context,
+                                builder: (dialogContext) => AlertDialog(
+                                  title: const Text('حذف تراکنش'),
+                                  content: Text(
+                                      'تراکنش «${transaction['title']}» حذف شود؟ این عملیات قابل بازگشت نیست.'),
+                                  actions: [
+                                    TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(dialogContext, false),
+                                        child: const Text('انصراف')),
+                                    FilledButton.tonal(
+                                        onPressed: () =>
+                                            Navigator.pop(dialogContext, true),
+                                        child: const Text('حذف')),
+                                  ],
+                                ),
+                              );
+                              if (confirm == true) {
+                                try {
+                                  await DarmaDatabase.instance
+                                      .deleteTransaction(
+                                          transaction['id'] as int);
+                                  await _refresh();
+                                } catch (error) {
+                                  _notice(error.toString());
+                                }
+                              }
+                            }
+                          },
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(value: 'edit', child: Text('ویرایش')),
+                            PopupMenuItem(value: 'delete', child: Text('حذف')),
+                          ],
+                        ),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16)),
                 ),
@@ -1621,18 +1812,10 @@ class _DarmaHomeState extends State<DarmaHome> {
           title: 'وام‌ها و تعهدات',
           subtitle: 'وام‌های دریافتی و پرداخت‌های اقساطی',
           children: [
-            _moreMenuItem(
-                'وام‌های دریافتی',
-                'اصل بدهی، مانده و اقساط',
-                Icons.savings_outlined,
-                true,
-                _openLoans),
-            _moreMenuItem(
-                'اقساط و سررسیدها',
-                'برنامه پرداخت و یادآوری سررسید',
-                Icons.event_repeat_rounded,
-                true,
-                _openLoans),
+            _moreMenuItem('وام‌های دریافتی', 'اصل بدهی، مانده و اقساط',
+                Icons.savings_outlined, true, _openLoans),
+            _moreMenuItem('اقساط و سررسیدها', 'برنامه پرداخت و یادآوری سررسید',
+                Icons.event_repeat_rounded, true, _openLoans),
           ],
         ),
         _moreMenuGroup(
@@ -1647,18 +1830,10 @@ class _DarmaHomeState extends State<DarmaHome> {
                 Icons.add_shopping_cart_outlined,
                 true,
                 _openCreditPurchases),
-            _moreMenuItem(
-                'پلتفرم‌های اعتباری',
-                'تارا، دیجی‌پی و سایر سرویس‌ها',
-                Icons.credit_score_outlined,
-                true,
-                _openCreditPurchases),
-            _moreMenuItem(
-                'اقساط خریدها',
-                'مبالغ پرداخت‌شده، مانده و سررسیدها',
-                Icons.receipt_long_outlined,
-                true,
-                _openCreditPurchases),
+            _moreMenuItem('پلتفرم‌های اعتباری', 'تارا، دیجی‌پی و سایر سرویس‌ها',
+                Icons.credit_score_outlined, true, _openCreditPurchases),
+            _moreMenuItem('اقساط خریدها', 'مبالغ پرداخت‌شده، مانده و سررسیدها',
+                Icons.receipt_long_outlined, true, _openCreditPurchases),
           ],
         ),
         _moreMenuGroup(
@@ -1667,18 +1842,10 @@ class _DarmaHomeState extends State<DarmaHome> {
           title: 'اشخاص',
           subtitle: 'ثبت اشخاص حقیقی و مشاهده مانده و گردش حساب',
           children: [
-            _moreMenuItem(
-                'فهرست اشخاص',
-                'مدیریت افراد و طرف‌حساب‌ها',
-                Icons.people_outline_rounded,
-                true,
-                _openPeople),
-            _moreMenuItem(
-                'مانده طلب و بدهی',
-                'نمای خالص و جزئیات گردش اشخاص',
-                Icons.compare_arrows_rounded,
-                true,
-                _openPeople),
+            _moreMenuItem('فهرست اشخاص', 'مدیریت افراد و طرف‌حساب‌ها',
+                Icons.people_outline_rounded, true, _openPeople),
+            _moreMenuItem('مانده طلب و بدهی', 'نمای خالص و جزئیات گردش اشخاص',
+                Icons.compare_arrows_rounded, true, _openPeople),
           ],
         ),
         const SizedBox(height: 20),
@@ -1696,12 +1863,8 @@ class _DarmaHomeState extends State<DarmaHome> {
                 Icons.calendar_view_month_rounded,
                 true,
                 _openBudgets),
-            _moreMenuItem(
-                'عملکرد بودجه',
-                'مقایسه هزینه واقعی با بودجه',
-                Icons.query_stats_rounded,
-                true,
-                _openBudgets),
+            _moreMenuItem('عملکرد بودجه', 'مقایسه هزینه واقعی با بودجه',
+                Icons.query_stats_rounded, true, _openBudgets),
           ],
         ),
         _moreMenuGroup(
@@ -1712,12 +1875,8 @@ class _DarmaHomeState extends State<DarmaHome> {
           children: [
             _moreMenuItem('هدف جدید', 'تعریف مبلغ، مهلت و حساب پس‌انداز',
                 Icons.add_task_rounded, true, _openFinancialGoals),
-            _moreMenuItem(
-                'پیشرفت اهداف',
-                'مشاهده درصد تحقق و مانده هر هدف',
-                Icons.track_changes_rounded,
-                true,
-                _openFinancialGoals),
+            _moreMenuItem('پیشرفت اهداف', 'مشاهده درصد تحقق و مانده هر هدف',
+                Icons.track_changes_rounded, true, _openFinancialGoals),
           ],
         ),
         const SizedBox(height: 20),
@@ -1776,12 +1935,11 @@ class _DarmaHomeState extends State<DarmaHome> {
                 'پشتیبان‌گیری و بازیابی',
                 'ذخیره امن اطلاعات و بازیابی نسخه پشتیبان',
                 Icons.backup_outlined,
-                true,
-                () async {
-                  await Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => const BackupRestorePage()));
-                  await _refresh();
-                }),
+                true, () async {
+              await Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const BackupRestorePage()));
+              await _refresh();
+            }),
           ],
         ),
         const SizedBox(height: 18),
@@ -2136,32 +2294,54 @@ class _DarmaHomeState extends State<DarmaHome> {
                 const Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: Text('ثبت تراکنش جدید',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                      style:
+                          TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
                 ),
                 const SizedBox(height: 10),
                 ListTile(
                   leading: const CircleAvatar(
-                    child: Icon(Icons.north_east_rounded, color: Color(0xFFE16B70)),
+                    child: Icon(Icons.north_east_rounded,
+                        color: Color(0xFFE16B70)),
                   ),
                   title: const Text('پرداخت'),
-                  subtitle: const Text('ثبت هزینه و خروج وجه از حساب'),
                   onTap: () => Navigator.pop(sheetContext, 'expense'),
                 ),
                 ListTile(
                   leading: const CircleAvatar(
-                    child: Icon(Icons.south_west_rounded, color: Color(0xFF35B78A)),
+                    child: Icon(Icons.south_west_rounded,
+                        color: Color(0xFF35B78A)),
                   ),
                   title: const Text('دریافت'),
-                  subtitle: const Text('ثبت درآمد و ورود وجه به حساب'),
                   onTap: () => Navigator.pop(sheetContext, 'income'),
                 ),
                 ListTile(
                   leading: const CircleAvatar(
-                    child: Icon(Icons.swap_horiz_rounded, color: Color(0xFFD69B45)),
+                    child: Icon(Icons.account_balance_rounded),
                   ),
-                  title: const Text('انتقال بین حساب‌ها'),
-                  subtitle: const Text('جابجایی وجه میان حساب‌های خودتان'),
+                  title: const Text('دریافت وام'),
+                  onTap: () => Navigator.pop(sheetContext, 'loan'),
+                ),
+                ListTile(
+                  leading: const CircleAvatar(
+                    child: Icon(Icons.credit_card_rounded),
+                  ),
+                  title: const Text('خرید اعتباری'),
+                  onTap: () => Navigator.pop(sheetContext, 'credit'),
+                ),
+                ListTile(
+                  leading: const CircleAvatar(
+                    child: Icon(Icons.swap_horiz_rounded,
+                        color: Color(0xFFD69B45)),
+                  ),
+                  title: const Text('انتقال موجودی'),
                   onTap: () => Navigator.pop(sheetContext, 'transfer'),
+                ),
+                ListTile(
+                  leading: const CircleAvatar(
+                    child: Icon(Icons.compare_arrows_rounded),
+                  ),
+                  title: const Text('مغایرت موجودی'),
+                  onTap: () => Navigator.pop(sheetContext, 'reconciliation'),
                 ),
               ],
             ),
@@ -2170,10 +2350,21 @@ class _DarmaHomeState extends State<DarmaHome> {
       ),
     );
     if (!mounted || action == null) return;
-    if (action == 'transfer') {
-      await _newTransfer();
-    } else {
-      await _newTransaction(kind: action);
+    switch (action) {
+      case 'transfer':
+        await _newTransfer();
+        break;
+      case 'loan':
+        await _openLoans();
+        break;
+      case 'credit':
+        await _openCreditPurchases();
+        break;
+      case 'reconciliation':
+        await _openBalanceReconciliation();
+        break;
+      default:
+        await _newTransaction(kind: action);
     }
   }
 
@@ -2214,6 +2405,7 @@ class _DarmaHomeState extends State<DarmaHome> {
         transactionDate.year, transactionDate.month, transactionDate.day, 12);
     var isSaving = false;
 
+    if (!mounted) return;
     final result = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -2270,17 +2462,25 @@ class _DarmaHomeState extends State<DarmaHome> {
                         });
                       },
                     ),
-                    if (assets.firstWhere((a) => a['id'] == fromId)['linked_goal_title'] != null)
+                    if (assets.firstWhere(
+                            (a) => a['id'] == fromId)['linked_goal_title'] !=
+                        null)
                       Card(
-                        color: Theme.of(ctx).colorScheme.errorContainer.withValues(alpha: .35),
+                        color: Theme.of(ctx)
+                            .colorScheme
+                            .errorContainer
+                            .withValues(alpha: .35),
                         child: Padding(
                           padding: const EdgeInsets.all(12),
                           child: Row(children: [
-                            Icon(Icons.shield_outlined, color: Theme.of(ctx).colorScheme.error),
+                            Icon(Icons.shield_outlined,
+                                color: Theme.of(ctx).colorScheme.error),
                             const SizedBox(width: 9),
-                            Expanded(child: Text(
+                            Expanded(
+                                child: Text(
                               'این حساب به هدف «${assets.firstWhere((a) => a['id'] == fromId)['linked_goal_title']}» متصل است. انتقال از آن، برداشت از هدف محسوب و در تاریخچه ثبت می‌شود.',
-                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                              style: const TextStyle(
+                                  fontSize: 11, fontWeight: FontWeight.w700),
                             )),
                           ]),
                         ),
@@ -2300,9 +2500,7 @@ class _DarmaHomeState extends State<DarmaHome> {
                         labelText: 'شرح انتقال',
                         border: OutlineInputBorder(),
                       ),
-                      validator: (v) => (v == null || v.trim().isEmpty)
-                          ? 'شرح را وارد کنید'
-                          : null,
+                      validator: (_) => null,
                     ),
                     const SizedBox(height: 12),
                     AmountCalculatorField(
@@ -2327,10 +2525,14 @@ class _DarmaHomeState extends State<DarmaHome> {
                       onPressed: isSaving
                           ? null
                           : () async {
-                              if (isSaving || !formKey.currentState!.validate())
+                              if (isSaving ||
+                                  !formKey.currentState!.validate()) {
                                 return;
-                              final linkedGoalTitle = await DarmaDatabase.instance
+                              }
+                              final linkedGoalTitle = await DarmaDatabase
+                                  .instance
                                   .getFinancialGoalTitleForAccount(fromId);
+                              if (!ctx.mounted) return;
                               if (linkedGoalTitle != null) {
                                 final approved = await showDialog<bool>(
                                   context: ctx,
@@ -2341,12 +2543,15 @@ class _DarmaHomeState extends State<DarmaHome> {
                                     ),
                                     actions: [
                                       TextButton(
-                                        onPressed: () => Navigator.pop(dialogContext, false),
+                                        onPressed: () =>
+                                            Navigator.pop(dialogContext, false),
                                         child: const Text('انصراف'),
                                       ),
                                       FilledButton(
-                                        onPressed: () => Navigator.pop(dialogContext, true),
-                                        child: const Text('تأیید برداشت و انتقال'),
+                                        onPressed: () =>
+                                            Navigator.pop(dialogContext, true),
+                                        child:
+                                            const Text('تأیید برداشت و انتقال'),
                                       ),
                                     ],
                                   ),
@@ -2497,6 +2702,7 @@ class _DarmaHomeState extends State<DarmaHome> {
     var entryMode = 'standard';
     final people = await DarmaDatabase.instance.getPeople();
     int? selectedPersonId = people.isEmpty ? null : people.first['id'] as int;
+    if (!mounted) return;
 
     final result = await showModalBottomSheet<bool>(
       context: context,
@@ -2580,14 +2786,16 @@ class _DarmaHomeState extends State<DarmaHome> {
                             ButtonSegment(
                               value: 'person',
                               label: Text(selected == 'income'
-                                  ? 'دریافت از شخص' : 'پرداخت به شخص'),
+                                  ? 'دریافت از شخص'
+                                  : 'پرداخت به شخص'),
                               icon: const Icon(Icons.people_alt_outlined),
                             ),
                           ],
                           selected: {entryMode},
                           onSelectionChanged: (values) {
                             if (values.first == 'person' && people.isEmpty) {
-                              _notice('ابتدا از بخش اشخاص، یک شخص فعال تعریف کنید.');
+                              _notice(
+                                  'ابتدا از بخش اشخاص، یک شخص فعال تعریف کنید.');
                               return;
                             }
                             setSheet(() => entryMode = values.first);
@@ -2617,7 +2825,7 @@ class _DarmaHomeState extends State<DarmaHome> {
                         const SizedBox(height: 14),
                         DropdownButtonFormField<int>(
                           key: ValueKey('person-$selectedPersonId'),
-                          value: selectedPersonId,
+                          initialValue: selectedPersonId,
                           isExpanded: true,
                           decoration: InputDecoration(
                             labelText: 'شخص',
@@ -2626,72 +2834,75 @@ class _DarmaHomeState extends State<DarmaHome> {
                                 : 'پرداخت به شخص، طلب ما از او را افزایش می‌دهد.',
                             border: const OutlineInputBorder(),
                           ),
-                          items: people.map((person) => DropdownMenuItem<int>(
-                            value: person['id'] as int,
-                            child: Text(person['full_name'] as String,
-                                overflow: TextOverflow.ellipsis),
-                          )).toList(),
+                          items: people
+                              .map((person) => DropdownMenuItem<int>(
+                                    value: person['id'] as int,
+                                    child: Text(person['full_name'] as String,
+                                        overflow: TextOverflow.ellipsis),
+                                  ))
+                              .toList(),
                           onChanged: (value) =>
                               setSheet(() => selectedPersonId = value),
                           validator: (value) =>
                               entryMode == 'person' && value == null
-                                  ? 'شخص را انتخاب کنید' : null,
+                                  ? 'شخص را انتخاب کنید'
+                                  : null,
                         ),
                       ],
                       if (entryMode == 'standard') ...[
                         const SizedBox(height: 14),
-                      DropdownButtonFormField<int>(
-                        key: ValueKey('main-$selectedMainId'),
-                        value: selectedMainId,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                            labelText: 'حساب معین',
-                            border: OutlineInputBorder()),
-                        items: mains
-                            .map((a) => DropdownMenuItem<int>(
-                                  value: a['id'] as int,
-                                  child: Text(a['name'] as String,
-                                      overflow: TextOverflow.ellipsis),
-                                ))
-                            .toList(),
-                        onChanged: (value) {
-                          if (value == null) return;
-                          setSheet(() {
-                            selectedMainId = value;
-                            final nextDetails = detailsFor(value);
-                            selectedDetailId = nextDetails.isEmpty
-                                ? null
-                                : nextDetails.first['id'] as int;
-                          });
-                        },
-                        validator: (_) => selectedMainId > 0
-                            ? null
-                            : 'حساب معین را انتخاب کنید',
-                      ),
-                      if (details.isNotEmpty) ...[
-                        const SizedBox(height: 12),
                         DropdownButtonFormField<int>(
-                          key: ValueKey(
-                              'detail-$selectedMainId-$selectedDetailId'),
-                          value: selectedDetailId,
+                          key: ValueKey('main-$selectedMainId'),
+                          initialValue: selectedMainId,
                           isExpanded: true,
                           decoration: const InputDecoration(
-                              labelText: 'حساب تفصیلی',
+                              labelText: 'حساب معین',
                               border: OutlineInputBorder()),
-                          items: details
+                          items: mains
                               .map((a) => DropdownMenuItem<int>(
                                     value: a['id'] as int,
                                     child: Text(a['name'] as String,
                                         overflow: TextOverflow.ellipsis),
                                   ))
                               .toList(),
-                          onChanged: (value) =>
-                              setSheet(() => selectedDetailId = value),
-                          validator: (value) => value == null
-                              ? 'حساب تفصیلی را انتخاب کنید'
-                              : null,
+                          onChanged: (value) {
+                            if (value == null) return;
+                            setSheet(() {
+                              selectedMainId = value;
+                              final nextDetails = detailsFor(value);
+                              selectedDetailId = nextDetails.isEmpty
+                                  ? null
+                                  : nextDetails.first['id'] as int;
+                            });
+                          },
+                          validator: (_) => selectedMainId > 0
+                              ? null
+                              : 'حساب معین را انتخاب کنید',
                         ),
-                      ],
+                        if (details.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          DropdownButtonFormField<int>(
+                            key: ValueKey(
+                                'detail-$selectedMainId-$selectedDetailId'),
+                            initialValue: selectedDetailId,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                                labelText: 'حساب تفصیلی',
+                                border: OutlineInputBorder()),
+                            items: details
+                                .map((a) => DropdownMenuItem<int>(
+                                      value: a['id'] as int,
+                                      child: Text(a['name'] as String,
+                                          overflow: TextOverflow.ellipsis),
+                                    ))
+                                .toList(),
+                            onChanged: (value) =>
+                                setSheet(() => selectedDetailId = value),
+                            validator: (value) => value == null
+                                ? 'حساب تفصیلی را انتخاب کنید'
+                                : null,
+                          ),
+                        ],
                       ],
                       const SizedBox(height: 12),
                       TextFormField(
@@ -2701,11 +2912,7 @@ class _DarmaHomeState extends State<DarmaHome> {
                                 ? 'شرح یا یادداشت (اختیاری)'
                                 : 'شرح تراکنش',
                             border: const OutlineInputBorder()),
-                        validator: (v) => entryMode == 'person'
-                            ? null
-                            : (v == null || v.trim().isEmpty)
-                                ? 'شرح را وارد کنید'
-                                : null,
+                        validator: (_) => null,
                       ),
                       const SizedBox(height: 12),
                       AmountCalculatorField(
@@ -2741,23 +2948,29 @@ class _DarmaHomeState extends State<DarmaHome> {
                                   return;
                                 }
                                 if (selected == 'expense') {
-                                  final linkedGoalTitle = await DarmaDatabase.instance
-                                      .getFinancialGoalTitleForAccount(selectedFinancialAccountId);
+                                  final linkedGoalTitle = await DarmaDatabase
+                                      .instance
+                                      .getFinancialGoalTitleForAccount(
+                                          selectedFinancialAccountId);
+                                  if (!ctx.mounted) return;
                                   if (linkedGoalTitle != null) {
                                     final approved = await showDialog<bool>(
                                       context: ctx,
                                       builder: (dialogContext) => AlertDialog(
-                                        title: const Text('تأیید برداشت از هدف'),
+                                        title:
+                                            const Text('تأیید برداشت از هدف'),
                                         content: Text(
                                           'حساب انتخاب‌شده به هدف «$linkedGoalTitle» متصل است. این پرداخت از موجودی هدف کم می‌کند و در تاریخچه برداشت ثبت می‌شود. ادامه می‌دهید؟',
                                         ),
                                         actions: [
                                           TextButton(
-                                            onPressed: () => Navigator.pop(dialogContext, false),
+                                            onPressed: () => Navigator.pop(
+                                                dialogContext, false),
                                             child: const Text('انصراف'),
                                           ),
                                           FilledButton(
-                                            onPressed: () => Navigator.pop(dialogContext, true),
+                                            onPressed: () => Navigator.pop(
+                                                dialogContext, true),
                                             child: const Text('تأیید برداشت'),
                                           ),
                                         ],
@@ -2773,12 +2986,15 @@ class _DarmaHomeState extends State<DarmaHome> {
                                         .addPersonCashTransaction(
                                       personId: selectedPersonId!,
                                       direction: selected == 'income'
-                                          ? 'receipt' : 'payment',
+                                          ? 'receipt'
+                                          : 'payment',
                                       amount: _parseAmount(amount.text),
-                                      financialAccountId: selectedFinancialAccountId,
+                                      financialAccountId:
+                                          selectedFinancialAccountId,
                                       transactionDate: transactionDate,
                                       note: title.text.trim().isEmpty
-                                          ? null : title.text.trim(),
+                                          ? null
+                                          : title.text.trim(),
                                     );
                                   } else {
                                     final feeValue = selected == 'expense'
@@ -2791,7 +3007,8 @@ class _DarmaHomeState extends State<DarmaHome> {
                                         amount: _parseAmount(amount.text),
                                         kind: selected,
                                         categoryAccountId: selectedCategoryId!,
-                                        financialAccountId: selectedFinancialAccountId,
+                                        financialAccountId:
+                                            selectedFinancialAccountId,
                                         fee: feeValue,
                                         transactionDate: transactionDate,
                                       );
@@ -2803,7 +3020,8 @@ class _DarmaHomeState extends State<DarmaHome> {
                                         amount: _parseAmount(amount.text),
                                         kind: selected,
                                         categoryAccountId: selectedCategoryId!,
-                                        financialAccountId: selectedFinancialAccountId,
+                                        financialAccountId:
+                                            selectedFinancialAccountId,
                                         fee: feeValue,
                                         transactionDate: transactionDate,
                                       );

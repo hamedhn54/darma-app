@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart';
-import 'package:sqflite_common/sqlite_api.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:darma/data/darma_database.dart';
 
@@ -61,13 +60,16 @@ void main() {
       final totals = (await db.rawQuery(
         'SELECT COALESCE(SUM(debit),0) AS debit, COALESCE(SUM(credit),0) AS credit FROM journal_entries WHERE transaction_id = ?',
         [document['id']],
-      )).single;
+      ))
+          .single;
       expect(totals['debit'], totals['credit']);
       expect((totals['debit'] as num).toInt(), greaterThan(0));
     }
   });
 
-  test('selected reconciliation date is preserved in history and accounting document', () async {
+  test(
+      'selected reconciliation date is preserved in history and accounting document',
+      () async {
     final selectedDate = DateTime(2026, 5, 12, 12);
     await database.reconcileBankBalance(
       accountId: bankAccountId,
@@ -84,7 +86,8 @@ void main() {
     expect(feed.first['recorded_at'], isNot(selectedDate.toIso8601String()));
   });
 
-  test('zero difference records a check without creating a journal document', () async {
+  test('zero difference records a check without creating a journal document',
+      () async {
     final difference = await database.reconcileBankBalance(
       accountId: bankAccountId,
       actualBalance: 100000,
@@ -112,7 +115,9 @@ void main() {
     await expectLater(database.deleteAccount(bankAccountId), throwsStateError);
   });
 
-  test('opening balance and account kind cannot be rewritten after ledger activity', () async {
+  test(
+      'opening balance and account kind cannot be rewritten after ledger activity',
+      () async {
     await database.reconcileBankBalance(
       accountId: bankAccountId,
       actualBalance: 110000,
@@ -161,8 +166,10 @@ void main() {
       throwsStateError,
     );
   });
-  test('version 6 database migrates through reconciliation and current schema', () async {
-    final path = 'bank_reconciliation_migration_${DateTime.now().microsecondsSinceEpoch}.db';
+  test('version 6 database migrates through reconciliation and current schema',
+      () async {
+    final path =
+        'bank_reconciliation_migration_${DateTime.now().microsecondsSinceEpoch}.db';
     final legacy = await databaseFactory.openDatabase(
       path,
       options: OpenDatabaseOptions(
@@ -231,5 +238,4 @@ void main() {
     expect(adjustment.single['is_system'], 1);
     await upgraded.close();
   });
-
 }

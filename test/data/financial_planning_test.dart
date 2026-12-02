@@ -16,7 +16,8 @@ void main() {
   });
 
   setUp(() async {
-    databasePath = 'financial_planning_${DateTime.now().microsecondsSinceEpoch}.db';
+    databasePath =
+        'financial_planning_${DateTime.now().microsecondsSinceEpoch}.db';
     db = DarmaDatabase.forTesting(databasePath: databasePath);
     final raw = await db.database;
     final assetRoot = Sqflite.firstIntValue(await raw.rawQuery(
@@ -48,7 +49,9 @@ void main() {
 
   tearDown(() async => db.close());
 
-  test('financial goal tracks linked asset balance without creating journal entries', () async {
+  test(
+      'financial goal tracks linked asset balance without creating journal entries',
+      () async {
     final raw = await db.database;
     final before = Sqflite.firstIntValue(await raw.rawQuery(
       'SELECT COUNT(*) FROM journal_transactions',
@@ -79,7 +82,9 @@ void main() {
     expect(after, before + 1);
   });
 
-  test('linked goals can be paused, resumed and completed; deletion protects remaining funds', () async {
+  test(
+      'linked goals can be paused, resumed and completed; deletion protects remaining funds',
+      () async {
     final id = await db.createFinancialGoal(
       title: 'خرید لپ‌تاپ',
       targetAmount: 800000,
@@ -100,7 +105,8 @@ void main() {
     await expectLater(db.deleteFinancialGoal(id), throwsA(isA<StateError>()));
   });
 
-  test('financial calendar combines transaction and counterparty due events', () async {
+  test('financial calendar combines transaction and counterparty due events',
+      () async {
     final personId = await db.createPerson(fullName: 'شخص تقویم');
     await db.createCounterpartyItem(
       personId: personId,
@@ -124,8 +130,15 @@ void main() {
       startDate: DateTime(2026, 12, 1),
       endDate: DateTime(2026, 12, 31),
     );
-    expect(events.any((e) => e['event_type'] == 'transaction' && e['title'] == 'هزینه تقویمی'), isTrue);
-    expect(events.any((e) => e['event_type'] == 'counterparty' && e['title'].toString().contains('طلب سررسیددار')), isTrue);
+    expect(
+        events.any((e) =>
+            e['event_type'] == 'transaction' && e['title'] == 'هزینه تقویمی'),
+        isTrue);
+    expect(
+        events.any((e) =>
+            e['event_type'] == 'counterparty' &&
+            e['title'].toString().contains('طلب سررسیددار')),
+        isTrue);
     expect(events, hasLength(3));
   });
 
@@ -143,31 +156,45 @@ void main() {
       startDate: DateTime(2026, 12, 1),
       endDate: DateTime(2027, 2, 28),
     );
-    expect(rows.where((r) => r['id'] == id).map((r) => (r['occurrence_date'] as String).substring(0,10)),
-      ['2026-12-01','2027-01-01','2027-02-01']);
+    expect(
+        rows
+            .where((r) => r['id'] == id)
+            .map((r) => (r['occurrence_date'] as String).substring(0, 10)),
+        ['2026-12-01', '2027-01-01', '2027-02-01']);
     await db.setPlannedFinancialEventStatus(id, 'completed');
-    expect(await db.getPlannedFinancialEvents(
-      startDate: DateTime(2026, 12, 1), endDate: DateTime(2027, 2, 28),
-    ), isEmpty);
+    expect(
+        await db.getPlannedFinancialEvents(
+          startDate: DateTime(2026, 12, 1),
+          endDate: DateTime(2027, 2, 28),
+        ),
+        isEmpty);
   });
 
-  test('cashflow forecast includes current liquid balances and planned events', () async {
+  test('cashflow forecast includes current liquid balances and planned events',
+      () async {
     final base = DateTime(2027, 1, 1);
     await db.createPlannedFinancialEvent(
-      title: 'دریافت حقوق', amount: 50000, direction: 'income',
+      title: 'دریافت حقوق',
+      amount: 50000,
+      direction: 'income',
       eventDate: base.add(const Duration(days: 5)),
     );
     await db.createPlannedFinancialEvent(
-      title: 'پرداخت قبض', amount: 30000, direction: 'expense',
+      title: 'پرداخت قبض',
+      amount: 30000,
+      direction: 'expense',
       eventDate: base.add(const Duration(days: 8)),
     );
-    final forecast = await db.getFinancialCashflowForecast(days: 30, fromDate: base);
+    final forecast =
+        await db.getFinancialCashflowForecast(days: 30, fromDate: base);
     expect(forecast['opening_balance'], 100000);
     expect(forecast['ending_balance'], 120000);
     expect((forecast['events'] as List).length, 2);
   });
 
-  test('goal funding and withdrawals are real transfers and every cash movement is tracked', () async {
+  test(
+      'goal funding and withdrawals are real transfers and every cash movement is tracked',
+      () async {
     final raw = await db.database;
     final assetRoot = Sqflite.firstIntValue(await raw.rawQuery(
       "SELECT id FROM accounts WHERE type='asset' AND parent_id IS NULL",
@@ -177,76 +204,105 @@ void main() {
       [assetRoot],
     ))!;
     final sourceId = await db.createAccount(
-      name:'حساب مبدأ تأمین',type:'asset',parentId:bankGroupId,
-      accountKind:'bank',bankName:'آزمایش',openingBalance:200000,
+      name: 'حساب مبدأ تأمین',
+      type: 'asset',
+      parentId: bankGroupId,
+      accountKind: 'bank',
+      bankName: 'آزمایش',
+      openingBalance: 200000,
     );
     final goalId = await db.createFinancialGoal(
-      title:'هدف متصل',targetAmount:300000,accountId:bankId,
+      title: 'هدف متصل',
+      targetAmount: 300000,
+      accountId: bankId,
     );
     await db.addTransfer(
-      title:'تأمین هدف',amount:90000,fromAccountId:sourceId,toAccountId:bankId,
-      transactionDate:DateTime(2026,12,2),
+      title: 'تأمین هدف',
+      amount: 90000,
+      fromAccountId: sourceId,
+      toAccountId: bankId,
+      transactionDate: DateTime(2026, 12, 2),
     );
-    expect(await db.getBankAccountBalance(bankId),190000);
-    expect(await db.getBankAccountBalance(sourceId),110000);
-    expect((await db.getFinancialGoals()).single['current_progress'],190000);
+    expect(await db.getBankAccountBalance(bankId), 190000);
+    expect(await db.getBankAccountBalance(sourceId), 110000);
+    expect((await db.getFinancialGoals()).single['current_progress'], 190000);
 
     await db.addTransfer(
-      title:'برداشت از هدف',amount:30000,fromAccountId:bankId,toAccountId:sourceId,
-      transactionDate:DateTime(2026,12,3),
+      title: 'برداشت از هدف',
+      amount: 30000,
+      fromAccountId: bankId,
+      toAccountId: sourceId,
+      transactionDate: DateTime(2026, 12, 3),
     );
     await db.addSimpleTransaction(
-      title:'هزینه از صندوق هدف',amount:10000,kind:'expense',
-      categoryAccountId:expenseId,financialAccountId:bankId,
+      title: 'هزینه از صندوق هدف',
+      amount: 10000,
+      kind: 'expense',
+      categoryAccountId: expenseId,
+      financialAccountId: bankId,
     );
-    expect(await db.getBankAccountBalance(bankId),150000);
-    final history=await db.getFinancialGoalContributions(goalId);
-    expect(history,hasLength(3));
-    expect(history.where((r)=>r['movement_type']=='funding'),hasLength(1));
-    expect(history.where((r)=>r['movement_type']=='withdrawal'),hasLength(2));
-    expect(history.where((r)=>r['transaction_id']!=null),hasLength(3));
-    expect((await db.getFinancialGoals()).single['current_progress'],150000);
+    expect(await db.getBankAccountBalance(bankId), 150000);
+    final history = await db.getFinancialGoalContributions(goalId);
+    expect(history, hasLength(3));
+    expect(history.where((r) => r['movement_type'] == 'funding'), hasLength(1));
+    expect(
+        history.where((r) => r['movement_type'] == 'withdrawal'), hasLength(2));
+    expect(history.where((r) => r['transaction_id'] != null), hasLength(3));
+    expect((await db.getFinancialGoals()).single['current_progress'], 150000);
     await expectLater(
       db.addSimpleTransaction(
-        title:'برداشت بیش از موجودی هدف',amount:200000,kind:'expense',
-        categoryAccountId:expenseId,financialAccountId:bankId,
+        title: 'برداشت بیش از موجودی هدف',
+        amount: 200000,
+        kind: 'expense',
+        categoryAccountId: expenseId,
+        financialAccountId: bankId,
       ),
       throwsA(anything),
     );
-    expect(await db.getBankAccountBalance(bankId),150000);
-    await expectLater(db.deleteFinancialGoal(goalId),throwsA(isA<StateError>()));
+    expect(await db.getBankAccountBalance(bankId), 150000);
+    await expectLater(
+        db.deleteFinancialGoal(goalId), throwsA(isA<StateError>()));
   });
 
   test('a goal requires a dedicated financial asset account', () async {
     await expectLater(
-      db.createFinancialGoal(title:'بدون حساب',targetAmount:100000),
+      db.createFinancialGoal(title: 'بدون حساب', targetAmount: 100000),
       throwsA(isA<ArgumentError>()),
     );
   });
 
   test('recurring event completion applies to one occurrence only', () async {
     final id = await db.createPlannedFinancialEvent(
-      title: 'قسط دوره‌ای', amount: 10000, direction: 'expense',
-      eventDate: DateTime(2026, 12, 1), recurrence: 'monthly',
+      title: 'قسط دوره‌ای',
+      amount: 10000,
+      direction: 'expense',
+      eventDate: DateTime(2026, 12, 1),
+      recurrence: 'monthly',
     );
     await db.setPlannedFinancialEventOccurrenceStatus(
-      eventId: id, occurrenceDate: DateTime(2026, 12, 1), status: 'completed',
+      eventId: id,
+      occurrenceDate: DateTime(2026, 12, 1),
+      status: 'completed',
     );
     final rows = await db.getPlannedFinancialEvents(
-      startDate: DateTime(2026, 12, 1), endDate: DateTime(2027, 2, 1),
+      startDate: DateTime(2026, 12, 1),
+      endDate: DateTime(2027, 2, 1),
     );
     expect(rows, hasLength(3));
     expect(rows[0]['occurrence_status'], 'completed');
     expect(rows[1]['occurrence_status'], 'planned');
     final forecast = await db.getFinancialCashflowForecast(
-      days: 30, fromDate: DateTime(2026, 12, 1),
+      days: 30,
+      fromDate: DateTime(2026, 12, 1),
     );
-    expect((forecast['events'] as List).where((e) => e['title']=='قسط دوره‌ای'), hasLength(0));
+    expect(
+        (forecast['events'] as List).where((e) => e['title'] == 'قسط دوره‌ای'),
+        hasLength(0));
   });
 
-
-
-  test('cashflow forecast carries overdue counterparty balances into the first day', () async {
+  test(
+      'cashflow forecast carries overdue counterparty balances into the first day',
+      () async {
     final personId = await db.createPerson(fullName: 'بدهکار معوق');
     await db.createCounterpartyItem(
       personId: personId,
@@ -271,7 +327,8 @@ void main() {
     expect((forecast['daily'] as List), hasLength(30));
   });
 
-  test('linked asset account cannot be deleted while a financial goal uses it', () async {
+  test('linked asset account cannot be deleted while a financial goal uses it',
+      () async {
     await db.createFinancialGoal(
       title: 'هدف حساب بانکی',
       targetAmount: 500000,
@@ -287,20 +344,20 @@ void main() {
         hasLength(1));
   });
 
-
-  test('upgrades a v16 database by adding financial planning v2 tables', () async {
+  test('upgrades a v16 database by adding financial planning v2 tables',
+      () async {
     final goalId = await db.createFinancialGoal(
       title: 'هدف باقی‌مانده از نسخه ۱۶',
       targetAmount: 250000,
       accountId: bankId,
     );
     await db.addSimpleTransaction(
-      title:'درآمد حساب هدف پیش از مهاجرت',
-      amount:25000,
-      kind:'income',
-      categoryAccountId:incomeId,
-      financialAccountId:bankId,
-      transactionDate:DateTime(2026,11,30),
+      title: 'درآمد حساب هدف پیش از مهاجرت',
+      amount: 25000,
+      kind: 'income',
+      categoryAccountId: incomeId,
+      financialAccountId: bankId,
+      transactionDate: DateTime(2026, 11, 30),
     );
     final raw = await db.database;
     await raw.execute('DROP TABLE financial_goal_contributions');
@@ -315,27 +372,38 @@ void main() {
       "SELECT name FROM sqlite_master WHERE type='table'",
     );
     final names = tables.map((row) => row['name']).toSet();
-    expect(names, containsAll([
-      'planned_financial_events',
-      'planned_event_occurrences',
-      'financial_goal_contributions',
-    ]));
-    final contributionColumns=await upgraded.rawQuery('PRAGMA table_info(financial_goal_contributions)');
-    expect(contributionColumns.map((c)=>c['name']),containsAll([
-      'movement_type','transaction_id','source_account_id','counter_account_id',
-    ]));
-    final movementTriggers=await upgraded.rawQuery(
+    expect(
+        names,
+        containsAll([
+          'planned_financial_events',
+          'planned_event_occurrences',
+          'financial_goal_contributions',
+        ]));
+    final contributionColumns = await upgraded
+        .rawQuery('PRAGMA table_info(financial_goal_contributions)');
+    expect(
+        contributionColumns.map((c) => c['name']),
+        containsAll([
+          'movement_type',
+          'transaction_id',
+          'source_account_id',
+          'counter_account_id',
+        ]));
+    final movementTriggers = await upgraded.rawQuery(
       "SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'financial_goal_movement_%'",
     );
-    expect(movementTriggers,hasLength(2));
-    final restoredHistory=await db.getFinancialGoalContributions(goalId);
-    expect(restoredHistory,hasLength(1));
-    expect(restoredHistory.single['movement_type'],'funding');
-    expect(Sqflite.firstIntValue(await upgraded.rawQuery('PRAGMA user_version')), 19);
-    expect(await upgraded.query('financial_goals', where: 'id=?', whereArgs: [goalId]),
+    expect(movementTriggers, hasLength(2));
+    final restoredHistory = await db.getFinancialGoalContributions(goalId);
+    expect(restoredHistory, hasLength(1));
+    expect(restoredHistory.single['movement_type'], 'funding');
+    expect(
+        Sqflite.firstIntValue(await upgraded.rawQuery('PRAGMA user_version')),
+        22);
+    expect(
+        await upgraded
+            .query('financial_goals', where: 'id=?', whereArgs: [goalId]),
         hasLength(1));
   });
-
 
   test('one-day cashflow forecast is a valid single-day range', () async {
     final forecast = await db.getFinancialCashflowForecast(
@@ -346,5 +414,4 @@ void main() {
     expect(forecast['opening_balance'], 100000);
     expect(forecast['ending_balance'], 100000);
   });
-
 }

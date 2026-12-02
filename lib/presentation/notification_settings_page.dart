@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../services/loan_notification_service.dart';
 
@@ -62,13 +62,15 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
     final parts = _settings.dailyActivityTime.split(':');
     final picked = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
+      initialTime:
+          TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
       helpText: 'ساعت یادآوری ثبت فعالیت روزانه',
     );
     if (picked == null) return;
     setState(() => _settings = _settings.copyWith(
-      dailyActivityTime: '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}',
-    ));
+          dailyActivityTime:
+              '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}',
+        ));
   }
 
   Future<void> _save() async {
@@ -76,20 +78,21 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
     await LoanNotificationService.instance.saveSettings(_settings);
     bool permissionGranted = true;
     if (_settings.enabled) {
-      permissionGranted = await LoanNotificationService.instance.requestPermission();
+      permissionGranted =
+          await LoanNotificationService.instance.requestPermission();
     }
     if (!mounted) return;
     setState(() => _saving = false);
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(permissionGranted
-          ? 'تنظیمات اعلان‌ها ذخیره و زمان‌بندی شد'
-          : 'تنظیمات ذخیره شد؛ برای نمایش اعلان‌ها مجوز دارما را در تنظیمات گوشی فعال کنید')),
+      SnackBar(
+          content: Text(permissionGranted
+              ? 'تنظیمات اعلان‌ها ذخیره و زمان‌بندی شد'
+              : 'تنظیمات ذخیره شد؛ برای نمایش اعلان‌ها مجوز دارما را در تنظیمات گوشی فعال کنید')),
     );
   }
 
   Future<void> _requestPermission() async {
-    final granted =
-        await LoanNotificationService.instance.requestPermission();
+    final granted = await LoanNotificationService.instance.requestPermission();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -107,7 +110,9 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
       if (!granted) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('برای نمایش اعلان آزمایشی باید مجوز اعلان را فعال کنید')),
+          const SnackBar(
+              content: Text(
+                  'برای نمایش اعلان آزمایشی باید مجوز اعلان را فعال کنید')),
         );
         return;
       }
@@ -169,8 +174,8 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
                       title: const Text('فعال بودن همه اعلان‌ها'),
                       subtitle: const Text('کلید اصلی اعلان‌های دارما'),
                       value: _settings.enabled,
-                      onChanged: (value) => setState(() =>
-                          _settings = _settings.copyWith(enabled: value)),
+                      onChanged: (value) => setState(
+                          () => _settings = _settings.copyWith(enabled: value)),
                     ),
                   ],
                 ),
@@ -208,8 +213,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
                           label: Text('${_digits(day.toString())} روز قبل'),
                           selected: selected,
                           onSelected: (value) {
-                            final days =
-                                _settings.defaultDaysBefore.toSet();
+                            final days = _settings.defaultDaysBefore.toSet();
                             if (value) {
                               days.add(day);
                             } else {
@@ -302,10 +306,10 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
             const SizedBox(height: 12),
             Card(
               child: SwitchListTile(
-                contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 15, vertical: 5),
-                secondary: Icon(Icons.people_alt_outlined,
-                    color: scheme.primary),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 15, vertical: 5),
+                secondary:
+                    Icon(Icons.people_alt_outlined, color: scheme.primary),
                 title: const Text('یادآوری سررسید طلب و بدهی اشخاص',
                     style: TextStyle(fontWeight: FontWeight.w800)),
                 subtitle: const Text(
@@ -340,9 +344,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
             Text(
               'نکته: بعضی گوشی‌ها برای صرفه‌جویی باتری اجرای اعلان‌های زمان‌بندی‌شده را محدود می‌کنند. در صورت تأخیر اعلان، محدودیت باتری برنامه را در تنظیمات گوشی بررسی کنید.',
               style: TextStyle(
-                  fontSize: 10,
-                  height: 1.7,
-                  color: scheme.onSurfaceVariant),
+                  fontSize: 10, height: 1.7, color: scheme.onSurfaceVariant),
             ),
           ],
         ),

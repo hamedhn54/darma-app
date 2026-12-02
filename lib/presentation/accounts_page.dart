@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'widgets/darma_formatters.dart';
 import '../data/darma_database.dart';
 
@@ -188,9 +188,10 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
       int.tryParse(normalizeDigits(raw).replaceAll(RegExp(r'[^0-9-]'), ''));
 
   void _message(String message) {
-    if (mounted)
+    if (mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   Future<String?> _nameDialog({String? initial, required String title}) async {
@@ -287,7 +288,7 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                             fontSize: 20, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 16),
                     DropdownButtonFormField<String>(
-                      value: kind,
+                      initialValue: kind,
                       decoration: const InputDecoration(
                           labelText: 'نوع حساب مالی',
                           border: OutlineInputBorder()),
@@ -372,8 +373,9 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                                     : null,
                             openingBalance: openingValue,
                           );
-                          if (sheetContext.mounted)
+                          if (sheetContext.mounted) {
                             Navigator.pop(sheetContext, true);
+                          }
                         } catch (error) {
                           if (sheetContext.mounted) {
                             ScaffoldMessenger.of(sheetContext).showSnackBar(
@@ -434,7 +436,7 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                             fontSize: 20, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 16),
                     DropdownButtonFormField<String>(
-                      value: kind,
+                      initialValue: kind,
                       decoration: const InputDecoration(
                           labelText: 'نوع حساب مالی',
                           border: OutlineInputBorder()),
@@ -518,8 +520,9 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                                     : null,
                             openingBalance: _parseInteger(opening.text)!,
                           );
-                          if (sheetContext.mounted)
+                          if (sheetContext.mounted) {
                             Navigator.pop(sheetContext, true);
+                          }
                         } catch (error) {
                           if (sheetContext.mounted) {
                             ScaffoldMessenger.of(sheetContext).showSnackBar(
@@ -627,14 +630,14 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
             child: Text('ویرایش اطلاعات حساب'),
           ),
         const PopupMenuItem(value: 'rename', child: Text('ویرایش نام')),
-        PopupMenuItem(
+        const PopupMenuItem(
           value: 'delete',
-          child: const Text('حذف'),
+          child: Text('حذف'),
         ),
       ],
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: const Icon(Icons.more_vert),
+      child: const Padding(
+        padding: EdgeInsets.all(8),
+        child: Icon(Icons.more_vert),
       ),
     );
   }

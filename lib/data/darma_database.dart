@@ -62,7 +62,7 @@ class DarmaDatabase {
     final path = _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
     _db = await openDatabase(
       path,
-      version: 21,
+      version: 22,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -71,6 +71,7 @@ class DarmaDatabase {
         await _createFinancialGoalsSchema(db);
         await _createFinancialPlanningV2Schema(db);
         await _createFinancialGoalMovementTriggers(db);
+        await _createFinancialYearSchema(db);
         final now = DateTime.now().toIso8601String();
         final roots = {
           'دارایی‌ها': 'asset',
@@ -264,9 +265,92 @@ class DarmaDatabase {
           );
           await _migratePersonSubledgers(db);
         }
+        if (oldVersion < 22) {
+          final loanColumns = await db.rawQuery('PRAGMA table_info(loans)');
+          final names = loanColumns.map((c) => c['name'] as String).toSet();
+          if (!names.contains('period_unit')) {
+            await db.execute(
+                "ALTER TABLE loans ADD COLUMN period_unit TEXT NOT NULL DEFAULT 'monthly'");
+          }
+          if (!names.contains('period_interval')) {
+            await db.execute(
+                'ALTER TABLE loans ADD COLUMN period_interval INTEGER NOT NULL DEFAULT 1');
+          }
+          await db.execute(
+              "UPDATE loans SET period_unit='weekly' WHERE period='weekly' AND period_unit='monthly'");
+          await _createFinancialYearSchema(db);
+        }
       },
     );
     return _db!;
+  }
+
+  Future<void> _createFinancialYearSchema(DatabaseExecutor db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS financial_years (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      jalali_year INTEGER NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      start_date TEXT NOT NULL,
+      end_date TEXT NOT NULL,
+      is_closed INTEGER NOT NULL DEFAULT 0 CHECK(is_closed IN (0,1)),
+      created_at TEXT NOT NULL
+    )''');
+    final currentYear = Jalali.now().year;
+    final existing = await db.query('financial_years',
+        where: 'jalali_year = ?', whereArgs: [currentYear], limit: 1);
+    if (existing.isEmpty) {
+      final start = Jalali(currentYear, 1, 1).toDateTime();
+      final end = Jalali(currentYear + 1, 1, 1).toDateTime();
+      await db.insert('financial_years', {
+        'jalali_year': currentYear,
+        'title': 'سال مالی $currentYear',
+        'start_date': start.toIso8601String(),
+        'end_date': end.toIso8601String(),
+        'created_at': DateTime.now().toIso8601String(),
+      });
+    }
+  }
+
+  Future<List<Map<String, Object?>>> getFinancialYears() async {
+    final db = await database;
+    await _createFinancialYearSchema(db);
+    return db.query('financial_years', orderBy: 'jalali_year DESC');
+  }
+
+  Future<Map<String, Object?>> ensureFinancialYear(int jalaliYear) async {
+    final db = await database;
+    await _createFinancialYearSchema(db);
+    final start = Jalali(jalaliYear, 1, 1).toDateTime();
+    final end = Jalali(jalaliYear + 1, 1, 1).toDateTime();
+    await db.insert(
+        'financial_years',
+        {
+          'jalali_year': jalaliYear,
+          'title': 'سال مالی $jalaliYear',
+          'start_date': start.toIso8601String(),
+          'end_date': end.toIso8601String(),
+          'created_at': DateTime.now().toIso8601String(),
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore);
+    final rows = await db.query('financial_years',
+        where: 'jalali_year = ?', whereArgs: [jalaliYear], limit: 1);
+    return rows.single;
+  }
+
+  Future<List<Map<String, Object?>>> getTransactionsForFinancialYear(
+      int jalaliYear) async {
+    final year = await ensureFinancialYear(jalaliYear);
+    final db = await database;
+    return db.rawQuery('''
+      SELECT t.*, COALESCE(SUM(e.debit),0) AS debit_total,
+        COALESCE(SUM(e.credit),0) AS credit_total
+      FROM journal_transactions t
+      LEFT JOIN journal_entries e ON e.transaction_id = t.id
+      WHERE datetime(t.created_at) >= datetime(?)
+        AND datetime(t.created_at) < datetime(?)
+      GROUP BY t.id
+      ORDER BY datetime(t.created_at) DESC, t.id DESC
+    ''', [year['start_date'], year['end_date']]);
   }
 
   Future<void> _createSchema(Database db) async {
@@ -472,8 +556,9 @@ class DarmaDatabase {
               'SELECT COUNT(*) FROM accounts WHERE parent_id = ?',
               [categoryAccountId])) ??
           0;
-      if (children > 0)
+      if (children > 0) {
         throw StateError('برای ثبت، حساب تفصیلی را انتخاب کنید');
+      }
       await _validateAssetAccounts(txn, [financialAccountId]);
       final id = await txn.insert('journal_transactions', {
         'title': title.trim(),
@@ -738,17 +823,15 @@ class DarmaDatabase {
     var rootId = Sqflite.firstIntValue(await db.rawQuery(
       "SELECT id FROM accounts WHERE type='liability' AND parent_id IS NULL LIMIT 1",
     ));
-    if (rootId == null) {
-      rootId = await db.insert(
-          'accounts',
-          supported({
-            'name': 'بدهی‌ها',
-            'type': 'liability',
-            'parent_id': null,
-            'is_system': 1,
-            'created_at': DateTime.now().toIso8601String(),
-          }));
-    }
+    rootId ??= await db.insert(
+        'accounts',
+        supported({
+          'name': 'بدهی‌ها',
+          'type': 'liability',
+          'parent_id': null,
+          'is_system': 1,
+          'created_at': DateTime.now().toIso8601String(),
+        }));
     final existing = Sqflite.firstIntValue(await db.rawQuery(
       "SELECT id FROM accounts WHERE type='liability' AND parent_id=? AND name='تعدیلات بانکی' LIMIT 1",
       [rootId],
@@ -790,7 +873,7 @@ class DarmaDatabase {
 
   Future<void> _createLoanSchema(DatabaseExecutor db) async {
     await db.execute(
-        '''CREATE TABLE loans (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, loan_kind TEXT NOT NULL CHECK(loan_kind IN ('existing','current')), principal_amount INTEGER NOT NULL CHECK(principal_amount > 0), total_interest INTEGER NOT NULL DEFAULT 0, installment_amount INTEGER NOT NULL, installment_count INTEGER NOT NULL, paid_installments INTEGER NOT NULL DEFAULT 0, period TEXT NOT NULL CHECK(period IN ('monthly','weekly')), received_at TEXT NOT NULL, first_due_date TEXT NOT NULL, last_payment_date TEXT, account_id INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL, FOREIGN KEY(account_id) REFERENCES accounts(id))''');
+        '''CREATE TABLE loans (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, loan_kind TEXT NOT NULL CHECK(loan_kind IN ('existing','current')), principal_amount INTEGER NOT NULL CHECK(principal_amount > 0), total_interest INTEGER NOT NULL DEFAULT 0, installment_amount INTEGER NOT NULL, installment_count INTEGER NOT NULL, paid_installments INTEGER NOT NULL DEFAULT 0, period TEXT NOT NULL CHECK(period IN ('monthly','weekly')), period_unit TEXT NOT NULL DEFAULT 'monthly', period_interval INTEGER NOT NULL DEFAULT 1 CHECK(period_interval > 0), received_at TEXT NOT NULL, first_due_date TEXT NOT NULL, last_payment_date TEXT, account_id INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL, FOREIGN KEY(account_id) REFERENCES accounts(id))''');
     await db.execute(
         '''CREATE TABLE loan_installments (id INTEGER PRIMARY KEY AUTOINCREMENT, loan_id INTEGER NOT NULL, installment_no INTEGER NOT NULL, due_date TEXT NOT NULL, principal_due INTEGER NOT NULL, interest_due INTEGER NOT NULL, paid_principal INTEGER NOT NULL DEFAULT 0, paid_interest INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending', FOREIGN KEY(loan_id) REFERENCES loans(id) ON DELETE RESTRICT, UNIQUE(loan_id, installment_no))''');
     await db.execute(
@@ -1314,8 +1397,9 @@ class DarmaDatabase {
     String? note,
     DateTime? reconciledAt,
   }) async {
-    if (actualBalance < 0)
+    if (actualBalance < 0) {
       throw ArgumentError('موجودی واقعی نمی‌تواند منفی باشد');
+    }
     final db = await database;
     return db.transaction((txn) async {
       final accountRows = await txn.query(
@@ -1325,16 +1409,18 @@ class DarmaDatabase {
         whereArgs: [accountId],
         limit: 1,
       );
-      if (accountRows.isEmpty)
+      if (accountRows.isEmpty) {
         throw StateError('فقط حساب بانکی قابل مغایرت‌گیری است');
+      }
       final account = accountRows.first;
       final childCount = Sqflite.firstIntValue(await txn.rawQuery(
             'SELECT COUNT(*) FROM accounts WHERE parent_id = ?',
             [accountId],
           )) ??
           0;
-      if (childCount > 0)
+      if (childCount > 0) {
         throw StateError('برای مغایرت‌گیری باید حساب بانکی تفصیلی انتخاب شود');
+      }
 
       final balanceRows = await txn.rawQuery('''
         SELECT COALESCE(a.opening_balance, 0) +
@@ -1437,8 +1523,9 @@ class DarmaDatabase {
         AND a.person_id IS NULL
         AND NOT EXISTS (SELECT 1 FROM accounts c WHERE c.parent_id = a.id)
     ''', ids);
-    if (rows.length != ids.length)
+    if (rows.length != ids.length) {
       throw StateError('حساب مبدأ یا مقصد معتبر نیست');
+    }
   }
 
   Future<void> addSimpleTransaction({
@@ -1453,10 +1540,12 @@ class DarmaDatabase {
     if (title.trim().isEmpty) throw ArgumentError('شرح تراکنش الزامی است');
     if (amount <= 0) throw ArgumentError('مبلغ باید بیشتر از صفر باشد');
     if (fee < 0) throw ArgumentError('کارمزد نمی‌تواند منفی باشد');
-    if (kind != 'income' && kind != 'expense')
+    if (kind != 'income' && kind != 'expense') {
       throw ArgumentError('نوع تراکنش نامعتبر است');
-    if (kind == 'income' && fee > 0)
+    }
+    if (kind == 'income' && fee > 0) {
       throw ArgumentError('کارمزد فقط برای پرداخت و انتقال مجاز است');
+    }
 
     final db = await database;
     await db.transaction((txn) async {
@@ -1471,8 +1560,9 @@ class DarmaDatabase {
         'SELECT COUNT(*) FROM accounts WHERE parent_id = ?',
         [categoryAccountId],
       ));
-      if ((children ?? 0) > 0)
+      if ((children ?? 0) > 0) {
         throw StateError('برای ثبت تراکنش، تفصیلی این معین را انتخاب کنید');
+      }
 
       final defaultCash = Sqflite.firstIntValue(await txn.rawQuery(
         "SELECT id FROM accounts WHERE name = 'کیف پول نقدی' AND type = 'asset' LIMIT 1",
@@ -1521,10 +1611,12 @@ class DarmaDatabase {
     if (title.trim().isEmpty) throw ArgumentError('شرح تراکنش الزامی است');
     if (amount <= 0) throw ArgumentError('مبلغ باید بیشتر از صفر باشد');
     if (fee < 0) throw ArgumentError('کارمزد نمی‌تواند منفی باشد');
-    if (kind != 'income' && kind != 'expense')
+    if (kind != 'income' && kind != 'expense') {
       throw ArgumentError('نوع تراکنش نامعتبر است');
-    if (kind == 'income' && fee > 0)
+    }
+    if (kind == 'income' && fee > 0) {
       throw ArgumentError('کارمزد فقط برای پرداخت و انتقال مجاز است');
+    }
 
     final db = await database;
     await db.transaction((txn) async {
@@ -1536,8 +1628,9 @@ class DarmaDatabase {
         throw StateError(
             'تراکنش‌های مرتبط با طلب و بدهی فقط از پرونده شخص قابل اصلاح هستند');
       }
-      if (rows.first['kind'] == 'transfer')
+      if (rows.first['kind'] == 'transfer') {
         throw StateError('برای ویرایش انتقال از updateTransfer استفاده کنید');
+      }
 
       final categoryRows = await txn.query(
         'accounts',
@@ -1550,8 +1643,9 @@ class DarmaDatabase {
         'SELECT COUNT(*) FROM accounts WHERE parent_id = ?',
         [categoryAccountId],
       ));
-      if ((children ?? 0) > 0)
+      if ((children ?? 0) > 0) {
         throw StateError('برای ثبت تراکنش، تفصیلی را انتخاب کنید');
+      }
 
       final defaultCash = Sqflite.firstIntValue(await txn.rawQuery(
         "SELECT id FROM accounts WHERE name = 'کیف پول نقدی' AND type = 'asset' LIMIT 1",
@@ -1611,8 +1705,9 @@ class DarmaDatabase {
     if (title.trim().isEmpty) throw ArgumentError('شرح انتقال الزامی است');
     if (amount <= 0) throw ArgumentError('مبلغ باید بیشتر از صفر باشد');
     if (fee < 0) throw ArgumentError('کارمزد نمی‌تواند منفی باشد');
-    if (fromAccountId == toAccountId)
+    if (fromAccountId == toAccountId) {
       throw ArgumentError('حساب مبدأ و مقصد باید متفاوت باشند');
+    }
 
     final db = await database;
     await db.transaction((txn) async {
@@ -1652,8 +1747,9 @@ class DarmaDatabase {
     if (title.trim().isEmpty) throw ArgumentError('شرح انتقال الزامی است');
     if (amount <= 0) throw ArgumentError('مبلغ باید بیشتر از صفر باشد');
     if (fee < 0) throw ArgumentError('کارمزد نمی‌تواند منفی باشد');
-    if (fromAccountId == toAccountId)
+    if (fromAccountId == toAccountId) {
       throw ArgumentError('حساب مبدأ و مقصد باید متفاوت باشند');
+    }
 
     final db = await database;
     await db.transaction((txn) async {
@@ -1665,8 +1761,9 @@ class DarmaDatabase {
         throw StateError(
             'تراکنش‌های مرتبط با طلب و بدهی فقط از پرونده شخص قابل اصلاح هستند');
       }
-      if (rows.first['kind'] != 'transfer')
+      if (rows.first['kind'] != 'transfer') {
         throw StateError('این تراکنش انتقال نیست');
+      }
 
       await _validateAssetAccounts(txn, [fromAccountId, toAccountId]);
 
@@ -1754,9 +1851,10 @@ class DarmaDatabase {
             transactionId
           ])) ??
           0;
-      if (linked > 0)
+      if (linked > 0) {
         throw StateError(
             'این تراکنش به پرونده طلب، بدهی یا وام متصل است و فقط از بخش مربوط قابل اصلاح است');
+      }
       await txn.delete('journal_entries',
           where: 'transaction_id = ?', whereArgs: [transactionId]);
       await txn.delete('journal_transactions',
@@ -1795,8 +1893,9 @@ class DarmaDatabase {
   }) async {
     final cleanName = name.trim();
     if (cleanName.isEmpty) throw ArgumentError('نام حساب الزامی است');
-    if (openingBalance < 0)
+    if (openingBalance < 0) {
       throw ArgumentError('موجودی اولیه نمی‌تواند منفی باشد');
+    }
     if (accountKind != null &&
         !const ['bank', 'cash', 'wallet', 'other'].contains(accountKind)) {
       throw ArgumentError('نوع حساب مالی نامعتبر است');
@@ -1861,8 +1960,9 @@ class DarmaDatabase {
         'SELECT COUNT(*) FROM accounts WHERE name = ? AND type = ? AND parent_id = ?',
         [cleanName, type, targetParent],
       ));
-      if ((duplicate ?? 0) > 0)
+      if ((duplicate ?? 0) > 0) {
         throw StateError('حسابی با این نام در این گروه وجود دارد');
+      }
       return txn.insert('accounts', {
         'name': cleanName,
         'type': type,
@@ -2106,8 +2206,9 @@ class DarmaDatabase {
   }) async {
     final name = fullName.trim();
     if (name.isEmpty) throw ArgumentError('نام شخص الزامی است');
-    if (openingBalance < 0)
+    if (openingBalance < 0) {
       throw ArgumentError('مانده افتتاحیه نمی‌تواند منفی باشد');
+    }
     if (openingBalance > 0 &&
         openingDirection != 'receivable' &&
         openingDirection != 'payable') {
@@ -2141,17 +2242,15 @@ class DarmaDatabase {
         var clearingId = Sqflite.firstIntValue(await txn.rawQuery(
           "SELECT id FROM accounts WHERE name = 'تراز افتتاحیه اشخاص' AND type = 'liability' LIMIT 1",
         ));
-        if (clearingId == null) {
-          clearingId = await txn.insert('accounts', {
-            'name': 'تراز افتتاحیه اشخاص',
-            'type': 'liability',
-            'parent_id': liabilityRoot,
-            'is_system': 1,
-            'created_at': now,
-          });
-        }
+        clearingId ??= await txn.insert('accounts', {
+          'name': 'تراز افتتاحیه اشخاص',
+          'type': 'liability',
+          'parent_id': liabilityRoot,
+          'is_system': 1,
+          'created_at': now,
+        });
         final txId = await txn.insert('journal_transactions', {
-          'title': 'مانده افتتاحیه ${name}',
+          'title': 'مانده افتتاحیه $name',
           'amount': openingBalance,
           'fee': 0,
           'kind': 'transfer',
@@ -2288,8 +2387,9 @@ class DarmaDatabase {
     DateTime? dueDate,
     DateTime? transactionDate,
   }) async {
-    if (direction != 'receivable' && direction != 'payable')
+    if (direction != 'receivable' && direction != 'payable') {
       throw ArgumentError('نوع پرونده نامعتبر است');
+    }
     if (title.trim().isEmpty) throw ArgumentError('شرح طلب یا بدهی الزامی است');
     if (amount <= 0) throw ArgumentError('مبلغ باید بیشتر از صفر باشد');
     final db = await database;
@@ -2300,8 +2400,9 @@ class DarmaDatabase {
           whereArgs: [personId],
           limit: 1);
       if (person.isEmpty) throw StateError('شخص موردنظر پیدا نشد');
-      if (person.first['is_active'] != 1)
+      if (person.first['is_active'] != 1) {
         throw StateError('برای شخص غیرفعال پرونده جدید ثبت نمی‌شود');
+      }
       final categoryType = direction == 'receivable' ? 'income' : 'expense';
       final category = await txn.query('accounts',
           where: 'id = ? AND type = ? AND parent_id IS NOT NULL',
@@ -2312,8 +2413,9 @@ class DarmaDatabase {
               'SELECT COUNT(*) FROM accounts WHERE parent_id = ?',
               [categoryAccountId])) ??
           0;
-      if (childCount > 0)
+      if (childCount > 0) {
         throw StateError('برای ثبت، حساب تفصیلی را انتخاب کنید');
+      }
       final controlId =
           await _personSubledgerAccountId(txn, personId, direction);
       final date = (transactionDate ?? DateTime.now()).toIso8601String();
@@ -2429,10 +2531,12 @@ class DarmaDatabase {
       if (rows.isEmpty) throw StateError('پرونده طلب/بدهی پیدا نشد');
       final item = rows.first;
       final remaining = item['remaining_amount'] as int;
-      if (remaining <= 0 || item['status'] == 'settled')
+      if (remaining <= 0 || item['status'] == 'settled') {
         throw StateError('این پرونده تسویه شده است');
-      if (amount > remaining)
+      }
+      if (amount > remaining) {
         throw StateError('مبلغ تسویه از مانده پرونده بیشتر است');
+      }
       await _validateAssetAccounts(txn, [financialAccountId]);
       final financial = await txn.query(
         'accounts',
@@ -2525,15 +2629,17 @@ class DarmaDatabase {
         whereArgs: [transactionId, expectedType],
         limit: 1,
       );
-      if (documents.isEmpty)
+      if (documents.isEmpty) {
         throw StateError('سند حسابداری تسویه قابل شناسایی نیست');
+      }
       await _assertBalanced(txn, transactionId);
 
       final restored = (item['remaining_amount'] as num).toInt() +
           (settlement['amount'] as num).toInt();
       final original = (item['original_amount'] as num).toInt();
-      if (restored > original)
+      if (restored > original) {
         throw StateError('مبلغ تسویه با مانده پرونده سازگار نیست');
+      }
       await txn.delete('counterparty_settlements',
           where: 'id = ?', whereArgs: [settlementId]);
       await txn.delete('journal_entries',
@@ -2580,8 +2686,9 @@ class DarmaDatabase {
         whereArgs: [transactionId, direction],
         limit: 1,
       );
-      if (documents.isEmpty)
+      if (documents.isEmpty) {
         throw StateError('سند اولیه پرونده قابل شناسایی نیست');
+      }
       await _assertBalanced(txn, transactionId);
       await txn
           .delete('counterparty_items', where: 'id = ?', whereArgs: [itemId]);
@@ -2693,10 +2800,16 @@ class DarmaDatabase {
     ''', [personId]);
   }
 
-  DateTime _loanDueDate(DateTime first, String period, int index) {
-    if (period == 'weekly') return first.add(Duration(days: index * 7));
+  DateTime _loanDueDate(DateTime first, String period, int index,
+      {int interval = 1}) {
+    if (period == 'daily') {
+      return first.add(Duration(days: index * interval));
+    }
+    if (period == 'weekly') {
+      return first.add(Duration(days: index * 7 * interval));
+    }
     final jalali = Jalali.fromDateTime(first);
-    final m = jalali.month - 1 + index;
+    final m = jalali.month - 1 + index * interval;
     final y = jalali.year + m ~/ 12;
     final month = m % 12 + 1;
     final day = jalali.day.clamp(1, Jalali(y, month, 1).monthLength).toInt();
@@ -2711,6 +2824,7 @@ class DarmaDatabase {
     required int installmentAmount,
     required int installmentCount,
     required String period,
+    int periodInterval = 1,
     required DateTime receivedAt,
     required DateTime firstDueDate,
     required int paidInstallments,
@@ -2720,20 +2834,26 @@ class DarmaDatabase {
     final name = title.trim();
     if (name.isEmpty) throw ArgumentError('عنوان وام الزامی است');
     if (!const ['existing', 'current'].contains(loanKind) ||
-        !const ['monthly', 'weekly'].contains(period))
+        !const ['monthly', 'daily', 'weekly'].contains(period) ||
+        periodInterval <= 0) {
       throw ArgumentError('نوع وام یا دوره اقساط نامعتبر است');
+    }
     if (principalAmount <= 0 ||
         installmentAmount <= 0 ||
         installmentCount <= 0 ||
-        totalInterest < 0)
+        totalInterest < 0) {
       throw ArgumentError('مبالغ و تعداد اقساط نامعتبر است');
+    }
     if (paidInstallments < 0 ||
         (loanKind == 'existing' && paidInstallments >= installmentCount) ||
-        (loanKind == 'current' && paidInstallments != 0))
+        (loanKind == 'current' && paidInstallments != 0)) {
       throw ArgumentError('تعداد اقساط پرداخت‌شده نامعتبر است');
-    if (installmentAmount * installmentCount != principalAmount + totalInterest)
+    }
+    if (installmentAmount * installmentCount !=
+        principalAmount + totalInterest) {
       throw ArgumentError(
           'مبلغ هر قسط × تعداد اقساط باید برابر اصل و سود کل باشد');
+    }
     final db = await database;
     return db.transaction((txn) async {
       final root = Sqflite.firstIntValue(await txn.rawQuery(
@@ -2745,7 +2865,7 @@ class DarmaDatabase {
           0;
       final accountName = exists == 0
           ? name
-          : name + ' #' + DateTime.now().microsecondsSinceEpoch.toString();
+          : '$name #${DateTime.now().microsecondsSinceEpoch}';
       final pp = principalAmount ~/ installmentCount,
           pr = principalAmount % installmentCount;
       final ip = totalInterest ~/ installmentCount,
@@ -2774,7 +2894,9 @@ class DarmaDatabase {
         'installment_amount': installmentAmount,
         'installment_count': installmentCount,
         'paid_installments': paidInstallments,
-        'period': period,
+        'period': period == 'daily' ? 'weekly' : period,
+        'period_unit': period,
+        'period_interval': periodInterval,
         'received_at': receivedAt.toIso8601String(),
         'first_due_date': firstDueDate.toIso8601String(),
         'last_payment_date': lastPaymentDate?.toIso8601String(),
@@ -2783,8 +2905,9 @@ class DarmaDatabase {
         'created_at': now
       });
       if (loanKind == 'current') {
-        if (receivingAccountId == null)
+        if (receivingAccountId == null) {
           throw ArgumentError('حساب دریافت وام جدید را انتخاب کنید');
+        }
         await _validateAssetAccounts(txn, [receivingAccountId]);
         final receiver = await txn.query('accounts',
             columns: ['name', 'account_kind'],
@@ -2793,11 +2916,12 @@ class DarmaDatabase {
             limit: 1);
         if (receiver.isEmpty ||
             (receiver.first['account_kind'] == null &&
-                receiver.first['name'] != 'کیف پول نقدی'))
+                receiver.first['name'] != 'کیف پول نقدی')) {
           throw StateError(
               'حساب دریافت‌کننده باید بانکی، نقدی یا کیف پول باشد');
+        }
         final tx = await txn.insert('journal_transactions', {
-          'title': 'دریافت وام: ' + name,
+          'title': 'دریافت وام: $name',
           'amount': principalAmount,
           'fee': 0,
           'kind': 'transfer',
@@ -2811,7 +2935,8 @@ class DarmaDatabase {
         await _assertBalanced(txn, tx);
       }
       for (var i = 0; i < installmentCount; i++) {
-        final due = _loanDueDate(firstDueDate, period, i);
+        final due =
+            _loanDueDate(firstDueDate, period, i, interval: periodInterval);
         final paid = loanKind == 'existing' && i < paidInstallments;
         await txn.insert('loan_installments', {
           'loan_id': loanId,
@@ -2839,6 +2964,7 @@ class DarmaDatabase {
     required int installmentAmount,
     required int installmentCount,
     required String period,
+    int periodInterval = 1,
     required DateTime receivedAt,
     required DateTime firstDueDate,
     required int paidInstallments,
@@ -2847,7 +2973,8 @@ class DarmaDatabase {
     final name = title.trim();
     if (name.isEmpty) throw ArgumentError('عنوان وام الزامی است');
     if (!const ['existing', 'current'].contains(loanKind) ||
-        !const ['monthly', 'weekly'].contains(period)) {
+        !const ['monthly', 'daily', 'weekly'].contains(period) ||
+        periodInterval <= 0) {
       throw ArgumentError('نوع وام یا دوره اقساط نامعتبر است');
     }
     if (principalAmount <= 0 ||
@@ -2886,7 +3013,9 @@ class DarmaDatabase {
           totalInterest != loan['total_interest'] ||
           installmentAmount != loan['installment_amount'] ||
           installmentCount != loan['installment_count'] ||
-          period != loan['period'] ||
+          period !=
+              (loan['period_unit'] as String? ?? loan['period'] as String) ||
+          periodInterval != ((loan['period_interval'] as num?)?.toInt() ?? 1) ||
           paidInstallments != loan['paid_installments'] ||
           receivedAt.toIso8601String().substring(0, 10) !=
               (loan['received_at'] as String).substring(0, 10) ||
@@ -2928,7 +3057,9 @@ class DarmaDatabase {
             'installment_amount': installmentAmount,
             'installment_count': installmentCount,
             'paid_installments': paidInstallments,
-            'period': period,
+            'period': period == 'daily' ? 'weekly' : period,
+            'period_unit': period,
+            'period_interval': periodInterval,
             'received_at': receivedAt.toIso8601String(),
             'first_due_date': firstDueDate.toIso8601String(),
             'last_payment_date': lastPaymentDate?.toIso8601String(),
@@ -2940,7 +3071,7 @@ class DarmaDatabase {
         await txn.update(
             'journal_transactions',
             {
-              'title': 'دریافت وام: ' + name,
+              'title': 'دریافت وام: $name',
               'amount': principalAmount,
               'created_at': receivedAt.toIso8601String(),
             },
@@ -2985,7 +3116,9 @@ class DarmaDatabase {
           await txn.insert('loan_installments', {
             'loan_id': loanId,
             'installment_no': i + 1,
-            'due_date': _loanDueDate(firstDueDate, period, i).toIso8601String(),
+            'due_date':
+                _loanDueDate(firstDueDate, period, i, interval: periodInterval)
+                    .toIso8601String(),
             'principal_due': principals[i],
             'interest_due': interests[i],
             'paid_principal': paid ? principals[i] : 0,
@@ -2999,7 +3132,7 @@ class DarmaDatabase {
       if (journalCount > 0 && (!hasReceipt || paymentCount > 0)) {
         await txn.rawUpdate(
           "UPDATE journal_transactions SET title = ? WHERE id IN (SELECT e.transaction_id FROM journal_entries e WHERE e.account_id = ?) AND transaction_type = 'loan_received'",
-          ['دریافت وام: ' + name, accountId],
+          ['دریافت وام: $name', accountId],
         );
       }
     });
@@ -3162,15 +3295,17 @@ class DarmaDatabase {
         throw StateError('وام یا قسط فعال پیدا نشد');
       }
       final current = rows.first;
-      if (current['status'] == 'paid')
+      if (current['status'] == 'paid') {
         throw StateError('قسط پرداخت‌شده قابل تغییر نیست');
+      }
       final history = Sqflite.firstIntValue(await txn.rawQuery(
               'SELECT COUNT(*) FROM loan_payments WHERE installment_id=?',
               [installmentId])) ??
           0;
-      if (history > 0)
+      if (history > 0) {
         throw StateError(
             'برای تغییر مبلغ این قسط ابتدا باید پرداخت‌های آن اصلاح شوند');
+      }
       final oldPrincipal = current['principal_due'] as int;
       final oldInterest = current['interest_due'] as int;
       final principalDelta = principalAmount - oldPrincipal;
@@ -3290,8 +3425,9 @@ class DarmaDatabase {
     if (principalAmount < 0 ||
         interestAmount < 0 ||
         feeAmount < 0 ||
-        principalAmount + interestAmount <= 0)
+        principalAmount + interestAmount <= 0) {
       throw ArgumentError('مبلغ پرداخت نامعتبر است');
+    }
     final db = await database;
     return db.transaction((txn) async {
       await _validateAssetAccounts(txn, [financialAccountId]);
@@ -3302,8 +3438,9 @@ class DarmaDatabase {
           limit: 1);
       if (financial.isEmpty ||
           (financial.first['account_kind'] == null &&
-              financial.first['name'] != 'کیف پول نقدی'))
+              financial.first['name'] != 'کیف پول نقدی')) {
         throw StateError('حساب پرداخت‌کننده باید بانکی، نقدی یا کیف پول باشد');
+      }
       final rows = await txn.rawQuery(
           "SELECT i.*,l.id AS loan_id,l.title AS loan_title,l.account_id FROM loan_installments i JOIN loans l ON l.id=i.loan_id WHERE i.id=? AND l.status='active' LIMIT 1",
           [installmentId]);
@@ -3311,8 +3448,9 @@ class DarmaDatabase {
       final r = rows.first;
       final pLeft = (r['principal_due'] as int) - (r['paid_principal'] as int);
       final iLeft = (r['interest_due'] as int) - (r['paid_interest'] as int);
-      if (principalAmount > pLeft || interestAmount > iLeft)
+      if (principalAmount > pLeft || interestAmount > iLeft) {
         throw StateError('مبلغ پرداختی از مانده اصل یا سود قسط بیشتر است');
+      }
       final date = (paidAt ?? DateTime.now()).toIso8601String();
       final feeId = feeAmount > 0 ? await _bankFeeAccountId(txn) : null;
       int? interestId;
@@ -3333,10 +3471,8 @@ class DarmaDatabase {
       }
       final total = principalAmount + interestAmount;
       final tx = await txn.insert('journal_transactions', {
-        'title': 'پرداخت قسط ' +
-            (r['loan_title'] as String) +
-            ' - ' +
-            (r['installment_no'] as int).toString(),
+        'title':
+            'پرداخت قسط ${r['loan_title'] as String} - ${r['installment_no'] as int}',
         'amount': total,
         'fee': feeAmount,
         'kind': 'expense',
@@ -3400,8 +3536,9 @@ class DarmaDatabase {
     int interestDiscountAmount = 0,
     DateTime? paidAt,
   }) async {
-    if (feeAmount < 0 || interestDiscountAmount < 0)
+    if (feeAmount < 0 || interestDiscountAmount < 0) {
       throw ArgumentError('مبالغ کارمزد و تخفیف نمی‌توانند منفی باشند');
+    }
     final db = await database;
     return db.transaction((txn) async {
       await _validateAssetAccounts(txn, [financialAccountId]);
@@ -3535,8 +3672,9 @@ class DarmaDatabase {
       required String fileName,
       required String filePath,
       String? mimeType}) async {
-    if (fileName.trim().isEmpty || filePath.trim().isEmpty)
+    if (fileName.trim().isEmpty || filePath.trim().isEmpty) {
       throw ArgumentError('مشخصات پیوست نامعتبر است');
+    }
     final db = await database;
     await db.insert('loan_payment_attachments', {
       'payment_id': paymentId,
@@ -3572,8 +3710,9 @@ class DarmaDatabase {
         whereArgs: [transactionId],
         limit: 1,
       );
-      if (documents.isEmpty)
+      if (documents.isEmpty) {
         throw StateError('سند حسابداری این پرداخت قابل شناسایی نیست');
+      }
       await _assertBalanced(txn, transactionId);
 
       final installmentId = payment['installment_id'] as int;
@@ -3583,8 +3722,9 @@ class DarmaDatabase {
         whereArgs: [installmentId, payment['loan_id']],
         limit: 1,
       );
-      if (installments.isEmpty)
+      if (installments.isEmpty) {
         throw StateError('قسط مرتبط با پرداخت پیدا نشد');
+      }
       final installment = installments.first;
       final principal = (installment['paid_principal'] as num).toInt() -
           (payment['principal_amount'] as num).toInt();
@@ -3750,8 +3890,9 @@ class DarmaDatabase {
               'SELECT COUNT(*) FROM credit_platforms WHERE name=? AND id<>?',
               [normalized, platformId])) ??
           0;
-      if (duplicate > 0)
+      if (duplicate > 0) {
         throw StateError('نام این پلتفرم قبلاً استفاده شده است');
+      }
       final now = DateTime.now().toIso8601String();
       await txn.update(
           'credit_platforms',
@@ -3799,9 +3940,10 @@ class DarmaDatabase {
             return row;
           });
         })();
-    if (plan.length != installmentCount)
+    if (plan.length != installmentCount) {
       throw ArgumentError(
           'تعداد ردیف‌های برنامه اقساط با تعداد اقساط برابر نیست');
+    }
     var total = 0;
     final normalized = <Map<String, Object?>>[];
     for (final row in plan) {
@@ -3810,13 +3952,15 @@ class DarmaDatabase {
       final due = rawDate is DateTime
           ? rawDate
           : DateTime.tryParse(rawDate?.toString() ?? '');
-      if (amount <= 0 || due == null)
+      if (amount <= 0 || due == null) {
         throw ArgumentError('مبلغ و تاریخ هر قسط باید معتبر باشد');
+      }
       total += amount;
       normalized.add({'amount': amount, 'due_date': due});
     }
-    if (total != purchaseAmount)
+    if (total != purchaseAmount) {
       throw ArgumentError('مجموع اقساط باید دقیقاً برابر مبلغ خرید باشد');
+    }
     return normalized;
   }
 
@@ -3835,10 +3979,12 @@ class DarmaDatabase {
     if (name.isEmpty) throw ArgumentError('شرح خرید الزامی است');
     if (purchaseAmount <= 0 ||
         installmentCount <= 0 ||
-        purchaseAmount < installmentCount)
+        purchaseAmount < installmentCount) {
       throw ArgumentError('مبلغ و تعداد اقساط باید معتبر باشند');
-    if (period != 'monthly' && period != 'weekly')
+    }
+    if (period != 'monthly' && period != 'weekly') {
       throw ArgumentError('دوره اقساط نامعتبر است');
+    }
     final db = await database;
     return db.transaction((txn) async {
       final platforms = await txn.query('credit_platforms',
@@ -3853,8 +3999,9 @@ class DarmaDatabase {
               'SELECT COUNT(*) FROM accounts WHERE parent_id=?',
               [categoryAccountId])) ??
           0;
-      if (children > 0)
+      if (children > 0) {
         throw StateError('برای خرید، حساب تفصیلی هزینه را انتخاب کنید');
+      }
       final platform = platforms.first;
       final date = purchasedAt.toIso8601String();
       final txId = await txn.insert('journal_transactions', {
@@ -3937,8 +4084,9 @@ class DarmaDatabase {
     int feeAmount = 0,
     DateTime? paidAt,
   }) async {
-    if (amount <= 0 || feeAmount < 0)
+    if (amount <= 0 || feeAmount < 0) {
       throw ArgumentError('مبلغ پرداخت یا کارمزد نامعتبر است');
+    }
     final db = await database;
     return db.transaction((txn) async {
       await _validateAssetAccounts(txn, [financialAccountId]);
@@ -3955,8 +4103,9 @@ class DarmaDatabase {
           0,
           (sum, row) =>
               sum + (row['amount'] as int) - (row['paid_amount'] as int));
-      if (amount > remaining)
+      if (amount > remaining) {
         throw StateError('مبلغ پرداخت از مانده خرید بیشتر است');
+      }
       final financial = await txn.query('accounts',
           columns: ['id', 'name', 'account_kind'],
           where: 'id=?',
@@ -3969,7 +4118,7 @@ class DarmaDatabase {
       }
       final date = (paidAt ?? DateTime.now()).toIso8601String();
       final txId = await txn.insert('journal_transactions', {
-        'title': 'پرداخت خرید اعتباری: ' + (purchase['title'] as String),
+        'title': 'پرداخت خرید اعتباری: ${purchase['title'] as String}',
         'amount': amount,
         'fee': feeAmount,
         'kind': 'transfer',
@@ -4070,7 +4219,8 @@ class DarmaDatabase {
       }
       final platformIds = rows.map((row) => row['platform_id'] as int).toSet();
       if (platformIds.length != 1) {
-        throw StateError('پرداخت گروهی فقط برای اقساط یک پلتفرم اعتباری مجاز است');
+        throw StateError(
+            'پرداخت گروهی فقط برای اقساط یک پلتفرم اعتباری مجاز است');
       }
       for (final row in rows) {
         final amount = (row['amount'] as num).toInt();
@@ -4141,13 +4291,15 @@ class DarmaDatabase {
         }
 
         final remaining = Sqflite.firstIntValue(await txn.rawQuery(
-          'SELECT COALESCE(SUM(amount - paid_amount), 0) FROM credit_purchase_installments WHERE purchase_id = ?',
-          [purchaseId],
-        )) ?? 0;
+              'SELECT COALESCE(SUM(amount - paid_amount), 0) FROM credit_purchase_installments WHERE purchase_id = ?',
+              [purchaseId],
+            )) ??
+            0;
         final paidTotal = Sqflite.firstIntValue(await txn.rawQuery(
-          'SELECT COALESCE(SUM(paid_amount), 0) FROM credit_purchase_installments WHERE purchase_id = ?',
-          [purchaseId],
-        )) ?? 0;
+              'SELECT COALESCE(SUM(paid_amount), 0) FROM credit_purchase_installments WHERE purchase_id = ?',
+              [purchaseId],
+            )) ??
+            0;
         await txn.update(
           'credit_purchases',
           {
@@ -4193,8 +4345,9 @@ class DarmaDatabase {
         whereArgs: [transactionId],
         limit: 1,
       );
-      if (documents.isEmpty)
+      if (documents.isEmpty) {
         throw StateError('سند حسابداری پرداخت قابل شناسایی نیست');
+      }
       await _assertBalanced(txn, transactionId);
 
       final allocations = await txn.query(
@@ -4269,8 +4422,9 @@ class DarmaDatabase {
       required String fileName,
       required String filePath,
       String? mimeType}) async {
-    if (fileName.trim().isEmpty || filePath.trim().isEmpty)
+    if (fileName.trim().isEmpty || filePath.trim().isEmpty) {
       throw ArgumentError('مشخصات پیوست نامعتبر است');
+    }
     final db = await database;
     await db.insert('credit_purchase_payment_attachments', {
       'payment_id': paymentId,
@@ -4318,9 +4472,10 @@ class DarmaDatabase {
               'SELECT COUNT(*) FROM credit_purchase_payments WHERE purchase_id=?',
               [purchaseId])) ??
           0;
-      if (paymentCount > 0)
+      if (paymentCount > 0) {
         throw StateError(
             'خرید دارای سابقه پرداخت است؛ تغییر مبلغ یا برنامه اقساط مجاز نیست');
+      }
       final category = await txn.query('accounts',
           where: "id=? AND type='expense' AND parent_id IS NOT NULL",
           whereArgs: [categoryAccountId],
@@ -4396,9 +4551,10 @@ class DarmaDatabase {
               'SELECT COUNT(*) FROM credit_purchase_payments WHERE purchase_id=?',
               [purchaseId])) ??
           0;
-      if (payments > 0)
+      if (payments > 0) {
         throw StateError(
             'این خرید سابقه پرداخت دارد و برای حفظ اسناد حسابداری قابل حذف نیست');
+      }
       final txId = rows.first['transaction_id'] as int;
       await txn
           .delete('credit_purchases', where: 'id=?', whereArgs: [purchaseId]);
@@ -4421,8 +4577,9 @@ class DarmaDatabase {
   }
 
   Future<List<Map<String, Object?>>> getBudgetAccounts(String type) async {
-    if (type != 'expense' && type != 'income')
+    if (type != 'expense' && type != 'income') {
       throw ArgumentError('نوع بودجه نامعتبر است');
+    }
     final db = await database;
     return db.rawQuery('''
       SELECT a.id, a.name, a.parent_id,
@@ -4500,9 +4657,10 @@ class DarmaDatabase {
         WHERE b.month_key = ? AND b.account_id != ?
           AND b.account_id IN (SELECT id FROM descendants UNION SELECT id FROM ancestors WHERE id IS NOT NULL)
       ''', [accountId, accountId, monthKey, accountId])) ?? 0;
-      if (overlap > 0)
+      if (overlap > 0) {
         throw StateError(
             'برای جلوگیری از دوباره‌شماری، بودجه سرفصل والد و زیرمجموعه آن را هم‌زمان ثبت نکنید');
+      }
       final rows = await txn.query('budgets',
           where: 'month_key=? AND account_id=?',
           whereArgs: [monthKey, accountId],
@@ -4558,23 +4716,27 @@ class DarmaDatabase {
       required int fromAccountId,
       required int toAccountId,
       required int amount}) async {
-    if (fromAccountId == toAccountId || amount <= 0)
+    if (fromAccountId == toAccountId || amount <= 0) {
       throw ArgumentError('مبدأ، مقصد و مبلغ انتقال را بررسی کنید');
+    }
     final db = await database;
     await db.transaction((txn) async {
       final sourceRows = await txn.query('budgets',
           where: 'month_key=? AND account_id=?',
           whereArgs: [monthKey, fromAccountId],
           limit: 1);
-      if (sourceRows.isEmpty)
+      if (sourceRows.isEmpty) {
         throw StateError('برای سرفصل مبدأ بودجه‌ای ثبت نشده است');
+      }
       final source = sourceRows.first, sourceAmount = source['amount'] as int;
-      if (amount > sourceAmount)
+      if (amount > sourceAmount) {
         throw StateError('مبلغ انتقال از بودجه مبدأ بیشتر است');
+      }
       final accounts = await txn.query('accounts',
           where: 'id IN (?,?)', whereArgs: [fromAccountId, toAccountId]);
-      if (accounts.length != 2 || accounts[0]['type'] != accounts[1]['type'])
+      if (accounts.length != 2 || accounts[0]['type'] != accounts[1]['type']) {
         throw StateError('انتقال فقط بین سرفصل‌های هم‌نوع مجاز است');
+      }
       final hierarchyOverlap = Sqflite.firstIntValue(await txn.rawQuery('''
         WITH RECURSIVE descendants(id) AS (
           SELECT id FROM accounts WHERE id = ?
@@ -4587,8 +4749,9 @@ class DarmaDatabase {
           SELECT id FROM descendants UNION SELECT id FROM ancestors WHERE id IS NOT NULL
         ) WHERE id = ?
       ''', [fromAccountId, fromAccountId, toAccountId])) ?? 0;
-      if (hierarchyOverlap > 0)
+      if (hierarchyOverlap > 0) {
         throw StateError('انتقال بین سرفصل والد و زیرمجموعه مجاز نیست');
+      }
       final targets = await txn.query('budgets',
           where: 'month_key=? AND account_id=?',
           whereArgs: [monthKey, toAccountId],
@@ -4666,17 +4829,19 @@ class DarmaDatabase {
           [accountId],
         )) ??
         0;
-    if (duplicate > 0)
+    if (duplicate > 0) {
       throw ArgumentError('این حساب قبلاً به یک هدف مالی متصل شده است');
+    }
     final rows = await db.rawQuery("""
       SELECT a.id FROM accounts a
       WHERE a.id=? AND a.type='asset' AND a.parent_id IS NOT NULL
         AND a.account_kind IN ('bank','cash','wallet','other')
         AND NOT EXISTS (SELECT 1 FROM accounts c WHERE c.parent_id=a.id)
     """, [accountId]);
-    if (rows.isEmpty)
+    if (rows.isEmpty) {
       throw ArgumentError(
           'حساب هدف باید یک حساب بانکی، صندوق یا کیف پول نهایی باشد');
+    }
     final now = DateTime.now().toIso8601String();
     return db.insert('financial_goals', {
       'title': cleanTitle,
@@ -4719,34 +4884,38 @@ class DarmaDatabase {
             [oldAccountId],
           )) ??
           0;
-      if (oldBalance != 0)
+      if (oldBalance != 0) {
         throw StateError(
             'ابتدا موجودی حساب قبلی هدف را به حساب دیگری منتقل کنید');
+      }
       final oldEntries = Sqflite.firstIntValue(await db.rawQuery(
             'SELECT COUNT(*) FROM journal_entries WHERE account_id=?',
             [oldAccountId],
           )) ??
           0;
-      if (oldEntries > 0)
+      if (oldEntries > 0) {
         throw StateError(
             'پس از ثبت سابقه مالی، حساب اختصاصی هدف قابل تعویض نیست؛ برای حساب جدید هدف جداگانه بسازید');
+      }
     }
     final duplicate = Sqflite.firstIntValue(await db.rawQuery(
           'SELECT COUNT(*) FROM financial_goals WHERE account_id=? AND id!=?',
           [accountId, goalId],
         )) ??
         0;
-    if (duplicate > 0)
+    if (duplicate > 0) {
       throw ArgumentError('این حساب قبلاً به یک هدف مالی متصل شده است');
+    }
     final rows = await db.rawQuery("""
       SELECT a.id FROM accounts a
       WHERE a.id=? AND a.type='asset' AND a.parent_id IS NOT NULL
         AND a.account_kind IN ('bank','cash','wallet','other')
         AND NOT EXISTS (SELECT 1 FROM accounts c WHERE c.parent_id=a.id)
     """, [accountId]);
-    if (rows.isEmpty)
+    if (rows.isEmpty) {
       throw ArgumentError(
           'حساب هدف باید یک حساب بانکی، صندوق یا کیف پول نهایی باشد');
+    }
     final changed = await db.update(
         'financial_goals',
         {
@@ -4791,9 +4960,10 @@ class DarmaDatabase {
             [accountId],
           )) ??
           0;
-      if (balance != 0)
+      if (balance != 0) {
         throw StateError(
             'برای حذف هدف، ابتدا موجودی حساب اختصاصی آن را منتقل کنید');
+      }
     }
     await db.delete('financial_goals', where: 'id=?', whereArgs: [goalId]);
   }
@@ -4820,8 +4990,9 @@ class DarmaDatabase {
     required DateTime endDate,
     bool includeOverdue = false,
   }) async {
-    if (endDate.isBefore(startDate))
+    if (endDate.isBefore(startDate)) {
       throw ArgumentError('بازه تقویم معتبر نیست');
+    }
     final db = await database;
     final from = DateTime(startDate.year, startDate.month, startDate.day)
         .toIso8601String();
@@ -5078,15 +5249,18 @@ class DarmaDatabase {
       var occurrence = 0;
       var date = base;
       if (start != null && date.isBefore(start)) {
-        if (recurrence == 'weekly')
+        if (recurrence == 'weekly') {
           occurrence = start.difference(base).inDays ~/ 7;
-        if (recurrence == 'monthly')
+        }
+        if (recurrence == 'monthly') {
           occurrence =
               ((start.year - base.year) * 12 + start.month - base.month)
                   .clamp(0, 100000)
                   .toInt();
-        if (recurrence == 'yearly')
+        }
+        if (recurrence == 'yearly') {
           occurrence = (start.year - base.year).clamp(0, 100000).toInt();
+        }
         date = _recurrenceDate(base, occurrence, recurrence);
         while (date.isBefore(start)) {
           occurrence++;
@@ -5104,12 +5278,13 @@ class DarmaDatabase {
                   '${row['id']}:${date.toIso8601String().substring(0, 10)}'] ??
               row['status']
         });
-        if (recurrence == 'weekly')
+        if (recurrence == 'weekly') {
           occurrence++;
-        else if (recurrence == 'monthly')
+        } else if (recurrence == 'monthly') {
           occurrence++;
-        else
+        } else {
           occurrence++;
+        }
         date = _recurrenceDate(base, occurrence, recurrence);
         if (start != null && date.isBefore(start)) continue;
       }
@@ -5172,8 +5347,9 @@ class DarmaDatabase {
     int days = 30,
     DateTime? fromDate,
   }) async {
-    if (days < 1 || days > 365)
+    if (days < 1 || days > 365) {
       throw ArgumentError('بازه پیش‌بینی باید بین ۱ تا ۳۶۵ روز باشد');
+    }
     final from = fromDate ?? DateTime.now();
     final start = DateTime(from.year, from.month, from.day);
     final end = start.add(Duration(days: days - 1));
@@ -5217,13 +5393,16 @@ class DarmaDatabase {
         if (d == null ||
             d.year != date.year ||
             d.month != date.month ||
-            d.day != date.day) continue;
+            d.day != date.day) {
+          continue;
+        }
         final amount = (event['amount'] as num?)?.toInt() ?? 0;
         final direction = event['direction'] as String? ?? '';
-        if (direction == 'income' || direction == 'receivable')
+        if (direction == 'income' || direction == 'receivable') {
           inflow += amount;
-        else
+        } else {
           outflow += amount;
+        }
       }
       balance += inflow - outflow;
       daily.add({

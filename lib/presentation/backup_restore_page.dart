@@ -1,5 +1,5 @@
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -24,7 +24,9 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
 
   Future<void> _loadLastBackup() async {
     final prefs = await SharedPreferences.getInstance();
-    if (mounted) setState(() => _lastBackup = prefs.getString('last_backup_at'));
+    if (mounted) {
+      setState(() => _lastBackup = prefs.getString('last_backup_at'));
+    }
   }
 
   String _dateLabel(String? raw) {
@@ -36,13 +38,16 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
 
   String _sizeLabel(int bytes) {
     if (bytes < 1024) return '$bytes بایت';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} کیلوبایت';
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).toStringAsFixed(1)} کیلوبایت';
+    }
     return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} مگابایت';
   }
 
   void _notice(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _createBackup() async {
@@ -51,7 +56,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
       final bytes = await BackupRestoreService.instance.createBackup();
       final now = DateTime.now();
       final stamp = DateFormat('yyyyMMdd_HHmm').format(now);
-      final saved = await FilePicker.platform.saveFile(
+      final saved = await FilePicker.saveFile(
         dialogTitle: 'ذخیره نسخه پشتیبان دارما',
         fileName: 'DARMA_Backup_$stamp.darma',
         bytes: bytes,
@@ -73,16 +78,14 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
 
   Future<void> _restoreBackup() async {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final result = await FilePicker.pickFile(
         dialogTitle: 'انتخاب فایل پشتیبان دارما',
         type: FileType.custom,
         allowedExtensions: const ['darma'],
-        withData: true,
-        allowMultiple: false,
       );
-      if (result == null || result.files.isEmpty) return;
-      final bytes = result.files.single.bytes;
-      if (bytes == null || bytes.isEmpty) {
+      if (result == null) return;
+      final bytes = await result.readAsBytes();
+      if (bytes.isEmpty) {
         _notice('خواندن فایل انتخاب‌شده ممکن نشد');
         return;
       }
@@ -101,7 +104,8 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('با ادامه، اطلاعات فعلی برنامه با محتوای نسخه پشتیبان جایگزین می‌شود.'),
+              const Text(
+                  'با ادامه، اطلاعات فعلی برنامه با محتوای نسخه پشتیبان جایگزین می‌شود.'),
               const SizedBox(height: 14),
               _detail('تاریخ پشتیبان', createdAt),
               _detail('تعداد فایل‌ها', fileCount.toString()),
@@ -110,7 +114,9 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
               const SizedBox(height: 10),
               Text(
                 'قبل از ادامه، مطمئن شوید این نسخه پشتیبان متعلق به اطلاعات موردنظر شماست.',
-                style: TextStyle(color: Theme.of(dialogContext).colorScheme.error, fontSize: 12),
+                style: TextStyle(
+                    color: Theme.of(dialogContext).colorScheme.error,
+                    fontSize: 12),
               ),
             ],
           ),
@@ -195,7 +201,8 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
       await BackupRestoreService.instance.resetUserData();
       if (mounted) {
         setState(() => _lastBackup = null);
-        _notice('اطلاعات کاربر پاک شد و داده‌های پیش‌فرض دارما دوباره ایجاد شدند.');
+        _notice(
+            'اطلاعات کاربر پاک شد و داده‌های پیش‌فرض دارما دوباره ایجاد شدند.');
       }
     } catch (error) {
       _notice('بازنشانی کامل نشد: $error');
@@ -209,8 +216,14 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(width: 112, child: Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey))),
-            Expanded(child: Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700))),
+            SizedBox(
+                width: 112,
+                child: Text(label,
+                    style: const TextStyle(fontSize: 12, color: Colors.grey))),
+            Expanded(
+                child: Text(value,
+                    style: const TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.w700))),
           ],
         ),
       );
@@ -226,9 +239,16 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                  Text(title,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 13)),
                   const SizedBox(height: 3),
-                  Text(subtitle, style: TextStyle(fontSize: 11, height: 1.6, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                  Text(subtitle,
+                      style: TextStyle(
+                          fontSize: 11,
+                          height: 1.6,
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant)),
                 ],
               ),
             ),
@@ -256,26 +276,39 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                         children: [
                           CircleAvatar(
                             radius: 23,
-                            backgroundColor: scheme.primary.withValues(alpha: .13),
-                            child: Icon(Icons.shield_outlined, color: scheme.primary, size: 25),
+                            backgroundColor:
+                                scheme.primary.withValues(alpha: .13),
+                            child: Icon(Icons.shield_outlined,
+                                color: scheme.primary, size: 25),
                           ),
                           const SizedBox(width: 12),
                           const Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('امنیت اطلاعات مالی', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                                Text('امنیت اطلاعات مالی',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 16)),
                                 SizedBox(height: 4),
-                                Text('نسخه پشتیبان فقط روی دستگاه یا محل ذخیره انتخابی شما نگهداری می‌شود.', style: TextStyle(fontSize: 11, height: 1.6)),
+                                Text(
+                                    'نسخه پشتیبان فقط روی دستگاه یا محل ذخیره انتخابی شما نگهداری می‌شود.',
+                                    style:
+                                        TextStyle(fontSize: 11, height: 1.6)),
                               ],
                             ),
                           ),
                         ],
                       ),
                       const Divider(height: 25),
-                      _feature(Icons.storage_rounded, 'پایگاه داده کامل', 'حساب‌ها، اسناد حسابداری، تراکنش‌ها، وام‌ها، خریدهای اعتباری، بودجه‌ها و سوابق مغایرت بانکی'),
-                      _feature(Icons.attach_file_rounded, 'پیوست‌ها و رسیدها', 'فایل‌های ضمیمه پرداخت اقساط و خریدهای اعتباری نیز همراه اطلاعات ذخیره می‌شوند'),
-                      _feature(Icons.verified_user_outlined, 'اعتبارسنجی پیش از بازیابی', 'ساختار فایل، نسخه پایگاه داده و صحت محتوای فایل‌ها قبل از جایگزینی بررسی می‌شود'),
+                      _feature(Icons.storage_rounded, 'پایگاه داده کامل',
+                          'حساب‌ها، اسناد حسابداری، تراکنش‌ها، وام‌ها، خریدهای اعتباری، بودجه‌ها و سوابق مغایرت بانکی'),
+                      _feature(Icons.attach_file_rounded, 'پیوست‌ها و رسیدها',
+                          'فایل‌های ضمیمه پرداخت اقساط و خریدهای اعتباری نیز همراه اطلاعات ذخیره می‌شوند'),
+                      _feature(
+                          Icons.verified_user_outlined,
+                          'اعتبارسنجی پیش از بازیابی',
+                          'ساختار فایل، نسخه پایگاه داده و صحت محتوای فایل‌ها قبل از جایگزینی بررسی می‌شود'),
                     ],
                   ),
                 ),
@@ -287,9 +320,13 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text('تهیه نسخه پشتیبان', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+                      const Text('تهیه نسخه پشتیبان',
+                          style: TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.w900)),
                       const SizedBox(height: 7),
-                      const Text('یک فایل مستقل با پسوند .darma بسازید و در حافظه گوشی یا فضای امن دلخواه ذخیره کنید.', style: TextStyle(fontSize: 12, height: 1.7)),
+                      const Text(
+                          'یک فایل مستقل با پسوند .darma بسازید و در حافظه گوشی یا فضای امن دلخواه ذخیره کنید.',
+                          style: TextStyle(fontSize: 12, height: 1.7)),
                       const SizedBox(height: 13),
                       FilledButton.icon(
                         onPressed: _busy ? null : _createBackup,
@@ -297,7 +334,9 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                         label: const Text('ساخت و ذخیره پشتیبان'),
                       ),
                       const SizedBox(height: 7),
-                      Text('آخرین پشتیبان: ${_dateLabel(_lastBackup)}', style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+                      Text('آخرین پشتیبان: ${_dateLabel(_lastBackup)}',
+                          style: TextStyle(
+                              fontSize: 11, color: scheme.onSurfaceVariant)),
                     ],
                   ),
                 ),
@@ -309,9 +348,13 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text('بازیابی نسخه پشتیبان', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+                      const Text('بازیابی نسخه پشتیبان',
+                          style: TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.w900)),
                       const SizedBox(height: 7),
-                      const Text('فایل پشتیبان قبلی را انتخاب کنید. ابتدا محتوا بررسی می‌شود و فقط پس از تأیید شما عملیات جایگزینی آغاز خواهد شد.', style: TextStyle(fontSize: 12, height: 1.7)),
+                      const Text(
+                          'فایل پشتیبان قبلی را انتخاب کنید. ابتدا محتوا بررسی می‌شود و فقط پس از تأیید شما عملیات جایگزینی آغاز خواهد شد.',
+                          style: TextStyle(fontSize: 12, height: 1.7)),
                       const SizedBox(height: 13),
                       OutlinedButton.icon(
                         onPressed: _busy ? null : _restoreBackup,
@@ -332,11 +375,13 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                     children: [
                       Row(
                         children: [
-                          Icon(Icons.delete_forever_outlined, color: scheme.error),
+                          Icon(Icons.delete_forever_outlined,
+                              color: scheme.error),
                           const SizedBox(width: 9),
                           const Expanded(
                             child: Text('ریست کردن اطلاعات برنامه',
-                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+                                style: TextStyle(
+                                    fontSize: 15, fontWeight: FontWeight.w900)),
                           ),
                         ],
                       ),
@@ -371,7 +416,9 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                     Icon(Icons.lock_open_outlined, color: scheme.tertiary),
                     const SizedBox(width: 9),
                     const Expanded(
-                      child: Text('نکته امنیتی: فایل پشتیبان در این نسخه رمزگذاری با گذرواژه ندارد. آن را در حافظه یا فضای ذخیره‌سازی امن نگهداری کنید و در اختیار افراد غیرمجاز قرار ندهید.', style: TextStyle(fontSize: 11, height: 1.7)),
+                      child: Text(
+                          'نکته امنیتی: فایل پشتیبان در این نسخه رمزگذاری با گذرواژه ندارد. آن را در حافظه یا فضای ذخیره‌سازی امن نگهداری کنید و در اختیار افراد غیرمجاز قرار ندهید.',
+                          style: TextStyle(fontSize: 11, height: 1.7)),
                     ),
                   ],
                 ),
@@ -389,7 +436,9 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                     Icon(Icons.warning_amber_rounded, color: scheme.error),
                     const SizedBox(width: 9),
                     const Expanded(
-                      child: Text('بازیابی، اطلاعات فعلی را با اطلاعات فایل انتخابی جایگزین می‌کند. پیش از بازیابی، یک پشتیبان تازه از وضعیت فعلی تهیه کنید.', style: TextStyle(fontSize: 11, height: 1.7)),
+                      child: Text(
+                          'بازیابی، اطلاعات فعلی را با اطلاعات فایل انتخابی جایگزین می‌کند. پیش از بازیابی، یک پشتیبان تازه از وضعیت فعلی تهیه کنید.',
+                          style: TextStyle(fontSize: 11, height: 1.7)),
                     ),
                   ],
                 ),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../data/darma_database.dart';
 import 'widgets/darma_formatters.dart';
 import '../services/bank_sms_service.dart';
@@ -38,7 +38,8 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
         );
         await BankSmsService.instance.acknowledgeReceivedMessages();
       }
-      final rows = await DarmaDatabase.instance.getBankSmsInbox(status: _filter);
+      final rows =
+          await DarmaDatabase.instance.getBankSmsInbox(status: _filter);
       final accounts = await db.rawQuery("""
         SELECT a.id, a.name, a.bank_name FROM accounts a
         WHERE a.type='asset' AND a.parent_id IS NOT NULL
@@ -77,7 +78,8 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
     try {
       final granted = await BankSmsService.instance.requestPermission();
       if (!granted) {
-        _showMessage('مجوز دریافت پیامک داده نشد. برای فعال‌سازی باید مجوز را تأیید کنید.');
+        _showMessage(
+            'مجوز دریافت پیامک داده نشد. برای فعال‌سازی باید مجوز را تأیید کنید.');
       } else {
         _showMessage('دریافت پیامک بانکی فعال شد.');
         await _syncMessages();
@@ -108,16 +110,19 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
 
   Future<void> _record(Map<String, Object?> sms) async {
     final kind = sms['direction'] as String;
-    final categories = kind == 'income' ? _incomeCategories : _expenseCategories;
+    final categories =
+        kind == 'income' ? _incomeCategories : _expenseCategories;
     if (_accounts.isEmpty || categories.isEmpty) {
-      _showMessage('برای ثبت، ابتدا حساب بانکی/نقدی و سرفصل درآمد یا هزینه تعریف کنید.');
+      _showMessage(
+          'برای ثبت، ابتدا حساب بانکی/نقدی و سرفصل درآمد یا هزینه تعریف کنید.');
       return;
     }
     final title = TextEditingController(
       text: (sms['bank_name'] ?? 'تراکنش بانکی').toString() +
           (kind == 'income' ? ' - واریز' : ' - برداشت'),
     );
-    final amount = TextEditingController(text: formatPersianNumber(sms['amount']));
+    final amount =
+        TextEditingController(text: formatPersianNumber(sms['amount']));
     final cash = _accounts.where((a) => a['name'] == 'کیف پول نقدی');
     int? accountId = (cash.isEmpty ? _accounts.first : cash.first)['id'] as int;
     int? categoryId = categories.first['id'] as int;
@@ -127,46 +132,74 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
       showDragHandle: true,
       builder: (sheetContext) => StatefulBuilder(
         builder: (context, setSheet) => Padding(
-          padding: EdgeInsets.fromLTRB(18, 8, 18, 18 + MediaQuery.of(context).viewInsets.bottom),
+          padding: EdgeInsets.fromLTRB(
+              18, 8, 18, 18 + MediaQuery.of(context).viewInsets.bottom),
           child: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text('تأیید ثبت تراکنش', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                const Text('تأیید ثبت تراکنش',
+                    style:
+                        TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 6),
-                const Text('اطلاعات پیامک پیشنهاد اولیه است؛ سند فقط پس از تأیید شما ثبت می‌شود.', style: TextStyle(fontSize: 11)),
+                const Text(
+                    'اطلاعات پیامک پیشنهاد اولیه است؛ سند فقط پس از تأیید شما ثبت می‌شود.',
+                    style: TextStyle(fontSize: 11)),
                 const SizedBox(height: 14),
-                TextField(controller: title, decoration: const InputDecoration(labelText: 'شرح تراکنش')),
+                TextField(
+                    controller: title,
+                    decoration: const InputDecoration(labelText: 'شرح تراکنش')),
                 const SizedBox(height: 10),
-                DarmaNumericField(controller: amount, keyboardType: TextInputType.number, inputFormatters: [PersianAmountInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ به ریال')),
+                DarmaNumericField(
+                    controller: amount,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [PersianAmountInputFormatter()],
+                    decoration:
+                        const InputDecoration(labelText: 'مبلغ به ریال')),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<int>(
-                  value: accountId,
+                  initialValue: accountId,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'حساب بانکی / نقدی'),
-                  items: _accounts.map((a) => DropdownMenuItem<int>(
-                    value: a['id'] as int,
-                    child: Text(a['name'].toString() + (a['bank_name'] == null ? '' : ' • ' + a['bank_name'].toString())),
-                  )).toList(),
+                  decoration:
+                      const InputDecoration(labelText: 'حساب بانکی / نقدی'),
+                  items: _accounts
+                      .map((a) => DropdownMenuItem<int>(
+                            value: a['id'] as int,
+                            child: Text(a['name'].toString() +
+                                (a['bank_name'] == null
+                                    ? ''
+                                    : ' • ${a['bank_name']}')),
+                          ))
+                      .toList(),
                   onChanged: (value) => setSheet(() => accountId = value),
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<int>(
-                  value: categoryId,
+                  initialValue: categoryId,
                   isExpanded: true,
-                  decoration: InputDecoration(labelText: kind == 'income' ? 'سرفصل درآمد' : 'سرفصل هزینه'),
-                  items: categories.map((a) => DropdownMenuItem<int>(
-                    value: a['id'] as int, child: Text(a['name'] as String),
-                  )).toList(),
+                  decoration: InputDecoration(
+                      labelText:
+                          kind == 'income' ? 'سرفصل درآمد' : 'سرفصل هزینه'),
+                  items: categories
+                      .map((a) => DropdownMenuItem<int>(
+                            value: a['id'] as int,
+                            child: Text(a['name'] as String),
+                          ))
+                      .toList(),
                   onChanged: (value) => setSheet(() => categoryId = value),
                 ),
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   onPressed: () async {
                     final parsed = parseLocalizedInteger(amount.text);
-                    if (title.text.trim().isEmpty || parsed <= 0 || accountId == null || categoryId == null) {
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('شرح، مبلغ و حساب‌های معتبر را وارد کنید.')));
+                    if (title.text.trim().isEmpty ||
+                        parsed <= 0 ||
+                        accountId == null ||
+                        categoryId == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                          content: Text(
+                              'شرح، مبلغ و حساب‌های معتبر را وارد کنید.')));
                       return;
                     }
                     try {
@@ -177,12 +210,20 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
                         kind: kind,
                         categoryAccountId: categoryId!,
                         financialAccountId: accountId!,
-                        transactionDate: DateTime.tryParse(sms['received_at'] as String) ?? DateTime.now(),
+                        transactionDate:
+                            DateTime.tryParse(sms['received_at'] as String) ??
+                                DateTime.now(),
                       );
-                      if (sheetContext.mounted) Navigator.pop(sheetContext, true);
+                      if (sheetContext.mounted) {
+                        Navigator.pop(sheetContext, true);
+                      }
                     } catch (error) {
                       if (sheetContext.mounted) {
-                        ScaffoldMessenger.of(sheetContext).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+                        ScaffoldMessenger.of(sheetContext).showSnackBar(
+                            SnackBar(
+                                content: Text(error
+                                    .toString()
+                                    .replaceFirst('Exception: ', ''))));
                       }
                     }
                   },
@@ -208,10 +249,15 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('حذف پیامک از دارما'),
-        content: const Text('این پیامک فقط از صندوق داخلی دارما حذف می‌شود و پیامک اصلی گوشی دست‌نخورده باقی می‌ماند.'),
+        content: const Text(
+            'این پیامک فقط از صندوق داخلی دارما حذف می‌شود و پیامک اصلی گوشی دست‌نخورده باقی می‌ماند.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('انصراف')),
-          FilledButton.tonal(onPressed: () => Navigator.pop(context, true), child: const Text('حذف')),
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('انصراف')),
+          FilledButton.tonal(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('حذف')),
         ],
       ),
     );
@@ -227,17 +273,21 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
   }
 
   void _showMessage(String message) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
-  void _showError(Object error) => _showMessage(error.toString().replaceFirst('Exception: ', ''));
+  void _showError(Object error) =>
+      _showMessage(error.toString().replaceFirst('Exception: ', ''));
 
   String _money(Object? value) {
     final digits = (value as num?)?.toInt() ?? 0;
     return digits.toString().replaceAllMapped(
-      RegExp(r'\B(?=(\d{3})+(?!\d))'),
-      (match) => ',',
-    );
+          RegExp(r'\B(?=(\d{3})+(?!\d))'),
+          (match) => ',',
+        );
   }
 
   @override
@@ -249,7 +299,9 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
         appBar: AppBar(
           title: const Text('صندوق پیامک‌های بانکی'),
           actions: [
-            IconButton(onPressed: _loading || _syncing ? null : _load, icon: const Icon(Icons.refresh_rounded)),
+            IconButton(
+                onPressed: _loading || _syncing ? null : _load,
+                icon: const Icon(Icons.refresh_rounded)),
           ],
         ),
         body: _loading
@@ -266,18 +318,42 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Row(children: [
-                              Icon(Icons.sms_outlined, color: scheme.primary, size: 25),
+                              Icon(Icons.sms_outlined,
+                                  color: scheme.primary, size: 25),
                               const SizedBox(width: 9),
-                              const Expanded(child: Text('دریافت پیامک بانکی', style: TextStyle(fontWeight: FontWeight.w900))),
-                              Chip(label: Text(_hasPermission ? 'فعال' : 'غیرفعال')),
+                              const Expanded(
+                                  child: Text('دریافت پیامک بانکی',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.w900))),
+                              Chip(
+                                  label: Text(
+                                      _hasPermission ? 'فعال' : 'غیرفعال')),
                             ]),
                             const SizedBox(height: 7),
-                            const Text('دارما فقط پیامک‌های جدید پس از فعال‌سازی را دریافت می‌کند؛ صندوق پیامک گوشی خوانده یا تغییر داده نمی‌شود.', style: TextStyle(fontSize: 11, height: 1.6)),
+                            const Text(
+                                'دارما فقط پیامک‌های جدید پس از فعال‌سازی را دریافت می‌کند؛ صندوق پیامک گوشی خوانده یا تغییر داده نمی‌شود.',
+                                style: TextStyle(fontSize: 11, height: 1.6)),
                             const SizedBox(height: 12),
                             FilledButton.icon(
-                              onPressed: _syncing ? null : (_hasPermission ? _syncMessages : _enableAndSync),
-                              icon: _syncing ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : Icon(_hasPermission ? Icons.sync : Icons.lock_open_rounded),
-                              label: Text(_syncing ? 'در حال بررسی...' : _hasPermission ? 'دریافت پیامک‌های جدید' : 'فعال‌سازی با اجازه شما'),
+                              onPressed: _syncing
+                                  ? null
+                                  : (_hasPermission
+                                      ? _syncMessages
+                                      : _enableAndSync),
+                              icon: _syncing
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2))
+                                  : Icon(_hasPermission
+                                      ? Icons.sync
+                                      : Icons.lock_open_rounded),
+                              label: Text(_syncing
+                                  ? 'در حال بررسی...'
+                                  : _hasPermission
+                                      ? 'دریافت پیامک‌های جدید'
+                                      : 'فعال‌سازی با اجازه شما'),
                             ),
                           ],
                         ),
@@ -286,9 +362,12 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
                     const SizedBox(height: 10),
                     SegmentedButton<String>(
                       segments: const [
-                        ButtonSegment(value: 'pending', label: Text('در انتظار')),
-                        ButtonSegment(value: 'recorded', label: Text('ثبت‌شده')),
-                        ButtonSegment(value: 'ignored', label: Text('نادیده‌گرفته')),
+                        ButtonSegment(
+                            value: 'pending', label: Text('در انتظار')),
+                        ButtonSegment(
+                            value: 'recorded', label: Text('ثبت‌شده')),
+                        ButtonSegment(
+                            value: 'ignored', label: Text('نادیده‌گرفته')),
                         ButtonSegment(value: 'all', label: Text('همه')),
                       ],
                       selected: {_filter},
@@ -301,16 +380,22 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
                     if (_messages.isEmpty)
                       const Padding(
                         padding: EdgeInsets.only(top: 55),
-                        child: Center(child: Text('پیامکی در این فهرست وجود ندارد.')),
+                        child: Center(
+                            child: Text('پیامکی در این فهرست وجود ندارد.')),
                       ),
                     ..._messages.map((sms) {
                       final kind = sms['direction'] as String;
                       final pending = sms['status'] == 'pending';
                       final income = kind == 'income';
-                      final color = income ? const Color(0xFF35A77E) : const Color(0xFFD96A70);
-                      final date = DateTime.tryParse(sms['received_at'] as String)?.toLocal();
-                      final dateLabel = date == null ? '' :
-                          date.year.toString() + '/' + date.month.toString().padLeft(2, '0') + '/' + date.day.toString().padLeft(2, '0');
+                      final color = income
+                          ? const Color(0xFF35A77E)
+                          : const Color(0xFFD96A70);
+                      final date =
+                          DateTime.tryParse(sms['received_at'] as String)
+                              ?.toLocal();
+                      final dateLabel = date == null
+                          ? ''
+                          : '${date.year}/${date.month.toString().padLeft(2, '0')}/${date.day.toString().padLeft(2, '0')}';
                       return Card(
                         margin: const EdgeInsets.only(bottom: 9),
                         child: Padding(
@@ -319,22 +404,54 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Row(children: [
-                                CircleAvatar(backgroundColor: color.withValues(alpha: .13), child: Icon(income ? Icons.south_west : Icons.north_east, color: color)),
+                                CircleAvatar(
+                                    backgroundColor:
+                                        color.withValues(alpha: .13),
+                                    child: Icon(
+                                        income
+                                            ? Icons.south_west
+                                            : Icons.north_east,
+                                        color: color)),
                                 const SizedBox(width: 9),
-                                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                  Text((sms['bank_name'] ?? sms['sender']).toString(), style: const TextStyle(fontWeight: FontWeight.w900)),
-                                  Text(income ? 'واریز' : 'برداشت', style: TextStyle(color: color, fontSize: 11)),
-                                ])),
-                                Text(_money(sms['amount']) + ' ریال', style: const TextStyle(fontWeight: FontWeight.w900)),
+                                Expanded(
+                                    child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                      Text(
+                                          (sms['bank_name'] ?? sms['sender'])
+                                              .toString(),
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.w900)),
+                                      Text(income ? 'واریز' : 'برداشت',
+                                          style: TextStyle(
+                                              color: color, fontSize: 11)),
+                                    ])),
+                                Text('${_money(sms['amount'])} ریال',
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w900)),
                               ]),
                               const SizedBox(height: 8),
-                              Text(dateLabel + (sms['account_suffix'] == null ? '' : ' • کارت ****' + sms['account_suffix'].toString()),
-                                style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
+                              Text(
+                                  dateLabel +
+                                      (sms['account_suffix'] == null
+                                          ? ''
+                                          : ' • کارت ****${sms['account_suffix']}'),
+                                  style: TextStyle(
+                                      fontSize: 10,
+                                      color: scheme.onSurfaceVariant)),
                               ExpansionTile(
                                 tilePadding: EdgeInsets.zero,
-                                childrenPadding: const EdgeInsets.only(bottom: 6),
-                                title: const Text('متن پیامک', style: TextStyle(fontSize: 11)),
-                                children: [Align(alignment: Alignment.centerRight, child: Text(sms['body'] as String, style: const TextStyle(fontSize: 11)))],
+                                childrenPadding:
+                                    const EdgeInsets.only(bottom: 6),
+                                title: const Text('متن پیامک',
+                                    style: TextStyle(fontSize: 11)),
+                                children: [
+                                  Align(
+                                      alignment: Alignment.centerRight,
+                                      child: Text(sms['body'] as String,
+                                          style: const TextStyle(fontSize: 11)))
+                                ],
                               ),
                               if (pending)
                                 Wrap(
@@ -343,17 +460,23 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
                                   children: [
                                     IconButton(
                                       tooltip: 'حذف پیامک از صندوق دارما',
-                                      onPressed: () => _deleteMessage(sms['id'] as int),
-                                      icon: const Icon(Icons.delete_outline_rounded),
+                                      onPressed: () =>
+                                          _deleteMessage(sms['id'] as int),
+                                      icon: const Icon(
+                                          Icons.delete_outline_rounded),
                                     ),
                                     TextButton.icon(
-                                      onPressed: () => _setStatus(sms['id'] as int, 'ignored'),
-                                      icon: const Icon(Icons.visibility_off_outlined, size: 17),
+                                      onPressed: () => _setStatus(
+                                          sms['id'] as int, 'ignored'),
+                                      icon: const Icon(
+                                          Icons.visibility_off_outlined,
+                                          size: 17),
                                       label: const Text('نادیده گرفتن'),
                                     ),
                                     FilledButton.icon(
                                       onPressed: () => _record(sms),
-                                      icon: const Icon(Icons.post_add_rounded, size: 17),
+                                      icon: const Icon(Icons.post_add_rounded,
+                                          size: 17),
                                       label: const Text('ثبت تراکنش'),
                                     ),
                                   ],
@@ -361,14 +484,21 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
                               else
                                 Row(
                                   children: [
-                                    Expanded(child: Text(
-                                      sms['status'] == 'recorded' ? 'سند حسابداری ثبت شده' : 'نادیده گرفته شده',
-                                      style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
+                                    Expanded(
+                                        child: Text(
+                                      sms['status'] == 'recorded'
+                                          ? 'سند حسابداری ثبت شده'
+                                          : 'نادیده گرفته شده',
+                                      style: TextStyle(
+                                          fontSize: 10,
+                                          color: scheme.onSurfaceVariant),
                                     )),
                                     IconButton(
                                       tooltip: 'حذف پیامک از صندوق دارما',
-                                      onPressed: () => _deleteMessage(sms['id'] as int),
-                                      icon: const Icon(Icons.delete_outline_rounded),
+                                      onPressed: () =>
+                                          _deleteMessage(sms['id'] as int),
+                                      icon: const Icon(
+                                          Icons.delete_outline_rounded),
                                     ),
                                   ],
                                 ),

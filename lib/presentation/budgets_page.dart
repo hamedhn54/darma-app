@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
@@ -30,20 +30,50 @@ class _BudgetsPageState extends State<BudgetsPage> {
 
   String get previousKey {
     final j = Jalali.fromDateTime(month);
-    final previous = j.month == 1 ? Jalali(j.year - 1, 12, 1) : Jalali(j.year, j.month - 1, 1);
+    final previous = j.month == 1
+        ? Jalali(j.year - 1, 12, 1)
+        : Jalali(j.year, j.month - 1, 1);
     return '${previous.year.toString().padLeft(4, '0')}-${previous.month.toString().padLeft(2, '0')}';
   }
 
   String get monthLabel {
     final j = Jalali.fromDateTime(month);
-    const names = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+    const names = [
+      'فروردین',
+      'اردیبهشت',
+      'خرداد',
+      'تیر',
+      'مرداد',
+      'شهریور',
+      'مهر',
+      'آبان',
+      'آذر',
+      'دی',
+      'بهمن',
+      'اسفند'
+    ];
     return '${names[j.month - 1]} ${j.year}';
   }
 
   String get previousMonthLabel {
     final j = Jalali.fromDateTime(month);
-    final p = j.month == 1 ? Jalali(j.year - 1, 12, 1) : Jalali(j.year, j.month - 1, 1);
-    const names = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+    final p = j.month == 1
+        ? Jalali(j.year - 1, 12, 1)
+        : Jalali(j.year, j.month - 1, 1);
+    const names = [
+      'فروردین',
+      'اردیبهشت',
+      'خرداد',
+      'تیر',
+      'مرداد',
+      'شهریور',
+      'مهر',
+      'آبان',
+      'آذر',
+      'دی',
+      'بهمن',
+      'اسفند'
+    ];
     return '${names[p.month - 1]} ${p.year}';
   }
 
@@ -61,14 +91,16 @@ class _BudgetsPageState extends State<BudgetsPage> {
   }
 
   int parse(String value) => parseLocalizedInteger(value);
-  void message(String value) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
+  void message(String value) => ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text(value)));
 
   Future<void> load() async {
     if (mounted) setState(() => loading = true);
     final db = DarmaDatabase.instance;
     final a = await db.getBudgetAccounts(type);
     final currentRows = (await db.getMonthlyBudgets(key))
-        .where((x) => x['account_type'] == type).toList();
+        .where((x) => x['account_type'] == type)
+        .toList();
     // Exact previous Jalali month only; no fallback to the oldest/most recent record.
     final previousRows = (await db.getMonthlyBudgets(previousKey))
         .where((x) => x['account_type'] == type);
@@ -89,19 +121,29 @@ class _BudgetsPageState extends State<BudgetsPage> {
     final j = Jalali.fromDateTime(month);
     var year = j.year;
     var monthNumber = j.month + delta;
-    while (monthNumber < 1) { monthNumber += 12; year--; }
-    while (monthNumber > 12) { monthNumber -= 12; year++; }
+    while (monthNumber < 1) {
+      monthNumber += 12;
+      year--;
+    }
+    while (monthNumber > 12) {
+      monthNumber -= 12;
+      year++;
+    }
     setState(() => month = Jalali(year, monthNumber, 1).toDateTime());
     load();
   }
 
   Map<int, Map<String, Object?>> get budgetByAccount => {
-    for (final row in budgets) row['account_id'] as int: row,
-  };
+        for (final row in budgets) row['account_id'] as int: row,
+      };
 
   String level(Map<String, Object?> account) {
     final value = account['level'] as int? ?? 0;
-    return value == 0 ? 'کل' : value == 1 ? 'معین' : 'تفصیلی';
+    return value == 0
+        ? 'کل'
+        : value == 1
+            ? 'معین'
+            : 'تفصیلی';
   }
 
   Future<void> editBudget(Map<String, Object?> account) async {
@@ -118,19 +160,23 @@ class _BudgetsPageState extends State<BudgetsPage> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(account['name'] as String, style: const TextStyle(fontWeight: FontWeight.w800)),
+            Text(account['name'] as String,
+                style: const TextStyle(fontWeight: FontWeight.w800)),
             const SizedBox(height: 12),
             DarmaNumericField(
               controller: controller,
               autofocus: true,
               keyboardType: TextInputType.number,
               inputFormatters: [PersianAmountInputFormatter()],
-              decoration: const InputDecoration(labelText: 'مبلغ به ریال', border: OutlineInputBorder()),
+              decoration: const InputDecoration(
+                  labelText: 'مبلغ به ریال', border: OutlineInputBorder()),
             ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('انصراف')),
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('انصراف')),
           FilledButton(
             onPressed: () {
               final amount = parse(controller.text);
@@ -185,10 +231,15 @@ class _BudgetsPageState extends State<BudgetsPage> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('حذف بودجه'),
-        content: Text('بودجه «${row['account_name']}» حذف شود؟ سابقه تغییر حفظ می‌شود.'),
+        content: Text(
+            'بودجه «${row['account_name']}» حذف شود؟ سابقه تغییر حفظ می‌شود.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('انصراف')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('حذف')),
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('انصراف')),
+          FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('حذف')),
         ],
       ),
     );
@@ -216,24 +267,31 @@ class _BudgetsPageState extends State<BudgetsPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<int>(
-                value: from,
+                initialValue: from,
                 isExpanded: true,
                 decoration: const InputDecoration(labelText: 'از سرفصل'),
-                items: budgets.map((b) => DropdownMenuItem(
-                  value: b['account_id'] as int,
-                  child: Text(b['account_name'] as String),
-                )).toList(),
-                onChanged: (v) { if (v != null) setDialog(() => from = v); },
+                items: budgets
+                    .map((b) => DropdownMenuItem(
+                          value: b['account_id'] as int,
+                          child: Text(b['account_name'] as String),
+                        ))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setDialog(() => from = v);
+                },
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<int>(
-                value: to,
+                initialValue: to,
                 isExpanded: true,
                 decoration: const InputDecoration(labelText: 'به سرفصل'),
-                items: accounts.where((a) => a['id'] != from).map((a) => DropdownMenuItem(
-                  value: a['id'] as int,
-                  child: Text(a['name'] as String),
-                )).toList(),
+                items: accounts
+                    .where((a) => a['id'] != from)
+                    .map((a) => DropdownMenuItem(
+                          value: a['id'] as int,
+                          child: Text(a['name'] as String),
+                        ))
+                    .toList(),
                 onChanged: (v) => setDialog(() => to = v),
               ),
               const SizedBox(height: 10),
@@ -246,8 +304,12 @@ class _BudgetsPageState extends State<BudgetsPage> {
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('انصراف')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('انتقال')),
+            TextButton(
+                onPressed: () => Navigator.pop(c, false),
+                child: const Text('انصراف')),
+            FilledButton(
+                onPressed: () => Navigator.pop(c, true),
+                child: const Text('انتقال')),
           ],
         ),
       ),
@@ -282,7 +344,9 @@ class _BudgetsPageState extends State<BudgetsPage> {
             children: [
               const Padding(
                 padding: EdgeInsets.all(16),
-                child: Text('تاریخچه تغییرات بودجه', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                child: Text('تاریخچه تغییرات بودجه',
+                    style:
+                        TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
               ),
               Expanded(
                 child: rows.isEmpty
@@ -299,9 +363,12 @@ class _BudgetsPageState extends State<BudgetsPage> {
                             'transfer_out': 'انتقال به سرفصل دیگر',
                           };
                           return ListTile(
-                            title: Text(row['account_name'] as String? ?? 'سرفصل'),
-                            subtitle: Text(labels[row['action'] as String] ?? ''),
-                            trailing: Text('${money.format(row['amount'])} ریال'),
+                            title:
+                                Text(row['account_name'] as String? ?? 'سرفصل'),
+                            subtitle:
+                                Text(labels[row['action'] as String] ?? ''),
+                            trailing:
+                                Text('${money.format(row['amount'])} ریال'),
                           );
                         },
                       ),
@@ -320,7 +387,9 @@ class _BudgetsPageState extends State<BudgetsPage> {
   ) {
     if (budgetIds.contains(id)) return true;
     for (final child in children[id] ?? const <Map<String, Object?>>[]) {
-      if (_hasBudgetInSubtree(child['id'] as int, children, budgetIds)) return true;
+      if (_hasBudgetInSubtree(child['id'] as int, children, budgetIds)) {
+        return true;
+      }
     }
     return false;
   }
@@ -342,8 +411,12 @@ class _BudgetsPageState extends State<BudgetsPage> {
     Map<int, List<Map<String, Object?>>> children,
     String query,
   ) {
-    if (query.isEmpty || (account['name'] as String).toLowerCase().contains(query)) return true;
-    return (children[account['id'] as int] ?? const <Map<String, Object?>>[]).any(
+    if (query.isEmpty ||
+        (account['name'] as String).toLowerCase().contains(query)) {
+      return true;
+    }
+    return (children[account['id'] as int] ?? const <Map<String, Object?>>[])
+        .any(
       (child) => _treeMatchesQuery(child, children, query),
     );
   }
@@ -354,7 +427,8 @@ class _BudgetsPageState extends State<BudgetsPage> {
     Map<int, Map<String, Object?>> budgetMap,
     String query,
   ) {
-    final budgetMatch = !onlyBudgeted || _treeHasBudget(account, children, budgetMap);
+    final budgetMatch =
+        !onlyBudgeted || _treeHasBudget(account, children, budgetMap);
     return budgetMatch && _treeMatchesQuery(account, children, query);
   }
 
@@ -377,15 +451,18 @@ class _BudgetsPageState extends State<BudgetsPage> {
       (child) => _hasBudgetInSubtree(child['id'] as int, children, budgetIds),
     );
     final hasAncestorBudget = _ancestorIds(id).any(budgetIds.contains);
-    final blockedByHierarchy = ownBudget == null && (hasAncestorBudget || hasDescendantBudget);
+    final blockedByHierarchy =
+        ownBudget == null && (hasAncestorBudget || hasDescendantBudget);
     final actual = (ownBudget?['actual'] as num?)?.toInt() ?? 0;
     final currentAmount = (ownBudget?['amount'] as num?)?.toInt() ?? 0;
     final remaining = currentAmount - actual;
     final ratio = currentAmount == 0 ? 0.0 : actual / currentAmount;
 
-    final visibleChildren = childRows.where(
-      (child) => _matchesTree(child, children, budgetMap, query),
-    ).toList();
+    final visibleChildren = childRows
+        .where(
+          (child) => _matchesTree(child, children, budgetMap, query),
+        )
+        .toList();
 
     return Column(
       children: [
@@ -401,7 +478,8 @@ class _BudgetsPageState extends State<BudgetsPage> {
                     if (hasChildren)
                       IconButton(
                         visualDensity: VisualDensity.compact,
-                        tooltip: isExpanded ? 'بستن زیرمجموعه' : 'نمایش زیرمجموعه',
+                        tooltip:
+                            isExpanded ? 'بستن زیرمجموعه' : 'نمایش زیرمجموعه',
                         onPressed: () => setState(() {
                           if (expanded.contains(id)) {
                             expanded.remove(id);
@@ -409,7 +487,9 @@ class _BudgetsPageState extends State<BudgetsPage> {
                             expanded.add(id);
                           }
                         }),
-                        icon: Icon(isExpanded ? Icons.expand_more : Icons.chevron_left),
+                        icon: Icon(isExpanded
+                            ? Icons.expand_more
+                            : Icons.chevron_left),
                       )
                     else
                       const SizedBox(width: 40),
@@ -422,8 +502,9 @@ class _BudgetsPageState extends State<BudgetsPage> {
                             style: const TextStyle(fontWeight: FontWeight.w800),
                           ),
                           Text(
-                            '${level(account)}  •  بودجه ${previousMonthLabel}: ${money.format(previous)} ریال',
-                            style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
+                            '${level(account)}  •  بودجه $previousMonthLabel: ${money.format(previous)} ریال',
+                            style: TextStyle(
+                                fontSize: 10, color: scheme.onSurfaceVariant),
                           ),
                         ],
                       ),
@@ -433,15 +514,22 @@ class _BudgetsPageState extends State<BudgetsPage> {
                         visualDensity: VisualDensity.compact,
                         tooltip: 'حذف بودجه',
                         onPressed: () => deleteBudget(ownBudget),
-                        icon: Icon(Icons.delete_outline, color: scheme.error, size: 20),
+                        icon: Icon(Icons.delete_outline,
+                            color: scheme.error, size: 20),
                       ),
                     IconButton(
                       visualDensity: VisualDensity.compact,
-                      tooltip: ownBudget == null ? 'تخصیص بودجه' : 'اصلاح بودجه',
-                      onPressed: blockedByHierarchy ? null : () => editBudget(account),
+                      tooltip:
+                          ownBudget == null ? 'تخصیص بودجه' : 'اصلاح بودجه',
+                      onPressed:
+                          blockedByHierarchy ? null : () => editBudget(account),
                       icon: Icon(
-                        ownBudget == null ? Icons.add_circle_outline : Icons.edit_outlined,
-                        color: blockedByHierarchy ? scheme.onSurface.withValues(alpha: 0.3) : scheme.primary,
+                        ownBudget == null
+                            ? Icons.add_circle_outline
+                            : Icons.edit_outlined,
+                        color: blockedByHierarchy
+                            ? scheme.onSurface.withValues(alpha: 0.3)
+                            : scheme.primary,
                       ),
                     ),
                   ],
@@ -451,12 +539,21 @@ class _BudgetsPageState extends State<BudgetsPage> {
                     padding: const EdgeInsets.only(right: 44, left: 6, top: 4),
                     child: Row(
                       children: [
-                        Expanded(child: Text('مصوب: ${money.format(currentAmount)}', style: const TextStyle(fontSize: 11))),
-                        Expanded(child: Text('عملکرد: ${money.format(actual)}', style: const TextStyle(fontSize: 11))),
+                        Expanded(
+                            child: Text('مصوب: ${money.format(currentAmount)}',
+                                style: const TextStyle(fontSize: 11))),
+                        Expanded(
+                            child: Text('عملکرد: ${money.format(actual)}',
+                                style: const TextStyle(fontSize: 11))),
                         Expanded(
                           child: Text(
-                            (remaining >= 0 ? 'مانده: ' : 'اضافه: ') + money.format(remaining.abs()),
-                            style: TextStyle(fontSize: 11, color: remaining < 0 ? scheme.error : scheme.onSurface),
+                            (remaining >= 0 ? 'مانده: ' : 'اضافه: ') +
+                                money.format(remaining.abs()),
+                            style: TextStyle(
+                                fontSize: 11,
+                                color: remaining < 0
+                                    ? scheme.error
+                                    : scheme.onSurface),
                           ),
                         ),
                       ],
@@ -478,7 +575,8 @@ class _BudgetsPageState extends State<BudgetsPage> {
                       hasAncestorBudget
                           ? 'بودجه سرفصل والد فعال است'
                           : 'برای یکی از زیرمجموعه‌ها بودجه ثبت شده است',
-                      style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
+                      style: TextStyle(
+                          fontSize: 10, color: scheme.onSurfaceVariant),
                     ),
                   ),
               ],
@@ -487,14 +585,14 @@ class _BudgetsPageState extends State<BudgetsPage> {
         ),
         if (hasChildren && isExpanded)
           ...visibleChildren.map((child) => _buildAccountNode(
-            account: child,
-            depth: depth + 1,
-            children: children,
-            budgetMap: budgetMap,
-            budgetIds: budgetIds,
-            query: query,
-            scheme: scheme,
-          )),
+                account: child,
+                depth: depth + 1,
+                children: children,
+                budgetMap: budgetMap,
+                budgetIds: budgetIds,
+                query: query,
+                scheme: scheme,
+              )),
       ],
     );
   }
@@ -502,8 +600,10 @@ class _BudgetsPageState extends State<BudgetsPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final totalBudget = budgets.fold<int>(0, (sum, row) => sum + (row['amount'] as num).toInt());
-    final totalActual = budgets.fold<int>(0, (sum, row) => sum + ((row['actual'] as num?)?.toInt() ?? 0));
+    final totalBudget = budgets.fold<int>(
+        0, (sum, row) => sum + (row['amount'] as num).toInt());
+    final totalActual = budgets.fold<int>(
+        0, (sum, row) => sum + ((row['actual'] as num?)?.toInt() ?? 0));
     final ratio = totalBudget == 0 ? 0.0 : totalActual / totalBudget;
     final remaining = totalBudget - totalActual;
     final budgetMap = budgetByAccount;
@@ -519,15 +619,21 @@ class _BudgetsPageState extends State<BudgetsPage> {
       }
     }
     final query = search.text.trim().toLowerCase();
-    final visibleRoots = roots.where(
-      (root) => _matchesTree(root, children, budgetMap, query),
-    ).toList();
+    final visibleRoots = roots
+        .where(
+          (root) => _matchesTree(root, children, budgetMap, query),
+        )
+        .toList();
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('بودجه‌بندی ماهانه', style: TextStyle(fontWeight: FontWeight.w900)),
+        title: const Text('بودجه‌بندی ماهانه',
+            style: TextStyle(fontWeight: FontWeight.w900)),
         actions: [
-          IconButton(onPressed: history, tooltip: 'تاریخچه', icon: const Icon(Icons.history)),
+          IconButton(
+              onPressed: history,
+              tooltip: 'تاریخچه',
+              icon: const Icon(Icons.history)),
         ],
       ),
       body: RefreshIndicator(
@@ -539,9 +645,17 @@ class _BudgetsPageState extends State<BudgetsPage> {
             Card(
               child: Row(
                 children: [
-                  IconButton(onPressed: () => shiftMonth(-1), icon: const Icon(Icons.chevron_right)),
-                  Expanded(child: Center(child: Text(monthLabel, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)))),
-                  IconButton(onPressed: () => shiftMonth(1), icon: const Icon(Icons.chevron_left)),
+                  IconButton(
+                      onPressed: () => shiftMonth(-1),
+                      icon: const Icon(Icons.chevron_right)),
+                  Expanded(
+                      child: Center(
+                          child: Text(monthLabel,
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w900, fontSize: 17)))),
+                  IconButton(
+                      onPressed: () => shiftMonth(1),
+                      icon: const Icon(Icons.chevron_left)),
                 ],
               ),
             ),
@@ -568,12 +682,19 @@ class _BudgetsPageState extends State<BudgetsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text('خلاصه عملکرد ماه', style: TextStyle(fontWeight: FontWeight.w900)),
+                    const Text('خلاصه عملکرد ماه',
+                        style: TextStyle(fontWeight: FontWeight.w900)),
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        Expanded(child: Text('بودجه مصوب\n${money.format(totalBudget)} ریال', style: const TextStyle(height: 1.8))),
-                        Expanded(child: Text((type == 'expense' ? 'عملکرد واقعی\n' : 'درآمد واقعی\n') + '${money.format(totalActual)} ریال', style: const TextStyle(height: 1.8))),
+                        Expanded(
+                            child: Text(
+                                'بودجه مصوب\n${money.format(totalBudget)} ریال',
+                                style: const TextStyle(height: 1.8))),
+                        Expanded(
+                            child: Text(
+                                '${type == 'expense' ? 'عملکرد واقعی\n' : 'درآمد واقعی\n'}${money.format(totalActual)} ریال',
+                                style: const TextStyle(height: 1.8))),
                       ],
                     ),
                     LinearProgressIndicator(
@@ -583,8 +704,11 @@ class _BudgetsPageState extends State<BudgetsPage> {
                     ),
                     const SizedBox(height: 7),
                     Text(
-                      (remaining >= 0 ? 'مانده: ' : 'انحراف: ') + '${money.format(remaining.abs())} ریال  •  ${(ratio * 100).round()}٪',
-                      style: TextStyle(fontWeight: FontWeight.w800, color: remaining < 0 ? scheme.error : scheme.onSurface),
+                      '${remaining >= 0 ? 'مانده: ' : 'انحراف: '}${money.format(remaining.abs())} ریال  •  ${(ratio * 100).round()}٪',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color:
+                              remaining < 0 ? scheme.error : scheme.onSurface),
                     ),
                   ],
                 ),
@@ -593,7 +717,10 @@ class _BudgetsPageState extends State<BudgetsPage> {
             const SizedBox(height: 14),
             Row(
               children: [
-                const Expanded(child: Text('سرفصل‌ها و تخصیص بودجه', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15))),
+                const Expanded(
+                    child: Text('سرفصل‌ها و تخصیص بودجه',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w900, fontSize: 15))),
                 TextButton.icon(
                   onPressed: transfer,
                   icon: const Icon(Icons.swap_horiz, size: 18),
@@ -609,7 +736,12 @@ class _BudgetsPageState extends State<BudgetsPage> {
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: search.text.isEmpty
                     ? null
-                    : IconButton(onPressed: () { search.clear(); setState(() {}); }, icon: const Icon(Icons.close)),
+                    : IconButton(
+                        onPressed: () {
+                          search.clear();
+                          setState(() {});
+                        },
+                        icon: const Icon(Icons.close)),
                 border: const OutlineInputBorder(),
                 isDense: true,
               ),
@@ -617,39 +749,53 @@ class _BudgetsPageState extends State<BudgetsPage> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               dense: true,
-              title: const Text('فقط سرفصل‌های دارای بودجه', style: TextStyle(fontSize: 12)),
+              title: const Text('فقط سرفصل‌های دارای بودجه',
+                  style: TextStyle(fontSize: 12)),
               value: onlyBudgeted,
               onChanged: (value) => setState(() => onlyBudgeted = value),
             ),
             Row(
               children: [
-                Expanded(child: Text('بودجه ماه قبل: $previousMonthLabel', style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant))),
+                Expanded(
+                    child: Text('بودجه ماه قبل: $previousMonthLabel',
+                        style: TextStyle(
+                            fontSize: 11, color: scheme.onSurfaceVariant))),
                 TextButton(
                   onPressed: () => setState(() {
                     if (expanded.isEmpty) {
-                      expanded.addAll(roots.where((r) => children[(r['id'] as int)]?.isNotEmpty ?? false).map((r) => r['id'] as int));
+                      expanded.addAll(roots
+                          .where((r) =>
+                              children[(r['id'] as int)]?.isNotEmpty ?? false)
+                          .map((r) => r['id'] as int));
                     } else {
                       expanded.clear();
                     }
                   }),
-                  child: Text(expanded.isEmpty ? 'بازکردن گروه‌ها' : 'بستن گروه‌ها'),
+                  child: Text(
+                      expanded.isEmpty ? 'بازکردن گروه‌ها' : 'بستن گروه‌ها'),
                 ),
               ],
             ),
             if (loading)
-              const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+              const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()))
             else if (visibleRoots.isEmpty)
-              const Card(child: Padding(padding: EdgeInsets.all(22), child: Center(child: Text('سرفصلی برای نمایش وجود ندارد'))))
+              const Card(
+                  child: Padding(
+                      padding: EdgeInsets.all(22),
+                      child:
+                          Center(child: Text('سرفصلی برای نمایش وجود ندارد'))))
             else
               ...visibleRoots.map((root) => _buildAccountNode(
-                account: root,
-                depth: 0,
-                children: children,
-                budgetMap: budgetMap,
-                budgetIds: budgetIds,
-                query: query,
-                scheme: scheme,
-              )),
+                    account: root,
+                    depth: 0,
+                    children: children,
+                    budgetMap: budgetMap,
+                    budgetIds: budgetIds,
+                    query: query,
+                    scheme: scheme,
+                  )),
             const SizedBox(height: 12),
             Text(
               'بودجه ماه قبل فقط برای مقایسه نمایش داده می‌شود. بودجه‌گذاری هم‌زمان روی سرفصل والد و زیرمجموعه مجاز نیست و عبور از سقف بودجه مانع ثبت تراکنش نمی‌شود.',

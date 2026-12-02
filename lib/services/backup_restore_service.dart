@@ -49,7 +49,8 @@ class BackupArchiveCodec {
       'files': entries,
     };
     final manifestBytes = utf8.encode(jsonEncode(manifest));
-    archive.addFile(ArchiveFile(_manifestPath, manifestBytes.length, manifestBytes));
+    archive.addFile(
+        ArchiveFile(_manifestPath, manifestBytes.length, manifestBytes));
     final encoded = ZipEncoder().encode(archive);
     if (encoded.isEmpty) {
       throw StateError('ساخت فایل پشتیبان ناموفق بود');
@@ -68,7 +69,8 @@ class BackupArchiveCodec {
     try {
       archive = ZipDecoder().decodeBytes(bytes);
     } catch (error) {
-      throw FormatException('فایل انتخاب‌شده یک آرشیو پشتیبان معتبر نیست: $error');
+      throw FormatException(
+          'فایل انتخاب‌شده یک آرشیو پشتیبان معتبر نیست: $error');
     }
     if (archive.files.length > 2005) {
       throw const FormatException('تعداد فایل‌های پشتیبان بیش از حد مجاز است');
@@ -78,7 +80,10 @@ class BackupArchiveCodec {
     for (final file in archive.files) {
       if (!file.isFile) continue;
       _validatePath(file.name);
-      if (file.name != _manifestPath && !(file.name.startsWith('database/') || file.name.startsWith('attachments/') || file.name.startsWith('settings/'))) {
+      if (file.name != _manifestPath &&
+          !(file.name.startsWith('database/') ||
+              file.name.startsWith('attachments/') ||
+              file.name.startsWith('settings/'))) {
         throw FormatException('نوع فایل ناشناخته در پشتیبان: ${file.name}');
       }
       if (file.size > 512 * 1024 * 1024) {
@@ -105,20 +110,24 @@ class BackupArchiveCodec {
     }
     final formatVersion = decoded['format_version'];
     if (formatVersion != BackupArchiveCodec.formatVersion) {
-      throw FormatException('نسخه قالب پشتیبان پشتیبانی نمی‌شود: $formatVersion');
+      throw FormatException(
+          'نسخه قالب پشتیبان پشتیبانی نمی‌شود: $formatVersion');
     }
     final dbVersion = decoded['database_version'];
     if (dbVersion is! int || dbVersion > databaseVersion || dbVersion < 14) {
-      throw FormatException('نسخه پایگاه داده این پشتیبان پشتیبانی نمی‌شود: $dbVersion');
+      throw FormatException(
+          'نسخه پایگاه داده این پشتیبان پشتیبانی نمی‌شود: $dbVersion');
     }
     final rawEntries = decoded['files'];
     if (rawEntries is! List || rawEntries.length != extracted.length) {
-      throw const FormatException('فهرست فایل‌های پشتیبان ناقص یا ناسازگار است');
+      throw const FormatException(
+          'فهرست فایل‌های پشتیبان ناقص یا ناسازگار است');
     }
     final verifiedPaths = <String>{};
     for (final raw in rawEntries) {
       if (raw is! Map<String, dynamic>) {
-        throw const FormatException('اطلاعات یکی از فایل‌های پشتیبان نامعتبر است');
+        throw const FormatException(
+            'اطلاعات یکی از فایل‌های پشتیبان نامعتبر است');
       }
       final path = raw['path'];
       final size = raw['size'];
@@ -131,12 +140,14 @@ class BackupArchiveCodec {
         throw FormatException('مسیر تکراری در شناسنامه پشتیبان: $path');
       }
       final content = extracted[path];
-      if (content == null || content.length != size ||
+      if (content == null ||
+          content.length != size ||
           sha256.convert(content).toString() != digest) {
         throw FormatException('اعتبارسنجی فایل پشتیبان ناموفق بود: $path');
       }
     }
-    if (verifiedPaths.length != extracted.length || !verifiedPaths.containsAll(extracted.keys)) {
+    if (verifiedPaths.length != extracted.length ||
+        !verifiedPaths.containsAll(extracted.keys)) {
       throw const FormatException('فهرست فایل‌ها با محتوای آرشیو مطابقت ندارد');
     }
     if (!extracted.containsKey('database/darma.db')) {
@@ -149,9 +160,13 @@ class BackupArchiveCodec {
   }
 
   static void _validatePath(String path) {
-    if (path.isEmpty || path.startsWith('/') || path.contains(String.fromCharCode(92)) ||
+    if (path.isEmpty ||
+        path.startsWith('/') ||
+        path.contains(String.fromCharCode(92)) ||
         p.posix.normalize(path) != path ||
-        path.split('/').any((part) => part == '..' || part == '.' || part.isEmpty)) {
+        path
+            .split('/')
+            .any((part) => part == '..' || part == '.' || part.isEmpty)) {
       throw FormatException('مسیر غیرمجاز در فایل پشتیبان: $path');
     }
   }
@@ -164,36 +179,40 @@ class BackupRestoreService {
   Future<Uint8List> createBackup() async {
     final dbPath = await DarmaDatabase.instance.prepareForBackup();
     try {
-    final databaseFile = File(dbPath);
-    if (!await databaseFile.exists()) {
-      throw StateError('فایل پایگاه داده دارما پیدا نشد');
-    }
-    final files = <String, Uint8List>{
-      'database/darma.db': await databaseFile.readAsBytes(),
-    };
-    final attachmentDirectory = Directory(
-      p.join(p.dirname(dbPath), 'loan_attachments'),
-    );
-    if (await attachmentDirectory.exists()) {
-      await for (final entity in attachmentDirectory.list(recursive: true, followLinks: false)) {
-        if (entity is Link) {
-          throw StateError('پشتیبان‌گیری از پیوندهای فایل مجاز نیست');
-        }
-        if (entity is File) {
-          final relative = p.relative(entity.path, from: attachmentDirectory.path);
-          final archivePath = p.posix.join('attachments', p.posix.joinAll(p.split(relative)));
-          files[archivePath] = await entity.readAsBytes();
+      final databaseFile = File(dbPath);
+      if (!await databaseFile.exists()) {
+        throw StateError('فایل پایگاه داده دارما پیدا نشد');
+      }
+      final files = <String, Uint8List>{
+        'database/darma.db': await databaseFile.readAsBytes(),
+      };
+      final attachmentDirectory = Directory(
+        p.join(p.dirname(dbPath), 'loan_attachments'),
+      );
+      if (await attachmentDirectory.exists()) {
+        await for (final entity
+            in attachmentDirectory.list(recursive: true, followLinks: false)) {
+          if (entity is Link) {
+            throw StateError('پشتیبان‌گیری از پیوندهای فایل مجاز نیست');
+          }
+          if (entity is File) {
+            final relative =
+                p.relative(entity.path, from: attachmentDirectory.path);
+            final archivePath =
+                p.posix.join('attachments', p.posix.joinAll(p.split(relative)));
+            files[archivePath] = await entity.readAsBytes();
+          }
         }
       }
-    }
-    final preferences = await SharedPreferences.getInstance();
-    final settings = <String, Object?>{};
-    for (final key in preferences.getKeys()) {
-      if (key == 'last_backup_at') continue;
-      settings[key] = preferences.get(key);
-    }
-    files['settings/preferences.json'] = Uint8List.fromList(utf8.encode(jsonEncode(settings)));
-    return BackupArchiveCodec.encode(files);
+      final preferences = await SharedPreferences.getInstance();
+      final settings = <String, Object?>{};
+      for (final key in preferences.getKeys()) {
+        if (key == 'last_backup_at') continue;
+        settings[key] = preferences.get(key);
+      }
+      files['settings/preferences.json'] =
+          Uint8List.fromList(utf8.encode(jsonEncode(settings)));
+      return BackupArchiveCodec.encode(files);
     } finally {
       await DarmaDatabase.instance.reopenAfterMaintenance();
     }
@@ -202,7 +221,8 @@ class BackupRestoreService {
   Future<Map<String, Object?>> inspectBackup(Uint8List bytes) async {
     final data = BackupArchiveCodec.decode(bytes);
     await _validateDatabase(data.files['database/darma.db']!);
-    final attachmentCount = data.files.keys.where((path) => path.startsWith('attachments/')).length;
+    final attachmentCount =
+        data.files.keys.where((path) => path.startsWith('attachments/')).length;
     return {
       'created_at': data.manifest['created_at'],
       'database_version': data.manifest['database_version'],
@@ -237,13 +257,18 @@ class BackupRestoreService {
     final dbPath = await DarmaDatabase.instance.prepareForBackup();
     final dbDirectory = Directory(p.dirname(dbPath));
     final stamp = DateTime.now().microsecondsSinceEpoch;
-    final staging = Directory(p.join(dbDirectory.path, '.darma_restore_$stamp'));
+    final staging =
+        Directory(p.join(dbDirectory.path, '.darma_restore_$stamp'));
     final stagedDb = File(p.join(staging.path, 'darma.db'));
-    final stagedAttachments = Directory(p.join(staging.path, 'loan_attachments'));
+    final stagedAttachments =
+        Directory(p.join(staging.path, 'loan_attachments'));
     final currentDb = File(dbPath);
-    final currentAttachments = Directory(p.join(dbDirectory.path, 'loan_attachments'));
-    final rollbackDb = File(p.join(dbDirectory.path, '.darma_rollback_$stamp.db'));
-    final rollbackAttachments = Directory(p.join(dbDirectory.path, '.darma_rollback_attachments_$stamp'));
+    final currentAttachments =
+        Directory(p.join(dbDirectory.path, 'loan_attachments'));
+    final rollbackDb =
+        File(p.join(dbDirectory.path, '.darma_rollback_$stamp.db'));
+    final rollbackAttachments = Directory(
+        p.join(dbDirectory.path, '.darma_rollback_attachments_$stamp'));
     var oldDbMoved = false;
     var oldAttachmentsMoved = false;
     var newDbMoved = false;
@@ -256,7 +281,8 @@ class BackupRestoreService {
       for (final entry in data.files.entries) {
         if (!entry.key.startsWith('attachments/')) continue;
         final relative = entry.key.substring('attachments/'.length);
-        final target = File(p.joinAll([stagedAttachments.path, ...relative.split('/')]));
+        final target =
+            File(p.joinAll([stagedAttachments.path, ...relative.split('/')]));
         final normalized = p.normalize(target.path);
         if (!p.isWithin(stagedAttachments.path, normalized)) {
           throw const FormatException('مسیر پیوست خارج از پوشه مقصد است');
@@ -286,18 +312,26 @@ class BackupRestoreService {
       }
       for (final entry in restoredPreferences.entries) {
         final value = entry.value;
-        if (value is String) await preferences.setString(entry.key, value);
-        else if (value is bool) await preferences.setBool(entry.key, value);
-        else if (value is int) await preferences.setInt(entry.key, value);
-        else if (value is double) await preferences.setDouble(entry.key, value);
-        else if (value is List) await preferences.setStringList(entry.key, value.cast<String>());
+        if (value is String) {
+          await preferences.setString(entry.key, value);
+        } else if (value is bool) {
+          await preferences.setBool(entry.key, value);
+        } else if (value is int) {
+          await preferences.setInt(entry.key, value);
+        } else if (value is double) {
+          await preferences.setDouble(entry.key, value);
+        } else if (value is List) {
+          await preferences.setStringList(entry.key, value.cast<String>());
+        }
       }
       if (settingsBytes != null && lastBackupAt != null) {
         await preferences.setString('last_backup_at', lastBackupAt);
       }
       try {
         if (await rollbackDb.exists()) await rollbackDb.delete();
-        if (await rollbackAttachments.exists()) await rollbackAttachments.delete(recursive: true);
+        if (await rollbackAttachments.exists()) {
+          await rollbackAttachments.delete(recursive: true);
+        }
       } catch (_) {
         // Keep the successful restore even if stale rollback files cannot be cleaned.
       }
@@ -321,11 +355,17 @@ class BackupRestoreService {
       }
       for (final entry in previousPreferences.entries) {
         final value = entry.value;
-        if (value is String) await preferences.setString(entry.key, value);
-        else if (value is bool) await preferences.setBool(entry.key, value);
-        else if (value is int) await preferences.setInt(entry.key, value);
-        else if (value is double) await preferences.setDouble(entry.key, value);
-        else if (value is List) await preferences.setStringList(entry.key, value.cast<String>());
+        if (value is String) {
+          await preferences.setString(entry.key, value);
+        } else if (value is bool) {
+          await preferences.setBool(entry.key, value);
+        } else if (value is int) {
+          await preferences.setInt(entry.key, value);
+        } else if (value is double) {
+          await preferences.setDouble(entry.key, value);
+        } else if (value is List) {
+          await preferences.setStringList(entry.key, value.cast<String>());
+        }
       }
       if (settingsBytes != null && lastBackupAt != null) {
         await preferences.setString('last_backup_at', lastBackupAt);
@@ -339,17 +379,32 @@ class BackupRestoreService {
   /// Removes all user-entered financial data, attachments and per-record reminders.
   /// Built-in database schema and default accounts are recreated from the app template.
   Future<void> resetUserData() async {
-    await LoanNotificationService.instance.clearUserSchedules();
-    await BankSmsService.instance.clearPendingMessages();
+    // Notification cleanup must never block data reset.
+    try {
+      await LoanNotificationService.instance.clearUserSchedules();
+    } catch (_) {}
+
+    // Clear pending bank SMS messages on a best-effort basis.
+    try {
+      await BankSmsService.instance.clearPendingMessages();
+    } catch (_) {}
+
+    // The database reset is essential and must report its own errors.
     await DarmaDatabase.instance.resetToDefaults();
+
     final preferences = await SharedPreferences.getInstance();
     await preferences.remove('last_backup_at');
-    await LoanNotificationService.instance.syncAllReminders();
+
+    // Rebuild reminders without turning notification errors into reset failures.
+    try {
+      await LoanNotificationService.instance.syncAllReminders();
+    } catch (_) {}
   }
 
   Future<void> _validateDatabase(Uint8List bytes) async {
     final root = await getDatabasesPath();
-    final temp = File(p.join(root, '.darma_validate_${DateTime.now().microsecondsSinceEpoch}.db'));
+    final temp = File(p.join(
+        root, '.darma_validate_${DateTime.now().microsecondsSinceEpoch}.db'));
     try {
       await temp.writeAsBytes(bytes, flush: true);
       final db = await openDatabase(
@@ -364,17 +419,22 @@ class BackupRestoreService {
         }
         final foreignKeyErrors = await db.rawQuery('PRAGMA foreign_key_check');
         if (foreignKeyErrors.isNotEmpty) {
-          throw const FormatException('ارتباط‌های داخلی پایگاه داده پشتیبان معتبر نیستند');
+          throw const FormatException(
+              'ارتباط‌های داخلی پایگاه داده پشتیبان معتبر نیستند');
         }
-        final requiredTables = await db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('accounts', 'journal_transactions', 'journal_entries')");
+        final requiredTables = await db.rawQuery(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('accounts', 'journal_transactions', 'journal_entries')");
         if (requiredTables.length != 3) {
-          throw const FormatException('ساختار اصلی پایگاه داده پشتیبان ناقص است');
+          throw const FormatException(
+              'ساختار اصلی پایگاه داده پشتیبان ناقص است');
         }
-        final version = Sqflite.firstIntValue(await db.rawQuery('PRAGMA user_version'));
+        final version =
+            Sqflite.firstIntValue(await db.rawQuery('PRAGMA user_version'));
         if (version == null ||
             version < 14 ||
             version > BackupArchiveCodec.databaseVersion) {
-          throw FormatException('نسخه پایگاه داده داخل فایل پشتیبان با نسخه برنامه سازگار نیست: $version');
+          throw FormatException(
+              'نسخه پایگاه داده داخل فایل پشتیبان با نسخه برنامه سازگار نیست: $version');
         }
       } finally {
         await db.close();

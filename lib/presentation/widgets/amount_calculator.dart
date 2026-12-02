@@ -1,5 +1,4 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'darma_formatters.dart';
 
 /// فیلد ورود مبلغ با ماشین‌حساب داخلی و دکمه‌های افزودن صفر
@@ -23,18 +22,11 @@ class AmountCalculatorField extends StatefulWidget {
 
 class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
   int _parse(String value) {
-    final cleaned =
-        normalizeDigits(value).replaceAll(',', '').replaceAll('٬', '').replaceAll(' ', '');
+    final cleaned = normalizeDigits(value)
+        .replaceAll(',', '')
+        .replaceAll('٬', '')
+        .replaceAll(' ', '');
     return int.tryParse(cleaned) ?? 0;
-  }
-
-  String _format(int value) => formatPersianNumber(value);
-
-  void _appendZeros(int count) {
-    final current = _parse(widget.controller.text);
-    if (current == 0) return;
-    final next = current * (count == 3 ? 1000 : 100);
-    widget.controller.text = _format(next);
   }
 
   Future<void> _openCalculator() async {
@@ -46,7 +38,7 @@ class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
           _CalculatorSheet(initialValue: _parse(widget.controller.text)),
     );
     if (result != null && result > 0) {
-      widget.controller.text = _format(result);
+      widget.controller.text = formatPersianNumber(result);
     }
   }
 
@@ -58,7 +50,9 @@ class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
         DarmaNumericField(
           controller: widget.controller,
           enabled: widget.enabled,
-          keyboardType: TextInputType.number,
+          keyboardType: TextInputType.none,
+          readOnly: true,
+          onTap: widget.enabled ? _openCalculator : null,
           textDirection: TextDirection.ltr,
           decoration: InputDecoration(
             labelText: widget.label,
@@ -75,24 +69,6 @@ class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
                 if (_parse(v ?? '') <= 0) return 'مبلغ معتبر وارد کنید';
                 return null;
               },
-        ),
-        const SizedBox(height: 6),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: widget.enabled ? () => _appendZeros(3) : null,
-                child: const Text('+ ۰۰۰'),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: OutlinedButton(
-                onPressed: widget.enabled ? () => _appendZeros(2) : null,
-                child: const Text('+ ۰۰'),
-              ),
-            ),
-          ],
         ),
       ],
     );
@@ -173,6 +149,14 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
     });
   }
 
+  void _appendZeros(int count) {
+    setState(() {
+      final current = int.tryParse(_display) ?? 0;
+      _display = (current * (count == 3 ? 1000 : 100)).toString();
+      _resetOnNextDigit = true;
+    });
+  }
+
   void _clear() {
     setState(() {
       _display = '0';
@@ -238,7 +222,25 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
                 ],
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => _appendZeros(3),
+                    child: const Text('+ ۰۰۰'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => _appendZeros(2),
+                    child: const Text('+ ۰۰'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(

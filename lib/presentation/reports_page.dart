@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'widgets/darma_formatters.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
@@ -91,11 +91,12 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
         error = null;
       });
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           error = e.toString();
           loading = false;
         });
+      }
     }
   }
 
@@ -467,8 +468,9 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
                                 final pickedStart =
                                     await showDarmaJalaliDatePicker(context,
                                         initialDate: start);
-                                if (pickedStart == null || !context.mounted)
+                                if (pickedStart == null || !context.mounted) {
                                   return;
+                                }
                                 final pickedEnd =
                                     await showDarmaJalaliDatePicker(context,
                                         initialDate: end
@@ -547,7 +549,7 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
                             style: TextStyle(fontWeight: FontWeight.bold)),
                         const SizedBox(height: 6),
                         DropdownButtonFormField<int?>(
-                            value: accountId,
+                            initialValue: accountId,
                             isExpanded: true,
                             decoration: const InputDecoration(
                                 border: OutlineInputBorder(),
@@ -841,7 +843,7 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
               .toList()));
     }
     final max = math.max(income, expense).toDouble();
-    if (chart == 'line')
+    if (chart == 'line') {
       return LineChart(LineChartData(
           minY: 0,
           maxY: max <= 0 ? 10 : max * 1.2,
@@ -878,6 +880,7 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
                   barWidth: 4,
                   dotData: const FlDotData(show: true))
           ]));
+    }
     return BarChart(BarChartData(
         maxY: max <= 0 ? 10 : max * 1.2,
         gridData: const FlGridData(show: true, drawVerticalLine: false),
@@ -920,7 +923,7 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
 
   Widget breakdownChart() {
     final list = rows.take(8).toList();
-    if (chart == 'pie')
+    if (chart == 'pie') {
       return PieChart(PieChartData(
           centerSpaceRadius: 35,
           sectionsSpace: 3,
@@ -934,6 +937,7 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
                 title: '',
                 radius: 57);
           })));
+    }
     final max = list.fold<double>(
         0, (m, r) => math.max(m, (r['amount'] as num).toDouble()));
     return BarChart(BarChartData(
@@ -957,8 +961,9 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
                     showTitles: true,
                     getTitlesWidget: (v, _) {
                       final i = v.toInt();
-                      if (i < 0 || i >= list.length)
+                      if (i < 0 || i >= list.length) {
                         return const SizedBox.shrink();
+                      }
                       return SizedBox(
                           width: 60,
                           child: Text(list[i]['label'] as String,
@@ -1022,8 +1027,9 @@ class _FinancialReportsPageState extends State<FinancialReportsPage> {
                     showTitles: true,
                     getTitlesWidget: (v, _) {
                       final i = v.toInt();
-                      if (i < 0 || i >= list.length)
+                      if (i < 0 || i >= list.length) {
                         return const SizedBox.shrink();
+                      }
                       final k = list[i]['month_key'] as String;
                       final d = DateTime.tryParse('$k-01');
                       return Text(
@@ -1198,15 +1204,17 @@ class _PeriodComparisonPanelState extends State<PeriodComparisonPanel> {
     final d = DateTime(value.year, value.month, value.day);
     setState(() {
       if (which == 0) {
-        if (start)
+        if (start) {
           aStart = d;
-        else
+        } else {
           aEnd = d.add(const Duration(days: 1));
+        }
       } else {
-        if (start)
+        if (start) {
           bStart = d;
-        else
+        } else {
           bEnd = d.add(const Duration(days: 1));
+        }
       }
       a = null;
       b = null;
@@ -1225,12 +1233,13 @@ class _PeriodComparisonPanelState extends State<PeriodComparisonPanel> {
           aStart, aEnd.subtract(const Duration(days: 1)));
       final y = await widget.loadMetrics(
           bStart, bEnd.subtract(const Duration(days: 1)));
-      if (mounted)
+      if (mounted) {
         setState(() {
           a = x;
           b = y;
           busy = false;
         });
+      }
     } catch (e) {
       if (mounted) {
         setState(() => busy = false);
@@ -1384,7 +1393,7 @@ class _LoanReportsPageState extends State<LoanReportsPage> {
           fee += (p['fee_amount'] as num).toInt();
         }
       }
-      if (mounted)
+      if (mounted) {
         setState(() {
           loans = all;
           upcoming = schedule;
@@ -1394,6 +1403,7 @@ class _LoanReportsPageState extends State<LoanReportsPage> {
           analytics = data;
           loading = false;
         });
+      }
     } catch (e) {
       if (mounted) setState(() => loading = false);
     }
@@ -1413,11 +1423,7 @@ class _LoanReportsPageState extends State<LoanReportsPage> {
     final d = DateTime.tryParse(raw);
     if (d == null) return '—';
     final j = Jalali.fromDateTime(d);
-    return fa(j.year.toString()) +
-        '/' +
-        fa(j.month.toString().padLeft(2, '0')) +
-        '/' +
-        fa(j.day.toString().padLeft(2, '0'));
+    return '${fa(j.year.toString())}/${fa(j.month.toString().padLeft(2, '0'))}/${fa(j.day.toString().padLeft(2, '0'))}';
   }
 
   Future<Map<String, int>> _loanMetrics(DateTime start, DateTime end) async {
@@ -1508,9 +1514,10 @@ class _LoanReportsPageState extends State<LoanReportsPage> {
                                                     getTitlesWidget: (v, _) {
                                                       final i = v.toInt();
                                                       if (i < 0 ||
-                                                          i >= trend.length)
+                                                          i >= trend.length) {
                                                         return const SizedBox
                                                             .shrink();
+                                                      }
                                                       final d = DateTime.tryParse(
                                                           '${trend[i]['month_key']}-01');
                                                       return Text(
@@ -1615,11 +1622,8 @@ class _LoanReportsPageState extends State<LoanReportsPage> {
                                                             fontWeight:
                                                                 FontWeight
                                                                     .bold))),
-                                                Text(money(
-                                                        (l['remaining_amount']
-                                                                as num)
-                                                            .toInt()) +
-                                                    ' ریال')
+                                                Text(
+                                                    '${money((l['remaining_amount'] as num).toInt())} ریال')
                                               ]),
                                               const SizedBox(height: 4),
                                               SizedBox(
@@ -1633,13 +1637,7 @@ class _LoanReportsPageState extends State<LoanReportsPage> {
                                                               value:
                                                                   progress))),
                                               Text(
-                                                  'اصل پرداخت‌شده ' +
-                                                      money(principal - left) +
-                                                      ' • اقساط مانده ' +
-                                                      fa(l['remaining_installments']
-                                                          .toString()) +
-                                                      ' • پایان ' +
-                                                      date(l['final_due_date']),
+                                                  'اصل پرداخت‌شده ${money(principal - left)} • اقساط مانده ${fa(l['remaining_installments'].toString())} • پایان ${date(l['final_due_date'])}',
                                                   style: const TextStyle(
                                                       fontSize: 10,
                                                       color: Colors.grey)),
@@ -1659,13 +1657,7 @@ class _LoanReportsPageState extends State<LoanReportsPage> {
                                         fontSize: 13)),
                                 const SizedBox(height: 4),
                                 Text(
-                                    'مجموع تعهدات: ' +
-                                        money(scheduled) +
-                                        ' ریال • ' +
-                                        fa(upcoming.length.toString()) +
-                                        ' قسط در ' +
-                                        fa(loans.length.toString()) +
-                                        ' وام',
+                                    'مجموع تعهدات: ${money(scheduled)} ریال • ${fa(upcoming.length.toString())} قسط در ${fa(loans.length.toString())} وام',
                                     style: TextStyle(
                                         fontSize: 10,
                                         color: Theme.of(context)
@@ -1684,8 +1676,9 @@ class _LoanReportsPageState extends State<LoanReportsPage> {
                                         .toList()
                                       ..sort((a, b) => (a['due_date'] as String)
                                           .compareTo(b['due_date'] as String));
-                                    if (rows.isEmpty)
+                                    if (rows.isEmpty) {
                                       return const SizedBox.shrink();
+                                    }
                                     final total = rows.fold<int>(
                                         0,
                                         (sum, i) =>
@@ -1708,9 +1701,7 @@ class _LoanReportsPageState extends State<LoanReportsPage> {
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.w700)),
                                         subtitle: Text(
-                                            fa(rows.length.toString()) +
-                                                ' قسط • سررسید بعدی ' +
-                                                date(rows.first['due_date']),
+                                            '${fa(rows.length.toString())} قسط • سررسید بعدی ${date(rows.first['due_date'])}',
                                             style:
                                                 const TextStyle(fontSize: 9)),
                                         trailing: Column(
@@ -1719,7 +1710,7 @@ class _LoanReportsPageState extends State<LoanReportsPage> {
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.end,
                                             children: [
-                                              Text(money(total) + ' ریال',
+                                              Text('${money(total)} ریال',
                                                   style: const TextStyle(
                                                       fontSize: 10,
                                                       fontWeight:
@@ -1737,9 +1728,7 @@ class _LoanReportsPageState extends State<LoanReportsPage> {
                                                       const EdgeInsets.only(
                                                           right: 12, left: 4),
                                                   title: Text(
-                                                      'قسط ' +
-                                                          fa(i['installment_no']
-                                                              .toString()),
+                                                      'قسط ${fa(i['installment_no'].toString())}',
                                                       style: const TextStyle(
                                                           fontSize: 10)),
                                                   subtitle: Text(
@@ -1747,10 +1736,7 @@ class _LoanReportsPageState extends State<LoanReportsPage> {
                                                       style: const TextStyle(
                                                           fontSize: 9)),
                                                   trailing: Text(
-                                                      money((i['remaining_amount']
-                                                                  as num)
-                                                              .toInt()) +
-                                                          ' ریال',
+                                                      '${money((i['remaining_amount'] as num).toInt())} ریال',
                                                       style: const TextStyle(
                                                           fontSize: 10)),
                                                 ))
@@ -1773,8 +1759,9 @@ class PeopleReportsPage extends StatelessWidget {
       body: FutureBuilder<List<Map<String, Object?>>>(
           future: DarmaDatabase.instance.getPeople(includeInactive: true),
           builder: (context, s) {
-            if (!s.hasData)
+            if (!s.hasData) {
               return const Center(child: CircularProgressIndicator());
+            }
             final rows = s.data!;
             final receivable = rows.fold<int>(
                 0,
@@ -1800,12 +1787,8 @@ class PeopleReportsPage extends StatelessWidget {
               ...rows.map((p) => Card(
                   child: ListTile(
                       title: Text(p['full_name'] as String),
-                      subtitle: Text('طلب: ' +
-                          formatPersianNumber(
-                              (p['receivable_balance'] as num?)?.toInt() ?? 0) +
-                          ' • بدهی: ' +
-                          formatPersianNumber(
-                              (p['payable_balance'] as num?)?.toInt() ?? 0)),
+                      subtitle: Text(
+                          'طلب: ${formatPersianNumber((p['receivable_balance'] as num?)?.toInt() ?? 0)} • بدهی: ${formatPersianNumber((p['payable_balance'] as num?)?.toInt() ?? 0)}'),
                       trailing: Text(formatPersianNumber(
                           (p['net_balance'] as num?)?.toInt() ?? 0))))),
             ]);
@@ -1840,9 +1823,10 @@ class _AccountsReportsPageState extends State<AccountsReportsPage> {
             if (s.connectionState != ConnectionState.done) {
               return const Center(child: CircularProgressIndicator());
             }
-            if (s.hasError)
+            if (s.hasError) {
               return Center(
                   child: Text('خطا در دریافت گزارش حساب‌ها: ${s.error}'));
+            }
             final rows = s.data ?? [];
             int total(String type) =>
                 rows.where((r) => r['type'] == type).fold<int>(
@@ -1935,8 +1919,9 @@ class _AccountsReportsPageState extends State<AccountsReportsPage> {
                   final typeRows = grouped[type] ?? [];
                   final allTypeRows =
                       rows.where((r) => r['type'] == type).toList();
-                  if (typeRows.isEmpty && q.isNotEmpty)
+                  if (typeRows.isEmpty && q.isNotEmpty) {
                     return const SizedBox.shrink();
+                  }
                   final typeBalance = allTypeRows.fold<int>(
                       0, (a, r) => a + ((r['balance'] as num?)?.toInt() ?? 0));
                   final parents = typeRows
@@ -2014,7 +1999,7 @@ class _AccountsReportsPageState extends State<AccountsReportsPage> {
                                 '${faDigits(children.length.toString())} تفصیلی',
                                 style: const TextStyle(fontSize: 9)),
                             trailing: Text(
-                                formatPersianNumber(parentBalance) + ' ریال',
+                                '${formatPersianNumber(parentBalance)} ریال',
                                 style: const TextStyle(
                                     fontSize: 10, fontWeight: FontWeight.w700)),
                             children: [
@@ -2039,11 +2024,7 @@ class _AccountsReportsPageState extends State<AccountsReportsPage> {
                                       title: Text(child['name'] as String,
                                           style: const TextStyle(fontSize: 11)),
                                       trailing: Text(
-                                          formatPersianNumber(
-                                                  (child['balance'] as num?)
-                                                          ?.toInt() ??
-                                                      0) +
-                                              ' ریال',
+                                          '${formatPersianNumber((child['balance'] as num?)?.toInt() ?? 0)} ریال',
                                           style: const TextStyle(
                                               fontSize: 10,
                                               fontWeight: FontWeight.w700)),

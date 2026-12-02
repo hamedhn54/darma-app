@@ -33,19 +33,18 @@ class LoanReminderConfig {
 
   factory LoanReminderConfig.fromJson(Map<String, Object?> json) {
     final days = (json['daysBefore'] as List?)
-            ?.whereType<num>()
-            .map((value) => value.toInt())
-            .where((value) => value > 0 && value <= 365)
-            .toSet()
-            .toList()
-          ?..sort((a, b) => b.compareTo(a));
+        ?.whereType<num>()
+        .map((value) => value.toInt())
+        .where((value) => value > 0 && value <= 365)
+        .toSet()
+        .toList()
+      ?..sort((a, b) => b.compareTo(a));
     return LoanReminderConfig(
       enabled: json['enabled'] as bool? ?? true,
       daysBefore: days ?? const [7, 3, 1],
       time: _validTime(json['time'] as String?),
       remindOnDueDay: json['remindOnDueDay'] as bool? ?? true,
-      remindDailyWhenOverdue:
-          json['remindDailyWhenOverdue'] as bool? ?? false,
+      remindDailyWhenOverdue: json['remindDailyWhenOverdue'] as bool? ?? false,
     );
   }
 }
@@ -84,19 +83,18 @@ class GlobalReminderSettings {
 
   factory GlobalReminderSettings.fromJson(Map<String, Object?> json) {
     final days = (json['defaultDaysBefore'] as List?)
-            ?.whereType<num>()
-            .map((value) => value.toInt())
-            .where((value) => value > 0 && value <= 365)
-            .toSet()
-            .toList()
-          ?..sort((a, b) => b.compareTo(a));
+        ?.whereType<num>()
+        .map((value) => value.toInt())
+        .where((value) => value > 0 && value <= 365)
+        .toSet()
+        .toList()
+      ?..sort((a, b) => b.compareTo(a));
     return GlobalReminderSettings(
       enabled: json['enabled'] as bool? ?? true,
       defaultDaysBefore: days ?? const [7, 3, 1],
       defaultTime: _validTime(json['defaultTime'] as String?),
       remindOnDueDay: json['remindOnDueDay'] as bool? ?? true,
-      remindDailyWhenOverdue:
-          json['remindDailyWhenOverdue'] as bool? ?? false,
+      remindDailyWhenOverdue: json['remindDailyWhenOverdue'] as bool? ?? false,
       counterpartyReminders: json['counterpartyReminders'] as bool? ?? true,
       dailyActivityReminder: json['dailyActivityReminder'] as bool? ?? true,
       dailyActivityTime: json['dailyActivityTime'] == null
@@ -168,7 +166,7 @@ class LoanNotificationService {
     } catch (_) {
       // Keep the timezone database default if the device does not expose an ID.
     }
-    const android = AndroidInitializationSettings('@drawable/ic_stat_darma');
+    const android = AndroidInitializationSettings('ic_stat_darma');
     await _plugin.initialize(
       const InitializationSettings(android: android),
     );
@@ -238,8 +236,7 @@ class LoanNotificationService {
     }
   }
 
-  Future<void> saveLoanConfig(
-      int loanId, LoanReminderConfig config) async {
+  Future<void> saveLoanConfig(int loanId, LoanReminderConfig config) async {
     final prefs = await _prefs;
     await prefs.setString(
         '$_loanConfigPrefix$loanId', jsonEncode(config.toJson()));
@@ -276,8 +273,8 @@ class LoanNotificationService {
       // Keep a rolling 60-day queue so the reminder continues while DARMA
       // is not opened for several weeks. Opening the app refreshes the queue.
       for (var offset = 0; offset < 60; offset++) {
-        final day = DateTime(now.year, now.month, now.day)
-            .add(Duration(days: offset));
+        final day =
+            DateTime(now.year, now.month, now.day).add(Duration(days: offset));
         final key = '${day.year.toString().padLeft(4, '0')}-'
             '${day.month.toString().padLeft(2, '0')}-'
             '${day.day.toString().padLeft(2, '0')}';
@@ -305,13 +302,15 @@ class LoanNotificationService {
     await initialize();
     await _plugin.cancelAll();
     final prefs = await _prefs;
-    final keys = prefs.getKeys().where((key) =>
-      key.startsWith(_loanConfigPrefix) ||
-      key.startsWith(_loanIdsPrefix) ||
-      key == _counterpartyIdsKey ||
-      key == _dailyActivityIdsKey ||
-      key == _plannedEventIdsKey
-    ).toList();
+    final keys = prefs
+        .getKeys()
+        .where((key) =>
+            key.startsWith(_loanConfigPrefix) ||
+            key.startsWith(_loanIdsPrefix) ||
+            key == _counterpartyIdsKey ||
+            key == _dailyActivityIdsKey ||
+            key == _plannedEventIdsKey)
+        .toList();
     for (final key in keys) {
       await prefs.remove(key);
     }
@@ -332,8 +331,10 @@ class LoanNotificationService {
           .where((loan) => loan['status'] == 'active')
           .map((loan) => (loan['id'] as num).toInt())
           .toSet();
-      for (final key in prefs.getKeys().where(
-          (key) => key.startsWith(_loanIdsPrefix)).toList()) {
+      for (final key in prefs
+          .getKeys()
+          .where((key) => key.startsWith(_loanIdsPrefix))
+          .toList()) {
         final id = int.tryParse(key.substring(_loanIdsPrefix.length));
         if (id != null &&
             !loans.any((loan) => (loan['id'] as num).toInt() == id)) {
@@ -341,17 +342,20 @@ class LoanNotificationService {
         }
       }
 
-      for (final key in prefs.getKeys().where(
-          (key) => key.startsWith(_loanConfigPrefix)).toList()) {
+      for (final key in prefs
+          .getKeys()
+          .where((key) => key.startsWith(_loanConfigPrefix))
+          .toList()) {
         final id = int.tryParse(key.substring(_loanConfigPrefix.length));
-        if (id != null && !loans.any((loan) => (loan['id'] as num).toInt() == id)) {
+        if (id != null &&
+            !loans.any((loan) => (loan['id'] as num).toInt() == id)) {
           await prefs.remove(key);
           await _cancelTracked('$_loanIdsPrefix$id');
         }
       }
 
-      final allInstallments =
-          await DarmaDatabase.instance.getLoanInstallmentsOverview(status: 'all');
+      final allInstallments = await DarmaDatabase.instance
+          .getLoanInstallmentsOverview(status: 'all');
       for (final loan in loans) {
         final loanId = (loan['id'] as num).toInt();
         final idsKey = '$_loanIdsPrefix$loanId';
@@ -398,7 +402,8 @@ class LoanNotificationService {
         final installmentId = (row['id'] as num).toInt();
         final purchaseId = (row['purchase_id'] as num).toInt();
         final no = (row['installment_no'] as num?)?.toInt() ?? 0;
-        final purchaseTitle = row['purchase_title'] as String? ?? 'خرید اعتباری';
+        final purchaseTitle =
+            row['purchase_title'] as String? ?? 'خرید اعتباری';
         final platformName = row['platform_name'] as String? ?? 'پلتفرم';
         await _scheduleDateReminders(
           keyPrefix: 'credit_purchase:$purchaseId:installment:$installmentId',
@@ -424,10 +429,11 @@ class LoanNotificationService {
           final items =
               await DarmaDatabase.instance.getCounterpartyItems(personId);
           for (final item in items) {
-            final remaining =
-                (item['remaining_amount'] as num?)?.toInt() ?? 0;
+            final remaining = (item['remaining_amount'] as num?)?.toInt() ?? 0;
             final rawDue = item['due_date'] as String?;
-            if (remaining <= 0 || rawDue == null || item['status'] == 'settled') {
+            if (remaining <= 0 ||
+                rawDue == null ||
+                item['status'] == 'settled') {
               continue;
             }
             final due = DateTime.tryParse(rawDue);
@@ -461,7 +467,6 @@ class LoanNotificationService {
     }
   }
 
-
   static const _plannedEventIdsKey = 'darma.notification.planned_event_ids';
 
   Future<void> syncPlannedFinancialEventReminders() async {
@@ -471,40 +476,50 @@ class LoanNotificationService {
     if (!settings.enabled) return;
     final now = DateTime.now();
     final rows = await DarmaDatabase.instance.getPlannedFinancialEvents(
-      startDate: DateTime(now.year,now.month,now.day),
-      endDate: DateTime(now.year,now.month,now.day).add(const Duration(days:180)),
+      startDate: DateTime(now.year, now.month, now.day),
+      endDate:
+          DateTime(now.year, now.month, now.day).add(const Duration(days: 180)),
     );
     final ids = <int>[];
     for (final event in rows) {
-      if ((event['reminder_enabled'] as num?)?.toInt()!=1 ||
-          event['occurrence_status']!='planned') continue;
+      if ((event['reminder_enabled'] as num?)?.toInt() != 1 ||
+          event['occurrence_status'] != 'planned') {
+        continue;
+      }
       final date = DateTime.tryParse(event['occurrence_date'] as String? ?? '');
-      if (date==null) continue;
+      if (date == null) continue;
       final days = (event['reminder_days_before'] as num?)?.toInt() ?? 1;
-      final targetDate = DateTime(date.year,date.month,date.day).subtract(Duration(days:days));
-      final today = DateTime(now.year,now.month,now.day);
+      final targetDate = DateTime(date.year, date.month, date.day)
+          .subtract(Duration(days: days));
+      final today = DateTime(now.year, now.month, now.day);
       final hour = int.parse(settings.defaultTime.split(':')[0]);
       final minute = int.parse(settings.defaultTime.split(':')[1]);
-      var target = DateTime(targetDate.year,targetDate.month,targetDate.day,hour,minute);
+      var target = DateTime(
+          targetDate.year, targetDate.month, targetDate.day, hour, minute);
       // If the lead-time date/time has already passed, retain a reminder
       // on the due date instead of silently dropping this occurrence.
       if (!target.isAfter(now)) {
-        target = DateTime(date.year,date.month,date.day,hour,minute);
+        target = DateTime(date.year, date.month, date.day, hour, minute);
         if (!target.isAfter(now) &&
-            date.year==today.year && date.month==today.month && date.day==today.day) {
-          target = now.add(const Duration(minutes:1));
+            date.year == today.year &&
+            date.month == today.month &&
+            date.day == today.day) {
+          target = now.add(const Duration(minutes: 1));
         }
       }
       final key = 'planned:${event['occurrence_key']}';
       final id = _notificationId(key);
-      final direction = event['direction']=='income' ? 'دریافت' : 'پرداخت';
-      if (await _schedule(id,'یادآوری برنامه مالی',
-        '$direction «${event['title']}» به مبلغ ${event['amount']} ریال',
-        target,'planned:${event['occurrence_key']}')) {
+      final direction = event['direction'] == 'income' ? 'دریافت' : 'پرداخت';
+      if (await _schedule(
+          id,
+          'یادآوری برنامه مالی',
+          '$direction «${event['title']}» به مبلغ ${event['amount']} ریال',
+          target,
+          'planned:${event['occurrence_key']}')) {
         ids.add(id);
       }
     }
-    await _saveTracked(_plannedEventIdsKey,ids);
+    await _saveTracked(_plannedEventIdsKey, ids);
   }
 
   Future<void> _scheduleDateReminders({
@@ -529,8 +544,8 @@ class LoanNotificationService {
       final target = DateTime(
           targetDate.year, targetDate.month, targetDate.day, hour, minute);
       final id = _notificationId('$keyPrefix:before:$days');
-      if (await _schedule(id, title, '$bodyPrefix تا $days روز دیگر سررسید می‌شود.',
-          target, payload)) {
+      if (await _schedule(id, title,
+          '$bodyPrefix تا $days روز دیگر سررسید می‌شود.', target, payload)) {
         trackedIds.add(id);
       }
     }
@@ -582,8 +597,7 @@ class LoanNotificationService {
       ),
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       payload: payload,
-      matchDateTimeComponents:
-          repeatDaily ? DateTimeComponents.time : null,
+      matchDateTimeComponents: repeatDaily ? DateTimeComponents.time : null,
     );
     return true;
   }
@@ -609,6 +623,7 @@ class LoanNotificationService {
 
   Future<void> _saveTracked(String key, List<int> ids) async {
     final prefs = await _prefs;
-    await prefs.setStringList(key, ids.toSet().map((id) => id.toString()).toList());
+    await prefs.setStringList(
+        key, ids.toSet().map((id) => id.toString()).toList());
   }
 }

@@ -1,6 +1,6 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'widgets/darma_formatters.dart';
 import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
@@ -155,13 +155,18 @@ class _PeoplePageState extends State<PeoplePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(
-                  fontWeight: FontWeight.w900, fontSize: 14,
-                )),
+                Text(title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 14,
+                    )),
                 const SizedBox(height: 3),
-                Text(subtitle, style: TextStyle(
-                  color: scheme.onSurfaceVariant, fontSize: 11, height: 1.5,
-                )),
+                Text(subtitle,
+                    style: TextStyle(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 11,
+                      height: 1.5,
+                    )),
               ],
             ),
           ),
@@ -171,8 +176,10 @@ class _PeoplePageState extends State<PeoplePage> {
   }
 
   Future<void> _editPerson({Map<String, Object?>? person}) async {
-    final name = TextEditingController(text: person?['full_name'] as String? ?? '');
-    final phone = TextEditingController(text: person?['phone'] as String? ?? '');
+    final name =
+        TextEditingController(text: person?['full_name'] as String? ?? '');
+    final phone =
+        TextEditingController(text: person?['phone'] as String? ?? '');
     final note = TextEditingController(text: person?['note'] as String? ?? '');
     final openingAmount = TextEditingController();
     var openingDirection = 'receivable';
@@ -182,12 +189,14 @@ class _PeoplePageState extends State<PeoplePage> {
       builder: (dialogContext) => Directionality(
         textDirection: ui.TextDirection.rtl,
         child: AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
           titlePadding: const EdgeInsets.fromLTRB(22, 22, 22, 8),
           contentPadding: const EdgeInsets.fromLTRB(22, 10, 22, 8),
           actionsPadding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
           title: Row(children: [
-            Icon(Icons.person_add_alt_1_rounded, color: Theme.of(context).colorScheme.primary),
+            Icon(Icons.person_add_alt_1_rounded,
+                color: Theme.of(context).colorScheme.primary),
             const SizedBox(width: 10),
             Text(person == null ? 'افزودن شخص' : 'ویرایش اطلاعات شخص'),
           ]),
@@ -212,7 +221,8 @@ class _PeoplePageState extends State<PeoplePage> {
                       prefixIcon: Icon(Icons.badge_outlined),
                     ),
                     validator: (value) => value == null || value.trim().isEmpty
-                        ? 'نام شخص را وارد کنید' : null,
+                        ? 'نام شخص را وارد کنید'
+                        : null,
                   ),
                   const SizedBox(height: 13),
                   TextFormField(
@@ -230,7 +240,9 @@ class _PeoplePageState extends State<PeoplePage> {
                   if (person == null) ...[
                     const SizedBox(height: 13),
                     DropdownButtonFormField<String>(
-                      value: openingDirection,                      decoration: const InputDecoration(                        labelText: 'وضعیت مانده افتتاحیه',
+                      initialValue: openingDirection,
+                      decoration: const InputDecoration(
+                        labelText: 'وضعیت مانده افتتاحیه',
                         prefixIcon: Icon(Icons.swap_horiz_rounded),
                       ),
                       items: const [
@@ -258,20 +270,33 @@ class _PeoplePageState extends State<PeoplePage> {
                         prefixIcon: Icon(Icons.account_balance_wallet_outlined),
                       ),
                       validator: (value) {
-                        final digits = (value ?? '').replaceAll(RegExp(r'[^0-9۰-۹٠-٩]'), '');
+                        final digits = (value ?? '')
+                            .replaceAll(RegExp(r'[^0-9۰-۹٠-٩]'), '');
                         if (digits.isEmpty) return null;
                         final normalized = digits
-                            .replaceAll('۰','0').replaceAll('۱','1')
-                            .replaceAll('۲','2').replaceAll('۳','3')
-                            .replaceAll('۴','4').replaceAll('۵','5')
-                            .replaceAll('۶','6').replaceAll('۷','7')
-                            .replaceAll('۸','8').replaceAll('۹','9')
-                            .replaceAll('٠','0').replaceAll('١','1')
-                            .replaceAll('٢','2').replaceAll('٣','3')
-                            .replaceAll('٤','4').replaceAll('٥','5')
-                            .replaceAll('٦','6').replaceAll('٧','7')
-                            .replaceAll('٨','8').replaceAll('٩','9');
-                        if (int.tryParse(normalized) == null) return 'مبلغ معتبر وارد کنید';
+                            .replaceAll('۰', '0')
+                            .replaceAll('۱', '1')
+                            .replaceAll('۲', '2')
+                            .replaceAll('۳', '3')
+                            .replaceAll('۴', '4')
+                            .replaceAll('۵', '5')
+                            .replaceAll('۶', '6')
+                            .replaceAll('۷', '7')
+                            .replaceAll('۸', '8')
+                            .replaceAll('۹', '9')
+                            .replaceAll('٠', '0')
+                            .replaceAll('١', '1')
+                            .replaceAll('٢', '2')
+                            .replaceAll('٣', '3')
+                            .replaceAll('٤', '4')
+                            .replaceAll('٥', '5')
+                            .replaceAll('٦', '6')
+                            .replaceAll('٧', '7')
+                            .replaceAll('٨', '8')
+                            .replaceAll('٩', '9');
+                        if (int.tryParse(normalized) == null) {
+                          return 'مبلغ معتبر وارد کنید';
+                        }
                         return null;
                       },
                     ),
@@ -279,7 +304,8 @@ class _PeoplePageState extends State<PeoplePage> {
                   const SizedBox(height: 13),
                   TextFormField(
                     controller: note,
-                    minLines: 2,                    maxLines: 3,
+                    minLines: 2,
+                    maxLines: 3,
                     decoration: const InputDecoration(
                       labelText: 'یادداشت',
                       hintText: 'توضیحات تکمیلی (اختیاری)',
@@ -304,16 +330,26 @@ class _PeoplePageState extends State<PeoplePage> {
                     final normalizedOpening = openingAmount.text
                         .replaceAll(',', '')
                         .replaceAll('٬', '')
-                        .replaceAll('۰','0').replaceAll('۱','1')
-                        .replaceAll('۲','2').replaceAll('۳','3')
-                        .replaceAll('۴','4').replaceAll('۵','5')
-                        .replaceAll('۶','6').replaceAll('۷','7')
-                        .replaceAll('۸','8').replaceAll('۹','9')
-                        .replaceAll('٠','0').replaceAll('١','1')
-                        .replaceAll('٢','2').replaceAll('٣','3')
-                        .replaceAll('٤','4').replaceAll('٥','5')
-                        .replaceAll('٦','6').replaceAll('٧','7')
-                        .replaceAll('٨','8').replaceAll('٩','9');
+                        .replaceAll('۰', '0')
+                        .replaceAll('۱', '1')
+                        .replaceAll('۲', '2')
+                        .replaceAll('۳', '3')
+                        .replaceAll('۴', '4')
+                        .replaceAll('۵', '5')
+                        .replaceAll('۶', '6')
+                        .replaceAll('۷', '7')
+                        .replaceAll('۸', '8')
+                        .replaceAll('۹', '9')
+                        .replaceAll('٠', '0')
+                        .replaceAll('١', '1')
+                        .replaceAll('٢', '2')
+                        .replaceAll('٣', '3')
+                        .replaceAll('٤', '4')
+                        .replaceAll('٥', '5')
+                        .replaceAll('٦', '6')
+                        .replaceAll('٧', '7')
+                        .replaceAll('٨', '8')
+                        .replaceAll('٩', '9');
                     await DarmaDatabase.instance.createPerson(
                       fullName: name.text,
                       phone: phone.text,
@@ -324,7 +360,9 @@ class _PeoplePageState extends State<PeoplePage> {
                   } else {
                     await DarmaDatabase.instance.updatePerson(
                       personId: person['id'] as int,
-                      fullName: name.text, phone: phone.text, note: note.text,
+                      fullName: name.text,
+                      phone: phone.text,
+                      note: note.text,
                     );
                   }
                   if (dialogContext.mounted) Navigator.pop(dialogContext, true);
@@ -388,16 +426,16 @@ class _PeoplePageState extends State<PeoplePage> {
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))),
+        SnackBar(
+            content: Text(error.toString().replaceFirst('Bad state: ', ''))),
       );
     }
   }
 
   Future<void> _settleCounterpartyItem(Map<String, Object?> item) async {
     final rows = await DarmaDatabase.instance.getTransactionAccounts('asset');
-    final accounts = rows
-        .where((a) => (a['child_count'] as num?)?.toInt() == 0)
-        .toList();
+    final accounts =
+        rows.where((a) => (a['child_count'] as num?)?.toInt() == 0).toList();
     if (accounts.isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -416,18 +454,24 @@ class _PeoplePageState extends State<PeoplePage> {
     DateTime settlementDate = DateTime.now();
     final key = GlobalKey<FormState>();
     final accent = isReceivable ? Colors.teal : Colors.deepOrange;
+    if (!mounted) return;
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => Directionality(
           textDirection: ui.TextDirection.rtl,
           child: AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
             titlePadding: const EdgeInsets.fromLTRB(22, 22, 22, 8),
             contentPadding: const EdgeInsets.fromLTRB(22, 10, 22, 8),
             actionsPadding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
             title: Row(children: [
-              Icon(isReceivable ? Icons.south_west_rounded : Icons.north_east_rounded, color: accent),
+              Icon(
+                  isReceivable
+                      ? Icons.south_west_rounded
+                      : Icons.north_east_rounded,
+                  color: accent),
               const SizedBox(width: 10),
               Text(isReceivable ? 'ثبت دریافت طلب' : 'ثبت پرداخت بدهی'),
             ]),
@@ -446,18 +490,28 @@ class _PeoplePageState extends State<PeoplePage> {
                     const SizedBox(height: 15),
                     Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 14),
                       decoration: BoxDecoration(
                         color: accent.withValues(alpha: .09),
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: accent.withValues(alpha: .22)),
+                        border:
+                            Border.all(color: accent.withValues(alpha: .22)),
                       ),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('مانده قابل تسویه', style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w800)),
-                        const SizedBox(height: 5),
-                        Text('${_amount((item['remaining_amount'] as num).toInt())} ریال',
-                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-                      ]),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('مانده قابل تسویه',
+                                style: TextStyle(
+                                    color: accent,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800)),
+                            const SizedBox(height: 5),
+                            Text(
+                                '${_amount((item['remaining_amount'] as num).toInt())} ریال',
+                                style: const TextStyle(
+                                    fontSize: 20, fontWeight: FontWeight.w900)),
+                          ]),
                     ),
                     const SizedBox(height: 14),
                     DarmaNumericField(
@@ -473,22 +527,28 @@ class _PeoplePageState extends State<PeoplePage> {
                         final n = parseLocalizedInteger(v ?? '');
                         final left = (item['remaining_amount'] as num).toInt();
                         return n <= 0 || n > left
-                            ? 'مبلغ باید بین ۱ تا مانده پرونده باشد' : null;
+                            ? 'مبلغ باید بین ۱ تا مانده پرونده باشد'
+                            : null;
                       },
                     ),
                     const SizedBox(height: 13),
                     DropdownButtonFormField<int>(
-                      value: selected,
+                      initialValue: selected,
                       isExpanded: true,
                       decoration: const InputDecoration(
                         labelText: 'حساب بانکی یا نقدی',
                         prefixIcon: Icon(Icons.account_balance_outlined),
                       ),
-                      items: accounts.map((a) => DropdownMenuItem<int>(
-                        value: a['id'] as int,
-                        child: Text(a['name'] as String, overflow: TextOverflow.ellipsis),
-                      )).toList(),
-                      onChanged: (v) { if (v != null) setDialogState(() => selected = v); },
+                      items: accounts
+                          .map((a) => DropdownMenuItem<int>(
+                                value: a['id'] as int,
+                                child: Text(a['name'] as String,
+                                    overflow: TextOverflow.ellipsis),
+                              ))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) setDialogState(() => selected = v);
+                      },
                     ),
                     const SizedBox(height: 13),
                     _dateField(
@@ -496,8 +556,11 @@ class _PeoplePageState extends State<PeoplePage> {
                       value: settlementDate,
                       icon: Icons.event_available_rounded,
                       onTap: () async {
-                        final picked = await _pickDate(ctx, initialDate: settlementDate);
-                        if (picked != null) setDialogState(() => settlementDate = picked);
+                        final picked =
+                            await _pickDate(ctx, initialDate: settlementDate);
+                        if (picked != null) {
+                          setDialogState(() => settlementDate = picked);
+                        }
                       },
                     ),
                     const SizedBox(height: 13),
@@ -532,7 +595,8 @@ class _PeoplePageState extends State<PeoplePage> {
                     if (ctx.mounted) Navigator.pop(ctx, true);
                   } catch (e) {
                     if (ctx.mounted) {
-                      ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(e.toString())));
+                      ScaffoldMessenger.of(ctx)
+                          .showSnackBar(SnackBar(content: Text(e.toString())));
                     }
                   }
                 },
@@ -550,10 +614,13 @@ class _PeoplePageState extends State<PeoplePage> {
   }
 
   Future<void> _showCounterpartyItems(Map<String, Object?> person) async {
-    final rows = await DarmaDatabase.instance.getCounterpartyItems(person['id'] as int);
+    final rows =
+        await DarmaDatabase.instance.getCounterpartyItems(person['id'] as int);
     if (!mounted) return;
     await showModalBottomSheet<void>(
-      context: context, isScrollControlled: true, showDragHandle: true,
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
       builder: (sheet) => Directionality(
         textDirection: ui.TextDirection.rtl,
         child: SafeArea(
@@ -561,61 +628,88 @@ class _PeoplePageState extends State<PeoplePage> {
             height: MediaQuery.of(sheet).size.height * .72,
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Text('پرونده‌های مالی ' + (person['full_name'] as String), style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: 10),
-                if (rows.isEmpty)
-                  const Expanded(child: Center(child: Text('هنوز طلب یا بدهی ثبت نشده است.')))
-                else
-                  Expanded(child: ListView.separated(
-                    itemCount: rows.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
-                    itemBuilder: (ctx, index) {
-                      final item = rows[index];
-                      final settled = item['status'] == 'settled';
-                      final label = item['direction'] == 'receivable' ? 'طلب' : 'بدهی';
-                      final status = item['status'] == 'open' ? 'باز' : item['status'] == 'partial' ? 'تسویه جزئی' : 'تسویه‌شده';
-                      return ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(item['title'] as String),
-                        subtitle: Text(label + ' • ' + status),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.end,
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('پرونده‌های مالی ${person['full_name'] as String}',
+                        style: Theme.of(context).textTheme.titleLarge),
+                    const SizedBox(height: 10),
+                    if (rows.isEmpty)
+                      const Expanded(
+                          child: Center(
+                              child: Text('هنوز طلب یا بدهی ثبت نشده است.')))
+                    else
+                      Expanded(
+                          child: ListView.separated(
+                        itemCount: rows.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (ctx, index) {
+                          final item = rows[index];
+                          final settled = item['status'] == 'settled';
+                          final label = item['direction'] == 'receivable'
+                              ? 'طلب'
+                              : 'بدهی';
+                          final status = item['status'] == 'open'
+                              ? 'باز'
+                              : item['status'] == 'partial'
+                                  ? 'تسویه جزئی'
+                                  : 'تسویه‌شده';
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(item['title'] as String),
+                            subtitle: Text('$label • $status'),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(_amount((item['remaining_amount'] as num).toInt()) + ' ریال',
-                                    style: const TextStyle(fontWeight: FontWeight.w800)),
-                                if (!settled)
-                                  TextButton(
-                                    onPressed: () { Navigator.pop(sheet); _settleCounterpartyItem(item); },
-                                    child: Text(item['direction'] == 'receivable' ? 'ثبت دریافت' : 'ثبت پرداخت'),
+                                Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                        '${_amount((item['remaining_amount'] as num).toInt())} ریال',
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w800)),
+                                    if (!settled)
+                                      TextButton(
+                                        onPressed: () {
+                                          Navigator.pop(sheet);
+                                          _settleCounterpartyItem(item);
+                                        },
+                                        child: Text(
+                                            item['direction'] == 'receivable'
+                                                ? 'ثبت دریافت'
+                                                : 'ثبت پرداخت'),
+                                      ),
+                                  ],
+                                ),
+                                if ((item['settled_amount'] as num?)?.toInt() ==
+                                    0)
+                                  IconButton(
+                                    tooltip: 'حذف پرونده',
+                                    icon: const Icon(
+                                        Icons.delete_outline_rounded),
+                                    onPressed: () => _deleteCounterpartyItem(
+                                        item, person, sheet),
+                                  )
+                                else
+                                  IconButton(
+                                    tooltip: 'تاریخچه تسویه‌ها',
+                                    icon: const Icon(Icons.history_rounded),
+                                    onPressed: () =>
+                                        _showCounterpartySettlementHistory(
+                                            item, person, sheet),
                                   ),
                               ],
                             ),
-                            if ((item['settled_amount'] as num?)?.toInt() == 0)
-                              IconButton(
-                                tooltip: 'حذف پرونده',
-                                icon: const Icon(Icons.delete_outline_rounded),
-                                onPressed: () => _deleteCounterpartyItem(item, person, sheet),
-                              )
-                            else
-                              IconButton(
-                                tooltip: 'تاریخچه تسویه‌ها',
-                                icon: const Icon(Icons.history_rounded),
-                                onPressed: () => _showCounterpartySettlementHistory(item, person, sheet),
-                              ),
-                          ],
-                        ),
-                        onTap: (item['settled_amount'] as num?)?.toInt() == 0
-                            ? null
-                            : () => _showCounterpartySettlementHistory(item, person, sheet),
-                      );
-                    },
-                  )),
-              ]),
+                            onTap:
+                                (item['settled_amount'] as num?)?.toInt() == 0
+                                    ? null
+                                    : () => _showCounterpartySettlementHistory(
+                                        item, person, sheet),
+                          );
+                        },
+                      )),
+                  ]),
             ),
           ),
         ),
@@ -634,8 +728,12 @@ class _PeoplePageState extends State<PeoplePage> {
         title: const Text('حذف پرونده طلب/بدهی'),
         content: Text('پرونده «${item['title']}» و سند اولیه آن حذف شود؟'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('انصراف')),
-          FilledButton.tonal(onPressed: () => Navigator.pop(dialog, true), child: const Text('حذف پرونده')),
+          TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('انصراف')),
+          FilledButton.tonal(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('حذف پرونده')),
         ],
       ),
     );
@@ -646,8 +744,10 @@ class _PeoplePageState extends State<PeoplePage> {
       await _load();
       await _showCounterpartyItems(person);
     } catch (error) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        SnackBar(
+            content: Text(error.toString().replaceFirst('Exception: ', ''))),
       );
     }
   }
@@ -662,7 +762,8 @@ class _PeoplePageState extends State<PeoplePage> {
     if (!mounted) return;
     if (settlements.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('برای این پرونده سابقه تسویه‌ای ثبت نشده است.')),
+        const SnackBar(
+            content: Text('برای این پرونده سابقه تسویه‌ای ثبت نشده است.')),
       );
       return;
     }
@@ -677,11 +778,12 @@ class _PeoplePageState extends State<PeoplePage> {
             padding: const EdgeInsets.all(16),
             children: [
               Text('تاریخچه تسویه • ${item['title']}',
-                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w900, fontSize: 16)),
               for (final settlement in settlements)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text(_amount(settlement['amount']) + ' ریال'),
+                  title: Text('${_amount(settlement['amount'])} ریال'),
                   subtitle: Text(_dateTimeLabel(settlement['settled_at'])),
                   trailing: IconButton(
                     tooltip: 'حذف تسویه',
@@ -691,23 +793,34 @@ class _PeoplePageState extends State<PeoplePage> {
                         context: context,
                         builder: (dialog) => AlertDialog(
                           title: const Text('حذف تسویه'),
-                          content: Text('تسویه به مبلغ ${_amount(settlement['amount'])} ریال حذف شود؟ مبلغ به مانده پرونده بازمی‌گردد.'),
+                          content: Text(
+                              'تسویه به مبلغ ${_amount(settlement['amount'])} ریال حذف شود؟ مبلغ به مانده پرونده بازمی‌گردد.'),
                           actions: [
-                            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('انصراف')),
-                            FilledButton.tonal(onPressed: () => Navigator.pop(dialog, true), child: const Text('حذف تسویه')),
+                            TextButton(
+                                onPressed: () => Navigator.pop(dialog, false),
+                                child: const Text('انصراف')),
+                            FilledButton.tonal(
+                                onPressed: () => Navigator.pop(dialog, true),
+                                child: const Text('حذف تسویه')),
                           ],
                         ),
                       );
                       if (yes != true) return;
                       try {
-                        await DarmaDatabase.instance.deleteCounterpartySettlement(settlement['id'] as int);
+                        await DarmaDatabase.instance
+                            .deleteCounterpartySettlement(
+                                settlement['id'] as int);
                         if (historySheet.mounted) Navigator.pop(historySheet);
                         if (parentSheet.mounted) Navigator.pop(parentSheet);
                         await _load();
                         await _showCounterpartyItems(person);
                       } catch (error) {
+                        if (!mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+                          SnackBar(
+                              content: Text(error
+                                  .toString()
+                                  .replaceFirst('Exception: ', ''))),
                         );
                       }
                     },
@@ -721,8 +834,8 @@ class _PeoplePageState extends State<PeoplePage> {
   }
 
   Future<void> _showLedger(Map<String, Object?> person) async {
-    final rows = await DarmaDatabase.instance
-        .getPersonLedger(person['id'] as int);
+    final rows =
+        await DarmaDatabase.instance.getPersonLedger(person['id'] as int);
     if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
@@ -744,15 +857,15 @@ class _PeoplePageState extends State<PeoplePage> {
                   if (rows.isEmpty)
                     const Expanded(
                       child: Center(
-                        child: Text('هنوز گردش مالی برای این شخص ثبت نشده است.'),
+                        child:
+                            Text('هنوز گردش مالی برای این شخص ثبت نشده است.'),
                       ),
                     )
                   else
                     Expanded(
                       child: ListView.separated(
                         itemCount: rows.length,
-                        separatorBuilder: (_, __) =>
-                            const Divider(height: 1),
+                        separatorBuilder: (_, __) => const Divider(height: 1),
                         itemBuilder: (context, index) {
                           final row = rows[index];
                           final debit = (row['debit'] as num).toInt();
@@ -962,8 +1075,7 @@ class _PeoplePageState extends State<PeoplePage> {
                       if (value == 'delete') _deletePerson(person);
                     },
                     itemBuilder: (_) => [
-                      const PopupMenuItem(
-                          value: 'edit', child: Text('ویرایش')),
+                      const PopupMenuItem(value: 'edit', child: Text('ویرایش')),
                       PopupMenuItem(
                         value: 'toggle',
                         child: Text(active ? 'غیرفعال‌سازی' : 'فعال‌سازی'),
@@ -989,19 +1101,28 @@ class _PeoplePageState extends State<PeoplePage> {
                             ? 'بدهی به شخص'
                             : 'بدون مانده',
                     style: TextStyle(
-                        color: color, fontSize: 11, fontWeight: FontWeight.w800),
+                        color: color,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(width: 8),
                   Text('${_amount(net.abs())} ریال',
-                      style: TextStyle(
-                          color: color, fontWeight: FontWeight.w900)),
+                      style:
+                          TextStyle(color: color, fontWeight: FontWeight.w900)),
                 ],
               ),
               const SizedBox(height: 8),
               Row(
                 children: [
-                  Expanded(child: Text('کل دریافتی از شخص: ' + _amount(totalReceived) + ' ریال', style: const TextStyle(fontSize: 11))),
-                  Expanded(child: Text('کل پرداختی به شخص: ' + _amount(totalPaid) + ' ریال', textAlign: TextAlign.end, style: const TextStyle(fontSize: 11))),
+                  Expanded(
+                      child: Text(
+                          'کل دریافتی از شخص: ${_amount(totalReceived)} ریال',
+                          style: const TextStyle(fontSize: 11))),
+                  Expanded(
+                      child: Text(
+                          'کل پرداختی به شخص: ${_amount(totalPaid)} ریال',
+                          textAlign: TextAlign.end,
+                          style: const TextStyle(fontSize: 11))),
                 ],
               ),
               const SizedBox(height: 10),

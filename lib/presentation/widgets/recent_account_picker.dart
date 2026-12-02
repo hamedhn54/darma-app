@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'darma_formatters.dart';
@@ -27,7 +27,12 @@ class _RecentAccountPickerState extends State<RecentAccountPicker> {
 
   Future<List<int>> _recentIds() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getStringList(_recentKey)?.map(int.tryParse).whereType<int>().toList() ?? [];
+    return prefs
+            .getStringList(_recentKey)
+            ?.map(int.tryParse)
+            .whereType<int>()
+            .toList() ??
+        [];
   }
 
   Future<void> _remember(int id) async {
@@ -69,14 +74,14 @@ class _RecentAccountPickerState extends State<RecentAccountPicker> {
               .where((id) => byId.containsKey(id))
               .map((id) => byId[id]!)
               .where((account) {
-                if (query.isEmpty) return true;
-                final fields = [
-                  account['name'],
-                  account['bank_name'],
-                  account['parent_name'],
-                ].whereType<Object>().join(' ').toLowerCase();
-                return fields.contains(query);
-              }).toList();
+            if (query.isEmpty) return true;
+            final fields = [
+              account['name'],
+              account['bank_name'],
+              account['parent_name'],
+            ].whereType<Object>().join(' ').toLowerCase();
+            return fields.contains(query);
+          }).toList();
           final groups = <String, List<Map<String, Object?>>>{};
           for (final account in filtered) {
             final group = account['parent_name'] as String? ?? 'سایر حساب‌ها';
@@ -88,7 +93,10 @@ class _RecentAccountPickerState extends State<RecentAccountPicker> {
             child: SafeArea(
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
-                  16, 8, 16, MediaQuery.of(sheetContext).viewInsets.bottom + 16,
+                  16,
+                  8,
+                  16,
+                  MediaQuery.of(sheetContext).viewInsets.bottom + 16,
                 ),
                 child: SizedBox(
                   height: MediaQuery.of(sheetContext).size.height * .76,
@@ -96,7 +104,8 @@ class _RecentAccountPickerState extends State<RecentAccountPicker> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(widget.label,
-                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                          style: const TextStyle(
+                              fontSize: 17, fontWeight: FontWeight.w900)),
                       const SizedBox(height: 12),
                       TextField(
                         controller: search,
@@ -124,7 +133,8 @@ class _RecentAccountPickerState extends State<RecentAccountPicker> {
                               const Padding(
                                 padding: EdgeInsets.symmetric(vertical: 7),
                                 child: Text('انتخاب‌های اخیر',
-                                  style: TextStyle(fontWeight: FontWeight.w900)),
+                                    style:
+                                        TextStyle(fontWeight: FontWeight.w900)),
                               ),
                               for (final account in recentAccounts)
                                 _accountTile(
@@ -143,12 +153,16 @@ class _RecentAccountPickerState extends State<RecentAccountPicker> {
                               Card(
                                 margin: const EdgeInsets.only(bottom: 7),
                                 child: ExpansionTile(
-                                  key: PageStorageKey('financial-account-group-$group'),
+                                  key: PageStorageKey(
+                                      'financial-account-group-$group'),
                                   initiallyExpanded: query.isNotEmpty ||
-                                      groups[group]!.any((a) => a['id'] == widget.selectedId),
+                                      groups[group]!.any(
+                                          (a) => a['id'] == widget.selectedId),
                                   title: Text(group,
-                                    style: const TextStyle(fontWeight: FontWeight.w800)),
-                                  subtitle: Text('${groups[group]!.length} حساب'),
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w800)),
+                                  subtitle:
+                                      Text('${groups[group]!.length} حساب'),
                                   children: [
                                     for (final account in groups[group]!)
                                       _accountTile(account, sheetContext),
@@ -189,13 +203,15 @@ class _RecentAccountPickerState extends State<RecentAccountPicker> {
         color: selected ? Theme.of(sheetContext).colorScheme.primary : null,
       ),
       title: Text(account['name'] as String,
-        style: TextStyle(fontWeight: selected ? FontWeight.w900 : FontWeight.w600)),
+          style: TextStyle(
+              fontWeight: selected ? FontWeight.w900 : FontWeight.w600)),
       subtitle: Text([
         if (bank != null && bank.isNotEmpty) bank,
         'مانده $balance ریال',
       ].join(' • ')),
       trailing: selected
-          ? Icon(Icons.check_circle, color: Theme.of(sheetContext).colorScheme.primary)
+          ? Icon(Icons.check_circle,
+              color: Theme.of(sheetContext).colorScheme.primary)
           : null,
       onTap: () => Navigator.pop(sheetContext, id),
     );
@@ -226,11 +242,12 @@ class _RecentAccountPickerState extends State<RecentAccountPicker> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(account['name'] as String? ?? 'انتخاب حساب',
-                    style: const TextStyle(fontWeight: FontWeight.w800)),
-                  Text([
-                    if (bank != null && bank.isNotEmpty) bank,
-                    'مانده $balance ریال',
-                  ].join(' • '),
+                      style: const TextStyle(fontWeight: FontWeight.w800)),
+                  Text(
+                    [
+                      if (bank != null && bank.isNotEmpty) bank,
+                      'مانده $balance ریال',
+                    ].join(' • '),
                     style: TextStyle(
                       fontSize: 10,
                       color: Theme.of(context).colorScheme.onSurfaceVariant,

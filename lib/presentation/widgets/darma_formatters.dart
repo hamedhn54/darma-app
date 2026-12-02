@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
@@ -21,8 +21,7 @@ String normalizeDigits(String value) {
 }
 
 int parseLocalizedInteger(String value) {
-  final normalized = normalizeDigits(value)
-      .replaceAll(RegExp(r'[^0-9-]'), '');
+  final normalized = normalizeDigits(value).replaceAll(RegExp(r'[^0-9-]'), '');
   return int.tryParse(normalized) ?? 0;
 }
 
@@ -47,7 +46,8 @@ class PersianDigitsInputFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    final digits = normalizeDigits(newValue.text).replaceAll(RegExp(r'[^0-9]'), '');
+    final digits =
+        normalizeDigits(newValue.text).replaceAll(RegExp(r'[^0-9]'), '');
     final formatted = faDigits(digits);
     final cursor = normalizeDigits(newValue.text.substring(
       0,
@@ -55,7 +55,8 @@ class PersianDigitsInputFormatter extends TextInputFormatter {
     )).replaceAll(RegExp(r'[^0-9]'), '').length;
     return TextEditingValue(
       text: formatted,
-      selection: TextSelection.collapsed(offset: cursor.clamp(0, formatted.length)),
+      selection:
+          TextSelection.collapsed(offset: cursor.clamp(0, formatted.length)),
       composing: TextRange.empty,
     );
   }
@@ -79,17 +80,16 @@ class PersianAmountInputFormatter extends TextInputFormatter {
       newValue.selection.extentOffset.clamp(0, source.length).toInt(),
     );
     final digitsBefore = before.replaceAll(RegExp(r'[^0-9]'), '').length;
-    final cursor = digitsBefore == 0
-        ? 0
-        : digitsBefore + ((digitsBefore - 1) ~/ 3);
+    final cursor =
+        digitsBefore == 0 ? 0 : digitsBefore + ((digitsBefore - 1) ~/ 3);
     return TextEditingValue(
       text: faDigits(formatted),
-      selection: TextSelection.collapsed(offset: cursor.clamp(0, formatted.length)),
+      selection:
+          TextSelection.collapsed(offset: cursor.clamp(0, formatted.length)),
       composing: TextRange.empty,
     );
   }
 }
-
 
 /// ورودی عددی یکپارچه با صفر پیش‌فرض و پاک‌شدن صفر نمایشی هنگام فوکوس.
 class DarmaNumericField extends StatefulWidget {
@@ -103,6 +103,8 @@ class DarmaNumericField extends StatefulWidget {
   final bool formatAsAmount;
   final TextInputType keyboardType;
   final TextDirection textDirection;
+  final bool readOnly;
+  final VoidCallback? onTap;
 
   const DarmaNumericField({
     super.key,
@@ -116,6 +118,8 @@ class DarmaNumericField extends StatefulWidget {
     this.formatAsAmount = true,
     this.keyboardType = TextInputType.number,
     this.textDirection = TextDirection.ltr,
+    this.readOnly = false,
+    this.onTap,
   });
 
   @override
@@ -160,20 +164,22 @@ class _DarmaNumericFieldState extends State<DarmaNumericField> {
 
   @override
   Widget build(BuildContext context) => TextFormField(
-    controller: widget.controller,
-    focusNode: _focusNode,
-    enabled: widget.enabled,
-    autofocus: widget.autofocus,
-    keyboardType: widget.keyboardType,
-    textDirection: widget.textDirection,
-    decoration: widget.decoration,
-    inputFormatters: widget.inputFormatters ??
-        (widget.formatAsAmount
-            ? [PersianAmountInputFormatter()]
-            : [PersianDigitsInputFormatter()]),
-    validator: widget.validator,
-    onChanged: widget.onChanged,
-  );
+        controller: widget.controller,
+        readOnly: widget.readOnly,
+        onTap: widget.onTap,
+        focusNode: _focusNode,
+        enabled: widget.enabled,
+        autofocus: widget.autofocus,
+        keyboardType: widget.keyboardType,
+        textDirection: widget.textDirection,
+        decoration: widget.decoration,
+        inputFormatters: widget.inputFormatters ??
+            (widget.formatAsAmount
+                ? [PersianAmountInputFormatter()]
+                : [PersianDigitsInputFormatter()]),
+        validator: widget.validator,
+        onChanged: widget.onChanged,
+      );
 }
 
 Future<DateTime?> showDarmaJalaliDatePicker(
@@ -190,8 +196,18 @@ Future<DateTime?> showDarmaJalaliDatePicker(
     builder: (sheetContext) => StatefulBuilder(
       builder: (sheetContext, setSheet) {
         const months = [
-          'فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور',
-          'مهر','آبان','آذر','دی','بهمن','اسفند'
+          'فروردین',
+          'اردیبهشت',
+          'خرداد',
+          'تیر',
+          'مرداد',
+          'شهریور',
+          'مهر',
+          'آبان',
+          'آذر',
+          'دی',
+          'بهمن',
+          'اسفند'
         ];
         final first = Jalali(year, month, 1).toDateTime();
         final leading = (first.weekday + 1) % 7;
@@ -200,7 +216,9 @@ Future<DateTime?> showDarmaJalaliDatePicker(
           ...List<int?>.filled(leading, null),
           ...List<int>.generate(length, (i) => i + 1),
         ];
-        while (cells.length % 7 != 0) { cells.add(null); }
+        while (cells.length % 7 != 0) {
+          cells.add(null);
+        }
         return Directionality(
           textDirection: TextDirection.rtl,
           child: SafeArea(
@@ -214,25 +232,39 @@ Future<DateTime?> showDarmaJalaliDatePicker(
                     children: [
                       IconButton(
                         onPressed: () => setSheet(() {
-                          if (month == 1) { month = 12; year--; } else { month--; }
+                          if (month == 1) {
+                            month = 12;
+                            year--;
+                          } else {
+                            month--;
+                          }
                         }),
                         icon: const Icon(Icons.chevron_right),
                       ),
                       Text('${months[month - 1]} ${faDigits(year.toString())}',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 17)),
                       IconButton(
                         onPressed: () => setSheet(() {
-                          if (month == 12) { month = 1; year++; } else { month++; }
+                          if (month == 12) {
+                            month = 1;
+                            year++;
+                          } else {
+                            month++;
+                          }
                         }),
                         icon: const Icon(Icons.chevron_left),
                       ),
                     ],
                   ),
                   Row(
-                    children: [
-                      'ش','ی','د','س','چ','پ','ج'
-                    ].map((d) => Expanded(child: Center(child: Text(d,
-                      style: TextStyle(fontWeight: FontWeight.bold))))).toList(),
+                    children: ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج']
+                        .map((d) => Expanded(
+                            child: Center(
+                                child: Text(d,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.bold)))))
+                        .toList(),
                   ),
                   const SizedBox(height: 8),
                   for (var row = 0; row < cells.length ~/ 7; row++)
@@ -243,21 +275,25 @@ Future<DateTime?> showDarmaJalaliDatePicker(
                             child: Padding(
                               padding: const EdgeInsets.all(2),
                               child: cells[row * 7 + col] == null
-                                ? const SizedBox(height: 42)
-                                : TextButton(
-                                    onPressed: () {
-                                      final day = cells[row * 7 + col]!;
-                                      Navigator.pop(sheetContext,
-                                        Jalali(year, month, day).toDateTime());
-                                    },
-                                    child: Text(faDigits(cells[row * 7 + col]!.toString())),
-                                  ),
+                                  ? const SizedBox(height: 42)
+                                  : TextButton(
+                                      onPressed: () {
+                                        final day = cells[row * 7 + col]!;
+                                        Navigator.pop(
+                                            sheetContext,
+                                            Jalali(year, month, day)
+                                                .toDateTime());
+                                      },
+                                      child: Text(faDigits(
+                                          cells[row * 7 + col]!.toString())),
+                                    ),
                             ),
                           ),
                       ],
                     ),
                   TextButton(
-                    onPressed: () => Navigator.pop(sheetContext, Jalali.now().toDateTime()),
+                    onPressed: () =>
+                        Navigator.pop(sheetContext, Jalali.now().toDateTime()),
                     child: const Text('امروز'),
                   ),
                 ],
