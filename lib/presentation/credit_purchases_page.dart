@@ -5,6 +5,7 @@ import 'package:shamsi_date/shamsi_date.dart';
 import '../data/darma_database.dart';
 import '../services/loan_notification_service.dart';
 import 'widgets/darma_formatters.dart';
+import 'widgets/recent_account_picker.dart';
 
 class CreditPurchasesPage extends StatefulWidget {
   const CreditPurchasesPage({super.key});
@@ -1190,19 +1191,11 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                 const SizedBox(height: 8),
                 Text('تعداد اقساط: ${faDigits(payable.length.toString())}'),
                 Text('مبلغ کل پرداخت: ${_money(total)}'),
-                DropdownButtonFormField<int>(
-                  initialValue: account,
-                  decoration:
-                      const InputDecoration(labelText: 'پرداخت از حساب'),
-                  items: accounts
-                      .map((a) => DropdownMenuItem(
-                            value: a['id'] as int,
-                            child: Text(a['name'].toString()),
-                          ))
-                      .toList(),
-                  onChanged: (value) {
-                    if (value != null) setSheet(() => account = value);
-                  },
+                RecentAccountPicker(
+                  accounts: accounts,
+                  selectedId: account,
+                  label: 'پرداخت از حساب',
+                  onChanged: (value) => setSheet(() => account = value),
                 ),
                 _dateTile('تاریخ پرداخت', date, sheet,
                     (value) => setSheet(() => date = value)),
