@@ -11,12 +11,18 @@ class RecentAccountPicker extends StatefulWidget {
     required this.selectedId,
     required this.label,
     required this.onChanged,
+    this.allowAll = false,
+    this.onAllSelected,
+    this.allLabel = 'همه حساب‌ها',
   });
 
   final List<Map<String, Object?>> accounts;
   final int? selectedId;
   final String label;
   final ValueChanged<int> onChanged;
+  final bool allowAll;
+  final VoidCallback? onAllSelected;
+  final String allLabel;
 
   @override
   State<RecentAccountPicker> createState() => _RecentAccountPickerState();
@@ -129,6 +135,20 @@ class _RecentAccountPickerState extends State<RecentAccountPicker> {
                       Expanded(
                         child: ListView(
                           children: [
+                            if (widget.allowAll)
+                              ListTile(
+                                leading: const Icon(Icons.all_inclusive_rounded),
+                                title: Text(widget.allLabel,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w800)),
+                                trailing: widget.selectedId == null
+                                    ? Icon(Icons.check_circle,
+                                        color: Theme.of(sheetContext)
+                                            .colorScheme
+                                            .primary)
+                                    : null,
+                                onTap: () => Navigator.pop(sheetContext, -1),
+                              ),
                             if (recentAccounts.isNotEmpty) ...[
                               const Padding(
                                 padding: EdgeInsets.symmetric(vertical: 7),
@@ -183,6 +203,10 @@ class _RecentAccountPickerState extends State<RecentAccountPicker> {
     );
     search.dispose();
     if (selected == null || !mounted) return;
+    if (selected == -1) {
+      widget.onAllSelected?.call();
+      return;
+    }
     await _remember(selected);
     if (mounted) widget.onChanged(selected);
   }
@@ -225,6 +249,9 @@ class _RecentAccountPickerState extends State<RecentAccountPicker> {
     );
     final bank = account['bank_name'] as String?;
     final balance = _balance(account['balance']);
+    final displayName = widget.allowAll && widget.selectedId == null
+        ? widget.allLabel
+        : account['name'] as String? ?? 'انتخاب حساب';
     return InkWell(
       onTap: _openPicker,
       borderRadius: BorderRadius.circular(15),
@@ -241,7 +268,7 @@ class _RecentAccountPickerState extends State<RecentAccountPicker> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(account['name'] as String? ?? 'انتخاب حساب',
+                  Text(displayName,
                       style: const TextStyle(fontWeight: FontWeight.w800)),
                   Text(
                     [
