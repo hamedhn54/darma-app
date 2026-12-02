@@ -139,7 +139,7 @@ class _BankSmsInboxPageState extends State<BankSmsInboxPage> {
                 const SizedBox(height: 14),
                 TextField(controller: title, decoration: const InputDecoration(labelText: 'شرح تراکنش')),
                 const SizedBox(height: 10),
-                TextField(controller: amount, keyboardType: TextInputType.number, inputFormatters: [PersianAmountInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ به ریال')),
+                DarmaNumericField(controller: amount, keyboardType: TextInputType.number, inputFormatters: [PersianAmountInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ به ریال')),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<int>(
                   value: accountId,
