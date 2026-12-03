@@ -2297,7 +2297,7 @@ class _DarmaHomeState extends State<DarmaHome> {
           filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
           child: Container(
             decoration: BoxDecoration(
-              color: Theme.of(sheetContext).colorScheme.surface.withValues(alpha: .72),
+              color: Theme.of(sheetContext).colorScheme.surface.withValues(alpha: .62),
               border: Border(top: BorderSide(color: Colors.white.withValues(alpha: .16))),
             ),
             child: Directionality(
