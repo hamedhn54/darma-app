@@ -2948,9 +2948,13 @@ class _DarmaHomeState extends State<DarmaHome> {
                                 setSheet(() => isSaving = true);
                                 try {
                                   if (entryMode == 'person') {
+                                    final personId = selectedPersonId;
+                                    if (personId == null) {
+                                      throw StateError('شخص را انتخاب کنید');
+                                    }
                                     await DarmaDatabase.instance
                                         .addPersonCashTransaction(
-                                      personId: selectedPersonId,
+                                      personId: personId,
                                       direction: selected == 'income'
                                           ? 'receipt'
                                           : 'payment',
