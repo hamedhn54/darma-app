@@ -2513,7 +2513,7 @@ class _DarmaHomeState extends State<DarmaHome> {
                     TextFormField(
                       controller: title,
                       decoration: const InputDecoration(
-                        labelText: 'شرح انتقال',
+                        labelText: 'شرح انتقال (اختیاری)',
                         border: OutlineInputBorder(),
                       ),
                       validator: (_) => null,
@@ -2893,7 +2893,7 @@ class _DarmaHomeState extends State<DarmaHome> {
                         decoration: InputDecoration(
                             labelText: entryMode == 'person'
                                 ? 'شرح یا یادداشت (اختیاری)'
-                                : 'شرح تراکنش',
+                                : 'شرح تراکنش (اختیاری)',
                             border: const OutlineInputBorder()),
                         validator: (_) => null,
                       ),
