@@ -920,7 +920,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
           n <= 0 ||
           intervalValue < 1 ||
           intervalValue > 365) {
-        throw ArgumentError('شرح، مبلغ و تعداد اقساط را وارد کنید.');
+        throw ArgumentError('شرح، مبلغ، تعداد و فاصله اقساط (۱ تا ۳۶۵) را معتبر وارد کنید.');
       }
       if (planAmounts.length != n ||
           planDates.length != n ||
