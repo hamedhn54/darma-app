@@ -610,6 +610,8 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
         text: item == null
             ? '۰'
             : formatPersianNumber(item['installment_count']));
+    final interval = TextEditingController(
+        text: formatPersianNumber(item?['period_interval'] ?? 1));
     int platformId =
         item?['platform_id'] as int? ?? platforms.first['id'] as int;
     int categoryId =
@@ -633,14 +635,13 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                 })
             .toList();
     var planCount = parseLocalizedInteger(count.text);
+    var periodInterval = parseLocalizedInteger(interval.text);
     List<int> planAmounts = existingPlan.isNotEmpty
         ? existingPlan.map((e) => (e['amount'] as num).toInt()).toList()
         : _equalPlan(parseLocalizedInteger(amount.text), planCount);
-    List<DateTime> planDates = item?['period'] == 'weekly'
-        ? _planDates(firstDue, planCount, 'daily')
-        : existingPlan.isNotEmpty
-            ? existingPlan.map((e) => e['due_date'] as DateTime).toList()
-            : _planDates(firstDue, planCount, period);
+    List<DateTime> planDates = existingPlan.isNotEmpty
+        ? existingPlan.map((e) => e['due_date'] as DateTime).toList()
+        : _planDates(firstDue, planCount, period, periodInterval);
     final planControllers = <TextEditingController>[];
     void syncPlanControllers() {
       while (planControllers.length < planCount) {
@@ -732,8 +733,8 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                                       planAmounts = _equalPlan(
                                           parseLocalizedInteger(amount.text),
                                           n);
-                                      planDates =
-                                          _planDates(firstDue, n, period);
+                                      planDates = _planDates(
+                                          firstDue, n, period, periodInterval);
                                       syncPlanControllers();
                                     }
                                   })),
@@ -751,10 +752,32 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                                 if (v != null) {
                                   setS(() {
                                     period = v;
-                                    planDates = _planDates(firstDue, planCount, period);
+                                    planDates = _planDates(
+                                        firstDue, planCount, period, periodInterval);
                                   });
                                 }
                               }),
+                          const SizedBox(height: 10),
+                          DarmaNumericField(
+                              controller: interval,
+                              keyboardType: TextInputType.number,
+                              inputFormatters: [PersianDigitsInputFormatter()],
+                              formatAsAmount: false,
+                              decoration: InputDecoration(
+                                  labelText: period == 'daily'
+                                      ? 'هر چند روز یک‌بار'
+                                      : 'هر چند ماه یک‌بار',
+                                  helperText: period == 'daily'
+                                      ? 'مثلاً ۱۰ یعنی هر ۱۰ روز'
+                                      : 'مثلاً ۲ یعنی هر ۲ ماه'),
+                              onChanged: (value) => setS(() {
+                                    final parsed = parseLocalizedInteger(value);
+                                    if (parsed >= 1 && parsed <= 365) {
+                                      periodInterval = parsed;
+                                      planDates = _planDates(
+                                          firstDue, planCount, period, periodInterval);
+                                    }
+                                  })),
                           _dateTile('تاریخ خرید', purchased, s,
                               (d) => setS(() => purchased = d)),
                           _dateTile(
@@ -763,10 +786,8 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                               s,
                               (d) => setS(() {
                                     firstDue = d;
-                                    if (item == null) {
-                                      planDates =
-                                          _planDates(d, planCount, period);
-                                    }
+                                    planDates = _planDates(
+                                        d, planCount, period, periodInterval);
                                   })),
                           const SizedBox(height: 8),
                           Row(children: [
@@ -780,7 +801,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                                           parseLocalizedInteger(amount.text),
                                           planCount);
                                       planDates = _planDates(
-                                          firstDue, planCount, period);
+                                          firstDue, planCount, period, periodInterval);
                                       syncPlanControllers();
                                     }),
                                 icon: const Icon(Icons.restart_alt, size: 17),
@@ -884,6 +905,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
       title.dispose();
       amount.dispose();
       count.dispose();
+      interval.dispose();
       for (final controller in planControllers) {
         controller.dispose();
       }
@@ -892,7 +914,12 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
     try {
       final value = parseLocalizedInteger(amount.text);
       final n = parseLocalizedInteger(count.text);
-      if (title.text.trim().isEmpty || value <= 0 || n <= 0) {
+      final intervalValue = parseLocalizedInteger(interval.text);
+      if (title.text.trim().isEmpty ||
+          value <= 0 ||
+          n <= 0 ||
+          intervalValue < 1 ||
+          intervalValue > 365) {
         throw ArgumentError('شرح، مبلغ و تعداد اقساط را وارد کنید.');
       }
       if (planAmounts.length != n ||
@@ -916,6 +943,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
             categoryAccountId: categoryId,
             installmentCount: n,
             period: period == 'daily' ? 'weekly' : period,
+            periodInterval: intervalValue,
             purchasedAt: purchased,
             firstDueDate: firstDue,
             installmentPlan: installmentPlan);
@@ -928,6 +956,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
             categoryAccountId: categoryId,
             installmentCount: n,
             period: period == 'daily' ? 'weekly' : period,
+            periodInterval: intervalValue,
             purchasedAt: purchased,
             firstDueDate: firstDue,
             installmentPlan: installmentPlan);
@@ -939,6 +968,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
       title.dispose();
       amount.dispose();
       count.dispose();
+      interval.dispose();
       for (final controller in planControllers) {
         controller.dispose();
       }
@@ -952,21 +982,29 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
         count, (i) => i == count - 1 ? total - base * (count - 1) : base);
   }
 
-  List<DateTime> _planDates(DateTime first, int count, String period) {
-    var date = first;
-    return List.generate(count, (i) {
-      final current = date;
+  List<DateTime> _planDates(
+      DateTime first, int count, String period, int interval) {
+    if (count <= 0 || interval <= 0) return [];
+    return List.generate(count, (index) {
+      final offset = interval * index;
       if (period == 'daily') {
-        date = date.add(const Duration(days: 1));
-      } else {
-        final month = date.month == 12
-            ? DateTime(date.year + 1, 1, 1)
-            : DateTime(date.year, date.month + 1, 1);
-        final last = month.subtract(const Duration(days: 1)).day;
-        date = DateTime(
-            month.year, month.month, date.day > last ? last : date.day);
+        return first.add(Duration(days: offset));
       }
-      return current;
+      final monthIndex = first.year * 12 + first.month - 1 + offset;
+      final year = monthIndex ~/ 12;
+      final month = monthIndex % 12 + 1;
+      final nextMonth = month == 12
+          ? DateTime(year + 1, 1, 1)
+          : DateTime(year, month + 1, 1);
+      final lastDay = nextMonth.subtract(const Duration(days: 1)).day;
+      return DateTime(
+        year,
+        month,
+        first.day > lastDay ? lastDay : first.day,
+        first.hour,
+        first.minute,
+        first.second,
+      );
     });
   }
 
