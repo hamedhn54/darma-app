@@ -577,15 +577,28 @@ class _LoansPageState extends State<LoansPage> {
                                     );
                                     return;
                                   }
-                                  if (step == 1 &&
-                                      (parseLocalizedInteger(p.text) <= 0 ||
-                                       parseLocalizedInteger(count.text) <= 0 ||
-                                       parseLocalizedInteger(inst.text) <= 0 ||
-                                       parseLocalizedInteger(periodIntervalController.text) <= 0)) {
-                                    ScaffoldMessenger.of(c).showSnackBar(
-                                      const SnackBar(content: Text('مبالغ، تعداد اقساط و فاصله پرداخت باید بیشتر از صفر باشند')),
-                                    );
-                                    return;
+                                  if (step == 1) {
+                                    final principal = parseLocalizedInteger(p.text);
+                                    final interestTotal = parseLocalizedInteger(interest.text);
+                                    final installmentCount = parseLocalizedInteger(count.text);
+                                    final installmentAmount = parseLocalizedInteger(inst.text);
+                                    final totalDue = principal + interestTotal;
+                                    final invalidAmounts = principal <= 0 ||
+                                        interestTotal < 0 ||
+                                        installmentCount <= 0 ||
+                                        installmentAmount <= 0 ||
+                                        parseLocalizedInteger(periodIntervalController.text) <= 0 ||
+                                        installmentAmount > totalDue ||
+                                        (installmentCount > 1 &&
+                                            installmentAmount * (installmentCount - 1) >= totalDue);
+                                    if (invalidAmounts) {
+                                      ScaffoldMessenger.of(c).showSnackBar(
+                                        const SnackBar(
+                                          content: Text('مبلغ قسط باید مثبت باشد و مجموع اقساط عادی از کل اصل و سود وام کمتر بماند تا مانده در قسط آخر ثبت شود.'),
+                                        ),
+                                      );
+                                      return;
+                                    }
                                   }
                                   set(() => step++);
                                 }
