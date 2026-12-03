@@ -166,10 +166,20 @@ class LoanNotificationService {
     } catch (_) {
       // Keep the timezone database default if the device does not expose an ID.
     }
-    const android = AndroidInitializationSettings('ic_stat_darma');
-    await _plugin.initialize(
-      const InitializationSettings(android: android),
-    );
+    try {
+      await _plugin.initialize(
+        const InitializationSettings(
+          android: AndroidInitializationSettings('ic_stat_darma'),
+        ),
+      );
+    } catch (_) {
+      // Keep reminders usable if a build omitted the dedicated status icon.
+      await _plugin.initialize(
+        const InitializationSettings(
+          android: AndroidInitializationSettings('ic_darma_launcher'),
+        ),
+      );
+    }
     _preferences = await SharedPreferences.getInstance();
     _initialized = true;
   }
