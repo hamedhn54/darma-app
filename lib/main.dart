@@ -445,7 +445,10 @@ class _DarmaHomeState extends State<DarmaHome> {
         ),
         floatingActionButton: _tab == 0 || _tab == 1
             ? FloatingActionButton(
-                shape: const CircleBorder(),
+                shape: _tab == 0
+                    ? const CircleBorder()
+                    : RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16)),
                 onPressed: _showTransactionActions,
                 tooltip: 'ثبت عملیات مالی',
                 child: const Icon(Icons.add_rounded, size: 29),
