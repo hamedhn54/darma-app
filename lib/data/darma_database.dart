@@ -2850,10 +2850,12 @@ class DarmaDatabase {
         (loanKind == 'current' && paidInstallments != 0)) {
       throw ArgumentError('تعداد اقساط پرداخت‌شده نامعتبر است');
     }
-    if (installmentAmount * installmentCount !=
-        principalAmount + totalInterest) {
+    final totalDue = principalAmount + totalInterest;
+    if (installmentAmount > totalDue ||
+        (installmentCount > 1 &&
+            installmentAmount * (installmentCount - 1) >= totalDue)) {
       throw ArgumentError(
-          'مبلغ هر قسط × تعداد اقساط باید برابر اصل و سود کل باشد');
+          'مبلغ اقساط عادی باید کمتر از کل بدهی باشد تا مانده در قسط آخر قرار بگیرد');
     }
     final db = await database;
     return db.transaction((txn) async {
@@ -2867,14 +2869,26 @@ class DarmaDatabase {
       final accountName = exists == 0
           ? name
           : '$name #${DateTime.now().microsecondsSinceEpoch}';
-      final pp = principalAmount ~/ installmentCount,
-          pr = principalAmount % installmentCount;
-      final ip = totalInterest ~/ installmentCount,
-          ir = totalInterest % installmentCount;
-      final principals = List<int>.generate(
-          installmentCount, (i) => pp + (i >= installmentCount - pr ? 1 : 0));
-      final interests = List<int>.generate(
-          installmentCount, (i) => ip + (i >= installmentCount - ir ? 1 : 0));
+      final installmentTotals = List<int>.generate(
+          installmentCount,
+          (i) => i == installmentCount - 1
+              ? totalDue - installmentAmount * (installmentCount - 1)
+              : installmentAmount,
+        );
+        var cumulativeDue = 0;
+        var allocatedPrincipal = 0;
+        final principals = <int>[];
+        final interests = <int>[];
+        for (var i = 0; i < installmentCount; i++) {
+          cumulativeDue += installmentTotals[i];
+          final cumulativePrincipal = i == installmentCount - 1
+              ? principalAmount
+              : cumulativeDue * principalAmount ~/ totalDue;
+          final principalPart = cumulativePrincipal - allocatedPrincipal;
+          principals.add(principalPart);
+          interests.add(installmentTotals[i] - principalPart);
+          allocatedPrincipal = cumulativePrincipal;
+        }
       final opening = loanKind == 'existing'
           ? principals.skip(paidInstallments).fold<int>(0, (a, b) => a + b)
           : 0;
@@ -2982,9 +2996,12 @@ class DarmaDatabase {
         installmentAmount <= 0 ||
         installmentCount <= 0 ||
         totalInterest < 0 ||
-        installmentAmount * installmentCount !=
-            principalAmount + totalInterest) {
-      throw ArgumentError('مبالغ و تعداد اقساط نامعتبر است');
+        installmentAmount > principalAmount + totalInterest ||
+        (installmentCount > 1 &&
+            installmentAmount * (installmentCount - 1) >=
+                principalAmount + totalInterest)) {
+      throw ArgumentError(
+          'مبلغ اقساط عادی باید کمتر از کل بدهی باشد تا مانده در قسط آخر قرار بگیرد');
     }
     if (paidInstallments < 0 ||
         paidInstallments >= installmentCount ||
@@ -3097,14 +3114,26 @@ class DarmaDatabase {
         await _assertBalanced(txn, receiptId);
       }
       if (paymentCount == 0) {
-        final pp = principalAmount ~/ installmentCount,
-            pr = principalAmount % installmentCount;
-        final ip = totalInterest ~/ installmentCount,
-            ir = totalInterest % installmentCount;
-        final principals = List<int>.generate(
-            installmentCount, (i) => pp + (i >= installmentCount - pr ? 1 : 0));
-        final interests = List<int>.generate(
-            installmentCount, (i) => ip + (i >= installmentCount - ir ? 1 : 0));
+        final installmentTotals = List<int>.generate(
+          installmentCount,
+          (i) => i == installmentCount - 1
+              ? totalDue - installmentAmount * (installmentCount - 1)
+              : installmentAmount,
+        );
+        var cumulativeDue = 0;
+        var allocatedPrincipal = 0;
+        final principals = <int>[];
+        final interests = <int>[];
+        for (var i = 0; i < installmentCount; i++) {
+          cumulativeDue += installmentTotals[i];
+          final cumulativePrincipal = i == installmentCount - 1
+              ? principalAmount
+              : cumulativeDue * principalAmount ~/ totalDue;
+          final principalPart = cumulativePrincipal - allocatedPrincipal;
+          principals.add(principalPart);
+          interests.add(installmentTotals[i] - principalPart);
+          allocatedPrincipal = cumulativePrincipal;
+        }
         final opening = loanKind == 'existing'
             ? principals.skip(paidInstallments).fold<int>(0, (a, b) => a + b)
             : 0;
