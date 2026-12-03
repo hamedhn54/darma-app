@@ -2909,8 +2909,6 @@ class _DarmaHomeState extends State<DarmaHome> {
                             : () async {
                                 if (isSaving ||
                                     !formKey.currentState!.validate() ||
-                                    (entryMode == 'standard' &&
-                                        selectedCategoryId == null) ||
                                     (entryMode == 'person' &&
                                         selectedPersonId == null)) {
                                   return;
@@ -2952,7 +2950,7 @@ class _DarmaHomeState extends State<DarmaHome> {
                                   if (entryMode == 'person') {
                                     await DarmaDatabase.instance
                                         .addPersonCashTransaction(
-                                      personId: selectedPersonId!,
+                                      personId: selectedPersonId,
                                       direction: selected == 'income'
                                           ? 'receipt'
                                           : 'payment',
@@ -2974,7 +2972,7 @@ class _DarmaHomeState extends State<DarmaHome> {
                                         title: title.text.trim(),
                                         amount: _parseAmount(amount.text),
                                         kind: selected,
-                                        categoryAccountId: selectedCategoryId!,
+                                        categoryAccountId: selectedCategoryId,
                                         financialAccountId:
                                             selectedFinancialAccountId,
                                         fee: feeValue,
