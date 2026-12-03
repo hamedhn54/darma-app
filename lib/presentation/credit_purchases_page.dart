@@ -107,6 +107,25 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
     return '${faDigits(j.day.toString().padLeft(2, '0'))}/${faDigits(j.month.toString().padLeft(2, '0'))}/${faDigits(j.year.toString())}';
   }
 
+
+  Widget _dateTile(
+    String title,
+    DateTime value,
+    BuildContext sheetContext,
+    ValueChanged<DateTime> onChanged,
+  ) =>
+      ListTile(
+        title: Text(title),
+        subtitle: Text(_date(value.toIso8601String())),
+        onTap: () async {
+          final picked = await showDarmaJalaliDatePicker(
+            sheetContext,
+            initialDate: value,
+          );
+          if (picked != null) onChanged(picked);
+        },
+      );
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
