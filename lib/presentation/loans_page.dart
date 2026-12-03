@@ -636,16 +636,24 @@ class _LoansPageState extends State<LoansPage> {
                                                 kind == 'current'
                                                     ? cash
                                                     : null);
-                                    await LoanNotificationService.instance
-                                        .saveLoanConfig(
-                                            loanId,
-                                            LoanReminderConfig(
+                                    try {
+                                      await LoanNotificationService.instance
+                                          .saveLoanConfig(
+                                              loanId,
+                                              LoanReminderConfig(
                                                 enabled: reminderEnabled,
                                                 daysBefore: reminderDays,
                                                 time: reminderTime,
                                                 remindOnDueDay: remindDueDay,
                                                 remindDailyWhenOverdue:
-                                                    remindOverdue));
+                                                    remindOverdue,
+                                              ),
+                                          );
+                                    } catch (_) {
+                                      // Notification setup must never block a
+                                      // loan that has already been saved.
+                                      reminderPermissionGranted = false;
+                                    }
                                     if (reminderEnabled &&
                                         reminderDefaults.enabled) {
                                       try {
