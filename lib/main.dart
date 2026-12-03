@@ -2985,7 +2985,7 @@ class _DarmaHomeState extends State<DarmaHome> {
                                         title: title.text.trim(),
                                         amount: _parseAmount(amount.text),
                                         kind: selected,
-                                        categoryAccountId: selectedCategoryId!,
+                                        categoryAccountId: selectedCategoryId,
                                         financialAccountId:
                                             selectedFinancialAccountId,
                                         fee: feeValue,
