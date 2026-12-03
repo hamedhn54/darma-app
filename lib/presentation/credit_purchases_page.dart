@@ -636,9 +636,11 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
     List<int> planAmounts = existingPlan.isNotEmpty
         ? existingPlan.map((e) => (e['amount'] as num).toInt()).toList()
         : _equalPlan(parseLocalizedInteger(amount.text), planCount);
-    List<DateTime> planDates = existingPlan.isNotEmpty
-        ? existingPlan.map((e) => e['due_date'] as DateTime).toList()
-        : _planDates(firstDue, planCount, period);
+    List<DateTime> planDates = item?['period'] == 'weekly'
+        ? _planDates(firstDue, planCount, 'daily')
+        : existingPlan.isNotEmpty
+            ? existingPlan.map((e) => e['due_date'] as DateTime).toList()
+            : _planDates(firstDue, planCount, period);
     final planControllers = <TextEditingController>[];
     void syncPlanControllers() {
       while (planControllers.length < planCount) {
@@ -749,10 +751,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                                 if (v != null) {
                                   setS(() {
                                     period = v;
-                                    if (item == null) {
-                                      planDates = _planDates(
-                                          firstDue, planCount, period);
-                                    }
+                                    planDates = _planDates(firstDue, planCount, period);
                                   });
                                 }
                               }),
