@@ -156,12 +156,57 @@ class _RecentAccountPickerState extends State<RecentAccountPicker> {
                                     style:
                                         TextStyle(fontWeight: FontWeight.w900)),
                               ),
-                              for (final account in recentAccounts)
-                                _accountTile(
-                                  account,
-                                  sheetContext,
-                                  recent: true,
+                              SizedBox(
+                                height: 82,
+                                child: ListView.separated(
+                                  scrollDirection: Axis.horizontal,
+                                  itemCount: recentAccounts.length,
+                                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                                  itemBuilder: (context, index) {
+                                    final account = recentAccounts[index];
+                                    final selected = account['id'] == widget.selectedId;
+                                    final bank = (account['bank_name'] as String?)?.trim();
+                                    return SizedBox(
+                                      width: 190,
+                                      child: Card(
+                                        margin: EdgeInsets.zero,
+                                        child: InkWell(
+                                          borderRadius: BorderRadius.circular(16),
+                                          onTap: () => Navigator.pop(sheetContext, account['id'] as int),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                            child: Row(
+                                              children: [
+                                                Icon(Icons.history_rounded,
+                                                    color: selected ? Theme.of(sheetContext).colorScheme.primary : null),
+                                                const SizedBox(width: 8),
+                                                Expanded(
+                                                  child: Column(
+                                                    mainAxisAlignment: MainAxisAlignment.center,
+                                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                                    children: [
+                                                      Text(account['name'] as String,
+                                                          maxLines: 1, overflow: TextOverflow.ellipsis,
+                                                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                                                      if (bank != null && bank.isNotEmpty)
+                                                        Text(bank, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                                            style: TextStyle(fontSize: 10, color: Theme.of(sheetContext).colorScheme.onSurfaceVariant)),
+                                                      Text('مانده ${_balance(account['balance'])} ریال',
+                                                          maxLines: 1, overflow: TextOverflow.ellipsis,
+                                                          style: const TextStyle(fontSize: 9)),
+                                                    ],
+                                                  ),
+                                                ),
+                                                if (selected) Icon(Icons.check_circle, size: 17, color: Theme.of(sheetContext).colorScheme.primary),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
+                              ),
                               const Divider(height: 20),
                             ],
                             if (groupNames.isEmpty)
