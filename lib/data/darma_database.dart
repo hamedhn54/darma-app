@@ -3114,6 +3114,7 @@ class DarmaDatabase {
         await _assertBalanced(txn, receiptId);
       }
       if (paymentCount == 0) {
+        final totalDue = principalAmount + totalInterest;
         final installmentTotals = List<int>.generate(
           installmentCount,
           (i) => i == installmentCount - 1
