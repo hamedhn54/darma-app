@@ -741,7 +741,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                                 DropdownMenuItem(
                                     value: 'monthly', child: Text('ماهانه')),
                                 DropdownMenuItem(
-                                    value: 'weekly', child: Text('هفتگی')),
+                                    value: 'daily', child: Text('روزانه')),
                               ],
                               onChanged: (v) {
                                 if (v != null) {
@@ -955,8 +955,8 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
     var date = first;
     return List.generate(count, (i) {
       final current = date;
-      if (period == 'weekly') {
-        date = date.add(const Duration(days: 7));
+      if (period == 'daily') {
+        date = date.add(const Duration(days: 1));
       } else {
         final month = date.month == 12
             ? DateTime(date.year + 1, 1, 1)
