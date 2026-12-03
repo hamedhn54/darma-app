@@ -2367,6 +2367,7 @@ class _DarmaHomeState extends State<DarmaHome> {
           ),
         ),
       ),
+    ),
     );
     if (!mounted || action == null) return;
     switch (action) {
