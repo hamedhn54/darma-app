@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'widgets/darma_formatters.dart';
+import 'widgets/amount_calculator.dart';
 import '../data/darma_database.dart';
 
 class AccountsPage extends StatelessWidget {
@@ -183,25 +185,14 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
       .replaceFirst('Bad state: ', '')
       .replaceFirst('Exception: ', '');
 
-  int? _parseInteger(String raw) {
-    const persian = '۰۱۲۳۴۵۶۷۸۹';
-    const arabic = '٠١٢٣٤٥٦٧٨٩';
-    var value = raw.trim();
-    for (var i = 0; i < 10; i++) {
-      value = value.replaceAll(persian[i], '$i').replaceAll(arabic[i], '$i');
-    }
-    value = value
-        .replaceAll(',', '')
-        .replaceAll('٬', '')
-        .replaceAll('،', '')
-        .replaceAll(' ', '');
-    return int.tryParse(value);
-  }
+  int? _parseInteger(String raw) =>
+      int.tryParse(normalizeDigits(raw).replaceAll(RegExp(r'[^0-9-]'), ''));
 
   void _message(String message) {
-    if (mounted)
+    if (mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   Future<String?> _nameDialog({String? initial, required String title}) async {
@@ -246,6 +237,14 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
   }
 
   Future<void> _addDetail(int parentId) async {
+    final parent = _accounts.where((account) => account['id'] == parentId);
+    if (parent.isNotEmpty &&
+        const {'طلب از اشخاص', 'بدهی به اشخاص', 'وام‌ها و تسهیلات'}
+            .contains(parent.first['name'])) {
+      _message(
+          'تفصیلی این سرفصل به‌صورت خودکار از ماژول مربوط ایجاد و مدیریت می‌شود.');
+      return;
+    }
     if (widget.type != 'asset') {
       final name = await _nameDialog(title: 'تفصیلی جدید');
       if (name == null) return;
@@ -290,7 +289,7 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                             fontSize: 20, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 16),
                     DropdownButtonFormField<String>(
-                      value: kind,
+                      initialValue: kind,
                       decoration: const InputDecoration(
                           labelText: 'نوع حساب مالی',
                           border: OutlineInputBorder()),
@@ -334,20 +333,18 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                       TextFormField(
                         controller: card,
                         keyboardType: TextInputType.number,
+                        inputFormatters: [PersianDigitsInputFormatter()],
                         decoration: const InputDecoration(
                             labelText: 'شماره کارت (اختیاری)',
                             border: OutlineInputBorder()),
                       ),
                     ],
                     const SizedBox(height: 12),
-                    TextFormField(
+                    AmountCalculatorField(
                       controller: opening,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                          labelText: 'موجودی اولیه به ریال',
-                          helperText:
-                              'در صورت نداشتن موجودی اولیه، صفر وارد کنید.',
-                          border: OutlineInputBorder()),
+                      label: 'موجودی اولیه به ریال',
+                      helperText:
+                          'در صورت نداشتن موجودی اولیه، صفر وارد کنید.',
                       validator: (value) {
                         final parsed = _parseInteger(value ?? '');
                         return parsed == null || parsed < 0
@@ -373,8 +370,9 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                                     : null,
                             openingBalance: openingValue,
                           );
-                          if (sheetContext.mounted)
+                          if (sheetContext.mounted) {
                             Navigator.pop(sheetContext, true);
+                          }
                         } catch (error) {
                           if (sheetContext.mounted) {
                             ScaffoldMessenger.of(sheetContext).showSnackBar(
@@ -407,9 +405,11 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
     final card =
         TextEditingController(text: account['card_number'] as String? ?? '');
     final opening = TextEditingController(
-      text: ((account['opening_balance'] as num?)?.toInt() ?? 0).toString(),
+      text: formatPersianNumber(
+          (account['opening_balance'] as num?)?.toInt() ?? 0),
     );
     String kind = account['account_kind'] as String? ?? 'bank';
+    final hasEntries = ((account['entry_count'] as num?)?.toInt() ?? 0) > 0;
     final formKey = GlobalKey<FormState>();
     final result = await showModalBottomSheet<bool>(
       context: context,
@@ -433,7 +433,7 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                             fontSize: 20, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 16),
                     DropdownButtonFormField<String>(
-                      value: kind,
+                      initialValue: kind,
                       decoration: const InputDecoration(
                           labelText: 'نوع حساب مالی',
                           border: OutlineInputBorder()),
@@ -476,20 +476,20 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                       TextFormField(
                         controller: card,
                         keyboardType: TextInputType.number,
+                        inputFormatters: [PersianDigitsInputFormatter()],
                         decoration: const InputDecoration(
                             labelText: 'شماره کارت (اختیاری)',
                             border: OutlineInputBorder()),
                       ),
                     ],
                     const SizedBox(height: 12),
-                    TextFormField(
+                    AmountCalculatorField(
                       controller: opening,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                          labelText: 'موجودی اولیه به ریال',
-                          helperText:
-                              'پس از ثبت گردش مالی، موجودی اولیه قابل تغییر نیست؛ برای اصلاح آن باید سند اصلاحی ثبت شود.',
-                          border: OutlineInputBorder()),
+                      enabled: !hasEntries,
+                      label: 'موجودی اولیه به ریال',
+                      helperText: hasEntries
+                          ? 'به‌دلیل وجود گردش مالی، موجودی اولیه قفل است. اصلاح مانده از مسیر مغایرت بانکی انجام می‌شود.'
+                          : 'مانده افتتاحیه مستقل از گردش‌های ثبت‌شده است و در محاسبه مانده نهایی لحاظ می‌شود.',
                       validator: (value) {
                         final parsed = _parseInteger(value ?? '');
                         return parsed == null || parsed < 0
@@ -513,8 +513,9 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                                     : null,
                             openingBalance: _parseInteger(opening.text)!,
                           );
-                          if (sheetContext.mounted)
+                          if (sheetContext.mounted) {
                             Navigator.pop(sheetContext, true);
+                          }
                         } catch (error) {
                           if (sheetContext.mounted) {
                             ScaffoldMessenger.of(sheetContext).showSnackBar(
@@ -598,12 +599,11 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
       parts.add(
           'کارت **** ${card.length > 4 ? card.substring(card.length - 4) : card}');
     }
-    parts.add('مانده: ${balance.toString()} ریال');
+    parts.add('مانده: ${formatPersianNumber(balance)} ریال');
     return Text(parts.join(' • '));
   }
 
   Widget _menu(Map<String, Object?> account) {
-    final locked = account['is_system'] == 1;
     return PopupMenuButton<String>(
       tooltip: 'مدیریت حساب',
       onSelected: (value) {
@@ -623,15 +623,14 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
             child: Text('ویرایش اطلاعات حساب'),
           ),
         const PopupMenuItem(value: 'rename', child: Text('ویرایش نام')),
-        PopupMenuItem(
+        const PopupMenuItem(
           value: 'delete',
-          enabled: !locked,
-          child: const Text('حذف'),
+          child: Text('حذف'),
         ),
       ],
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: Icon(locked ? Icons.lock_outline : Icons.more_vert),
+      child: const Padding(
+        padding: EdgeInsets.all(8),
+        child: Icon(Icons.more_vert),
       ),
     );
   }

@@ -1,7 +1,7 @@
 name: darma
 description: اپلیکیشن مدیریت مالی شخصی دارما
 publish_to: "none"
-version: 0.6.0+6
+version: 0.9.1+10
 environment:
   sdk: ">=3.4.0 <4.0.0"
 dependencies:
@@ -15,6 +15,14 @@ dependencies:
   intl: ^0.20.2
   shamsi_date: ^1.1.1
   fl_chart: ^0.70.2
+  file_picker: ^12.3.0
+  archive: ^4.0.7
+  crypto: ^3.0.8
+  flutter_local_notifications: ^19.5.0
+  flutter_timezone: ^5.1.1
+  shared_preferences: ^2.5.4
+  timezone: ^0.10.1
+  material_ui: any
 dev_dependencies:
   flutter_test:
     sdk: flutter
