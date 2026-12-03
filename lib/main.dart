@@ -161,7 +161,7 @@ class _DarmaAppState extends State<DarmaApp> {
           backgroundColor: accent,
           foregroundColor: dark ? const Color(0xFF111827) : Colors.white,
           elevation: 5,
-          shape: const CircleBorder(),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         ),
         dividerTheme:
             DividerThemeData(color: scheme.outline.withValues(alpha: .55)),
@@ -445,6 +445,7 @@ class _DarmaHomeState extends State<DarmaHome> {
         ),
         floatingActionButton: _tab == 0 || _tab == 1
             ? FloatingActionButton(
+                shape: const CircleBorder(),
                 onPressed: _showTransactionActions,
                 tooltip: 'ثبت عملیات مالی',
                 child: const Icon(Icons.add_rounded, size: 29),
@@ -2283,12 +2284,24 @@ class _DarmaHomeState extends State<DarmaHome> {
   Future<void> _showTransactionActions() async {
     final action = await showModalBottomSheet<String>(
       context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => Directionality(
-        textDirection: ui.TextDirection.rtl,
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: .28),
+      elevation: 0,
+      showDragHandle: false,
+      builder: (sheetContext) => ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Container(
+            decoration: BoxDecoration(
+              color: Theme.of(sheetContext).colorScheme.surface.withValues(alpha: .72),
+              border: Border(top: BorderSide(color: Colors.white.withValues(alpha: .16))),
+            ),
+            child: Directionality(
+              textDirection: ui.TextDirection.rtl,
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -2345,6 +2358,8 @@ class _DarmaHomeState extends State<DarmaHome> {
                   onTap: () => Navigator.pop(sheetContext, 'reconciliation'),
                 ),
               ],
+                ),
+              ),
             ),
           ),
         ),
@@ -2564,7 +2579,7 @@ class _DarmaHomeState extends State<DarmaHome> {
                                 final feeValue = _parseAmount(fee.text);
                                 if (existing == null) {
                                   await DarmaDatabase.instance.addTransfer(
-                                    title: title.text.trim(),
+                                    title: title.text.trim().isEmpty ? 'انتقال وجه' : title.text.trim(),
                                     amount: _parseAmount(amount.text),
                                     fromAccountId: fromId,
                                     toAccountId: toId,
@@ -2574,7 +2589,7 @@ class _DarmaHomeState extends State<DarmaHome> {
                                 } else {
                                   await DarmaDatabase.instance.updateTransfer(
                                     transactionId: existing['id'] as int,
-                                    title: title.text.trim(),
+                                    title: title.text.trim().isEmpty ? 'انتقال وجه' : title.text.trim(),
                                     amount: _parseAmount(amount.text),
                                     fromAccountId: fromId,
                                     toAccountId: toId,
@@ -2973,7 +2988,7 @@ class _DarmaHomeState extends State<DarmaHome> {
                                     if (existing == null) {
                                       await DarmaDatabase.instance
                                           .addSimpleTransaction(
-                                        title: title.text.trim(),
+                                        title: title.text.trim().isEmpty ? (selected == 'income' ? 'دریافت' : 'پرداخت') : title.text.trim(),
                                         amount: _parseAmount(amount.text),
                                         kind: selected,
                                         categoryAccountId: selectedCategoryId,
@@ -2986,7 +3001,7 @@ class _DarmaHomeState extends State<DarmaHome> {
                                       await DarmaDatabase.instance
                                           .updateSimpleTransaction(
                                         transactionId: existing['id'] as int,
-                                        title: title.text.trim(),
+                                        title: title.text.trim().isEmpty ? (selected == 'income' ? 'دریافت' : 'پرداخت') : title.text.trim(),
                                         amount: _parseAmount(amount.text),
                                         kind: selected,
                                         categoryAccountId: selectedCategoryId,
