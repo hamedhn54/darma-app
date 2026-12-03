@@ -1,3 +1,4 @@
+import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
@@ -368,7 +369,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
               .where((row) => row['parent_id'] == null)
               .toList();
           return Directionality(
-            textDirection: TextDirection.rtl,
+            textDirection: ui.TextDirection.rtl,
             child: SafeArea(
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
