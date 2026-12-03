@@ -614,7 +614,9 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
         item?['platform_id'] as int? ?? platforms.first['id'] as int;
     int categoryId =
         item?['category_account_id'] as int? ?? categories.first['id'] as int;
-    String period = item?['period']?.toString() ?? 'monthly';
+    String period = item?['period'] == 'weekly'
+        ? 'daily'
+        : item?['period']?.toString() ?? 'monthly';
     DateTime purchased =
         DateTime.tryParse(item?['purchased_at']?.toString() ?? '') ??
             DateTime.now();
@@ -914,7 +916,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
             purchaseAmount: value,
             categoryAccountId: categoryId,
             installmentCount: n,
-            period: period,
+            period: period == 'daily' ? 'weekly' : period,
             purchasedAt: purchased,
             firstDueDate: firstDue,
             installmentPlan: installmentPlan);
@@ -926,7 +928,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
             purchaseAmount: value,
             categoryAccountId: categoryId,
             installmentCount: n,
-            period: period,
+            period: period == 'daily' ? 'weekly' : period,
             purchasedAt: purchased,
             firstDueDate: firstDue,
             installmentPlan: installmentPlan);
