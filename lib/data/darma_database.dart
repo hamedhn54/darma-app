@@ -62,7 +62,7 @@ class DarmaDatabase {
     final path = _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
     _db = await openDatabase(
       path,
-      version: 22,
+      version: 23,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -279,6 +279,17 @@ class DarmaDatabase {
           await db.execute(
               "UPDATE loans SET period_unit='weekly' WHERE period='weekly' AND period_unit='monthly'");
           await _createFinancialYearSchema(db);
+        }
+        if (oldVersion < 23) {
+          final creditColumns =
+              await db.rawQuery('PRAGMA table_info(credit_purchases)');
+          final creditColumnNames =
+              creditColumns.map((column) => column['name'] as String).toSet();
+          if (!creditColumnNames.contains('period_interval')) {
+            await db.execute(
+              'ALTER TABLE credit_purchases ADD COLUMN period_interval INTEGER NOT NULL DEFAULT 1 CHECK(period_interval > 0)',
+            );
+          }
         }
       },
     );
@@ -852,7 +863,7 @@ class DarmaDatabase {
     await db.execute(
         '''CREATE TABLE credit_platforms (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL COLLATE NOCASE UNIQUE, liability_account_id INTEGER NOT NULL UNIQUE, is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, FOREIGN KEY(liability_account_id) REFERENCES accounts(id) ON DELETE RESTRICT)''');
     await db.execute(
-        '''CREATE TABLE credit_purchases (id INTEGER PRIMARY KEY AUTOINCREMENT, platform_id INTEGER NOT NULL, title TEXT NOT NULL, purchase_amount INTEGER NOT NULL CHECK(purchase_amount > 0), category_account_id INTEGER NOT NULL, installment_count INTEGER NOT NULL CHECK(installment_count > 0), period TEXT NOT NULL CHECK(period IN ('monthly','weekly')), first_due_date TEXT NOT NULL, purchased_at TEXT NOT NULL, transaction_id INTEGER NOT NULL UNIQUE, status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, FOREIGN KEY(platform_id) REFERENCES credit_platforms(id) ON DELETE RESTRICT, FOREIGN KEY(category_account_id) REFERENCES accounts(id) ON DELETE RESTRICT, FOREIGN KEY(transaction_id) REFERENCES journal_transactions(id) ON DELETE RESTRICT)''');
+        '''CREATE TABLE credit_purchases (id INTEGER PRIMARY KEY AUTOINCREMENT, platform_id INTEGER NOT NULL, title TEXT NOT NULL, purchase_amount INTEGER NOT NULL CHECK(purchase_amount > 0), category_account_id INTEGER NOT NULL, installment_count INTEGER NOT NULL CHECK(installment_count > 0), period TEXT NOT NULL CHECK(period IN ('monthly','weekly')), period_interval INTEGER NOT NULL DEFAULT 1 CHECK(period_interval > 0), first_due_date TEXT NOT NULL, purchased_at TEXT NOT NULL, transaction_id INTEGER NOT NULL UNIQUE, status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, FOREIGN KEY(platform_id) REFERENCES credit_platforms(id) ON DELETE RESTRICT, FOREIGN KEY(category_account_id) REFERENCES accounts(id) ON DELETE RESTRICT, FOREIGN KEY(transaction_id) REFERENCES journal_transactions(id) ON DELETE RESTRICT)''');
     await db.execute(
         '''CREATE TABLE credit_purchase_installments (id INTEGER PRIMARY KEY AUTOINCREMENT, purchase_id INTEGER NOT NULL, installment_no INTEGER NOT NULL, due_date TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount > 0), paid_amount INTEGER NOT NULL DEFAULT 0 CHECK(paid_amount >= 0), status TEXT NOT NULL DEFAULT 'pending', FOREIGN KEY(purchase_id) REFERENCES credit_purchases(id) ON DELETE CASCADE, UNIQUE(purchase_id, installment_no), CHECK(paid_amount <= amount))''');
     await db.execute(
@@ -3939,13 +3950,17 @@ class DarmaDatabase {
     });
   }
 
-  DateTime _creditPurchaseNextDate(DateTime date, String period) {
-    if (period == 'weekly') return date.add(const Duration(days: 7));
-    final index = date.year * 12 + date.month;
-    final year = index ~/ 12;
-    final month = index % 12 + 1;
-    final nextMonth =
-        month == 12 ? DateTime(year + 1, 1, 1) : DateTime(year, month + 1, 1);
+  DateTime _creditPurchaseNextDate(
+      DateTime date, String period, int interval) {
+    if (period == 'weekly') {
+      return date.add(Duration(days: interval));
+    }
+    final monthIndex = date.year * 12 + date.month - 1 + interval;
+    final year = monthIndex ~/ 12;
+    final month = monthIndex % 12 + 1;
+    final nextMonth = month == 12
+        ? DateTime(year + 1, 1, 1)
+        : DateTime(year, month + 1, 1);
     final lastDay = nextMonth.subtract(const Duration(days: 1)).day;
     return DateTime(year, month, date.day > lastDay ? lastDay : date.day,
         date.hour, date.minute, date.second);
@@ -3956,6 +3971,7 @@ class DarmaDatabase {
     int installmentCount,
     DateTime firstDueDate,
     String period,
+    int periodInterval,
     List<Map<String, Object?>>? requestedPlan,
   ) {
     final plan = requestedPlan ??
@@ -3967,7 +3983,8 @@ class DarmaDatabase {
                 ? purchaseAmount - base * (installmentCount - 1)
                 : base;
             final row = <String, Object?>{'amount': amount, 'due_date': due};
-            due = _creditPurchaseNextDate(due, period);
+            due = _creditPurchaseNextDate(
+                firstDueDate, period, periodInterval * (i + 1));
             return row;
           });
         })();
@@ -4002,6 +4019,7 @@ class DarmaDatabase {
     required int categoryAccountId,
     required int installmentCount,
     required String period,
+    int periodInterval = 1,
     required DateTime purchasedAt,
     required DateTime firstDueDate,
     List<Map<String, Object?>>? installmentPlan,
@@ -4013,8 +4031,10 @@ class DarmaDatabase {
         purchaseAmount < installmentCount) {
       throw ArgumentError('مبلغ و تعداد اقساط باید معتبر باشند');
     }
-    if (period != 'monthly' && period != 'weekly') {
-      throw ArgumentError('دوره اقساط نامعتبر است');
+    if ((period != 'monthly' && period != 'weekly') ||
+        periodInterval < 1 ||
+        periodInterval > 365) {
+      throw ArgumentError('دوره یا فاصله اقساط نامعتبر است');
     }
     final db = await database;
     return db.transaction((txn) async {
@@ -4058,6 +4078,7 @@ class DarmaDatabase {
         'category_account_id': categoryAccountId,
         'installment_count': installmentCount,
         'period': period,
+        'period_interval': periodInterval,
         'first_due_date': firstDueDate.toIso8601String(),
         'purchased_at': date,
         'transaction_id': txId,
@@ -4066,7 +4087,7 @@ class DarmaDatabase {
         'updated_at': now,
       });
       final plan = _validateCreditInstallmentPlan(purchaseAmount,
-          installmentCount, firstDueDate, period, installmentPlan);
+          installmentCount, firstDueDate, period, periodInterval, installmentPlan);
       for (var i = 0; i < plan.length; i++) {
         await txn.insert('credit_purchase_installments', {
           'purchase_id': purchaseId,
@@ -4481,6 +4502,7 @@ class DarmaDatabase {
     required int categoryAccountId,
     required int installmentCount,
     required String period,
+    int periodInterval = 1,
     required DateTime purchasedAt,
     required DateTime firstDueDate,
     List<Map<String, Object?>>? installmentPlan,
@@ -4490,7 +4512,9 @@ class DarmaDatabase {
         purchaseAmount <= 0 ||
         installmentCount <= 0 ||
         purchaseAmount < installmentCount ||
-        (period != 'monthly' && period != 'weekly')) {
+        (period != 'monthly' && period != 'weekly') ||
+        periodInterval < 1 ||
+        periodInterval > 365) {
       throw ArgumentError('اطلاعات خرید معتبر نیست');
     }
     final db = await database;
@@ -4542,7 +4566,7 @@ class DarmaDatabase {
       await txn.delete('credit_purchase_installments',
           where: 'purchase_id=?', whereArgs: [purchaseId]);
       final plan = _validateCreditInstallmentPlan(purchaseAmount,
-          installmentCount, firstDueDate, period, installmentPlan);
+          installmentCount, firstDueDate, period, periodInterval, installmentPlan);
       for (var i = 0; i < plan.length; i++) {
         await txn.insert('credit_purchase_installments', {
           'purchase_id': purchaseId,
@@ -4561,6 +4585,7 @@ class DarmaDatabase {
             'category_account_id': categoryAccountId,
             'installment_count': installmentCount,
             'period': period,
+            'period_interval': periodInterval,
             'first_due_date': firstDueDate.toIso8601String(),
             'purchased_at': purchasedAt.toIso8601String(),
             'platform_id': platformId,
