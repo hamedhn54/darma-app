@@ -205,7 +205,7 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
       ['0', '00', '=', '+'],
     ];
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: TextDirection.ltr,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
             16, 8, 16, MediaQuery.of(context).viewInsets.bottom + 24),
@@ -220,7 +220,7 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (_pendingOp != null)
                     Text(
