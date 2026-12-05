@@ -10,7 +10,8 @@ import 'widgets/amount_calculator.dart';
 import 'widgets/account_purpose_picker.dart';
 
 class CreditPurchasesPage extends StatefulWidget {
-  const CreditPurchasesPage({super.key});
+  const CreditPurchasesPage({super.key, this.openRegistration = false});
+  final bool openRegistration;
   @override
   State<CreditPurchasesPage> createState() => _CreditPurchasesPageState();
 }
@@ -29,6 +30,11 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
   void initState() {
     super.initState();
     _load();
+    if (widget.openRegistration) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _purchaseForm();
+      });
+    }
   }
 
   Future<void> _load() async {
