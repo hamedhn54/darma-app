@@ -3961,6 +3961,17 @@ class DarmaDatabase {
       if (creditLimit != null && creditLimit < 0) {
         throw ArgumentError('سقف اعتبار نمی‌تواند منفی باشد');
       }
+      if (creditLimit != null) {
+        final outstanding = Sqflite.firstIntValue(await txn.rawQuery('''
+          SELECT COALESCE(SUM(i.amount - i.paid_amount), 0)
+          FROM credit_purchase_installments i
+          JOIN credit_purchases c ON c.id = i.purchase_id
+          WHERE c.platform_id = ?
+        ''', [platformId])) ?? 0;
+        if (creditLimit < outstanding) {
+          throw StateError('سقف اعتبار جدید نمی‌تواند از بدهی باز پلتفرم کمتر باشد.');
+        }
+      }
       final now = DateTime.now().toIso8601String();
       await txn.update(
           'credit_platforms',
