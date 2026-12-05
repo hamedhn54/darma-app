@@ -70,7 +70,13 @@ class DarmaApp extends StatefulWidget {
 
 class _DarmaAppState extends State<DarmaApp> {
   String _theme = 'Executive Dark';
-  late final Future<void> _databaseReady = _prepareDatabase();
+  late Future<void> _databaseReady;
+
+  @override
+  void initState() {
+    super.initState();
+    _databaseReady = _prepareDatabase();
+  }
 
   Future<void> _prepareDatabase() async {
     await DarmaDatabase.instance.database;
@@ -204,7 +210,7 @@ class _DarmaAppState extends State<DarmaApp> {
           }
           if (snapshot.hasError) {
             return DarmaStartupError(onRetry: () {
-              setState(() {});
+              setState(() => _databaseReady = _prepareDatabase());
             });
           }
           return DarmaHome(
