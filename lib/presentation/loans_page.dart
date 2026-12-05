@@ -79,8 +79,7 @@ class _LoansPageState extends State<LoansPage> {
         installments = results[2] as List<Map<String, Object?>>;
         busy = false;
       });
-      unawaited(LoanNotificationService.instance
-          .syncAllReminders().catchError((_) {}));
+
     } catch (e) {
       if (mounted) setState(() => busy = false);
       message(e.toString());
@@ -738,7 +737,8 @@ class _LoansPageState extends State<LoansPage> {
                                     }
                                     await LoanNotificationService.instance
                                         .syncAllReminders();
-                                    if (d.mounted) Navigator.pop(d, true);
+                                    await LoanNotificationService.instance.syncAllReminders();
+                             if (d.mounted) Navigator.pop(d, true);
                                   } catch (e) {
                                     if (!c.mounted) return;
                                     set(() => submitting = false);
@@ -948,6 +948,7 @@ class _LoansPageState extends State<LoansPage> {
       final attachments = await DarmaDatabase.instance
           .getLoanPaymentAttachments(payment['id'] as int);
       await DarmaDatabase.instance.deleteLoanPayment(payment['id'] as int);
+      await LoanNotificationService.instance.syncAllReminders();
       for (final attachment in attachments) {
         final file = File(attachment['file_path'] as String);
         if (await file.exists()) {
@@ -1158,6 +1159,7 @@ class _LoansPageState extends State<LoansPage> {
           feeAmount: parseLocalizedInteger(fee.text),
           interestDiscountAmount: parseLocalizedInteger(discount.text),
           paidAt: paidAt);
+      await LoanNotificationService.instance.syncAllReminders();
       await refresh();
       message('وام به‌طور کامل تسویه شد');
     } catch (e) {
@@ -1187,6 +1189,7 @@ class _LoansPageState extends State<LoansPage> {
     if (ok != true) return;
     try {
       await DarmaDatabase.instance.deleteLoan(loan['id'] as int);
+      await LoanNotificationService.instance.syncAllReminders();
       await refresh();
       message('وام حذف شد');
     } catch (e) {
@@ -1408,6 +1411,7 @@ class _LoansPageState extends State<LoansPage> {
                                   parseLocalizedInteger(paid.text),
                               lastPaymentDate: last,
                             );
+                            await LoanNotificationService.instance.syncAllReminders();
                             if (d.mounted) Navigator.pop(d, true);
                           } catch (e) {
                             if (!c.mounted) return;
@@ -1483,6 +1487,7 @@ class _LoansPageState extends State<LoansPage> {
           interestAmount: parseLocalizedInteger(interest.text),
           dueDate: due,
         );
+        await LoanNotificationService.instance.syncAllReminders();
         await refresh();
         message('برنامه قسط به‌روزرسانی شد');
       } catch (e) {
@@ -1572,6 +1577,7 @@ class _LoansPageState extends State<LoansPage> {
         feeAmount: payment.feeAmount,
         paidAt: payment.paidAt,
       );
+      await LoanNotificationService.instance.syncAllReminders();
       for (final file in files) {
         final path = await _persistAttachment(file);
         if (path != null) {
