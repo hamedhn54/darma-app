@@ -575,6 +575,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                           controller: creditLimit,
                           label: 'سقف اعتبار پلتفرم (ریال)',
                           helperText: 'با پرداخت اقساط، اعتبار قابل استفاده به همین میزان آزاد می‌شود. برای افزایش اعتبار، سقف جدید را وارد کنید.',
+                          onChanged: (_) => setS(() {}),
                         ),
                         if (item != null)
                           SwitchListTile(
