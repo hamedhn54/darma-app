@@ -409,9 +409,7 @@ class _LoansPageState extends State<LoansPage> {
                             parseLocalizedInteger(totalPayable.text) -
                                 parseLocalizedInteger(p.text);
                         return Text(
-                          'سود کل محاسبه‌شده: ' +
-                              money(calculatedInterest < 0 ? 0 : calculatedInterest) +
-                              ' ریال',
+                          'سود کل محاسبه‌شده: ${money(calculatedInterest < 0 ? 0 : calculatedInterest)} ریال',
                           style: const TextStyle(
                               fontSize: 11, fontWeight: FontWeight.w700),
                         );
@@ -422,13 +420,20 @@ class _LoansPageState extends State<LoansPage> {
                           onTap: () async {
                             final x = await showDarmaJalaliDatePicker(c,
                                 initialDate: received);
-                            if (x != null) set(() {
-                              received = x;
-                              if (!firstDueManuallySet) {
-                                first = _firstLoanDueDate(received, period,
-                                    parseLocalizedInteger(periodIntervalController.text).clamp(1, 365).toInt());
-                              }
-                            });
+                            if (x != null) {
+                              set(() {
+                                received = x;
+                                if (!firstDueManuallySet) {
+                                  first = _firstLoanDueDate(
+                                    received,
+                                    period,
+                                    parseLocalizedInteger(periodIntervalController.text)
+                                        .clamp(1, 365)
+                                        .toInt(),
+                                  );
+                                }
+                              });
+                            }
                           }),
 
                       ],
@@ -449,7 +454,7 @@ class _LoansPageState extends State<LoansPage> {
                             : 0;
                         return Text(
                           average > 0
-                              ? 'مبلغ هر یک از اقساط عادی: ' + money(average) + ' ریال؛ باقیمانده در قسط آخر اعمال می‌شود.'
+                              ? 'مبلغ هر یک از اقساط عادی: ${money(average)} ریال؛ باقیمانده در قسط آخر اعمال می‌شود.'
                               : 'با واردکردن مبلغ قابل پرداخت و تعداد اقساط، مبلغ اقساط خودکار محاسبه می‌شود.',
                           style: const TextStyle(fontSize: 11, color: Colors.grey),
                         );
@@ -491,10 +496,12 @@ class _LoansPageState extends State<LoansPage> {
                           onTap: () async {
                             final x = await showDarmaJalaliDatePicker(c,
                                 initialDate: first);
-                            if (x != null) set(() {
-                              first = x;
-                              firstDueManuallySet = true;
-                            });
+                            if (x != null) {
+                              set(() {
+                                first = x;
+                                firstDueManuallySet = true;
+                              });
+                            }
                           }),
                       if (kind == 'current' && usable.isNotEmpty && cash != null)
                         RecentAccountPicker(
@@ -1245,16 +1252,12 @@ class _LoansPageState extends State<LoansPage> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            'سود کل محاسبه‌شده: ' +
-                                money((payable - principalValue).clamp(0, 1 << 62)) +
-                                ' ریال',
+                            'سود کل محاسبه‌شده: ${money((payable - principalValue).clamp(0, 1 << 62))} ریال',
                             style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
                           ),
                           if (countValue > 0 && payable >= principalValue)
                             Text(
-                              'مبلغ هر قسط عادی: ' +
-                                  money(payable ~/ countValue) +
-                                  ' ریال؛ باقیمانده در قسط آخر اعمال می‌شود.',
+                              'مبلغ هر قسط عادی: ${money(payable ~/ countValue)} ریال؛ باقیمانده در قسط آخر اعمال می‌شود.',
                               style: const TextStyle(fontSize: 11, color: Colors.grey),
                             ),
                         ],
@@ -1325,18 +1328,20 @@ class _LoansPageState extends State<LoansPage> {
                         onTap: () async {
                           final x = await showDarmaJalaliDatePicker(c,
                               initialDate: received);
-                          if (x != null) set(() {
-                            received = x;
-                            if (!firstDueManuallySet) {
-                              first = _firstLoanDueDate(
-                                received,
-                                period,
-                                parseLocalizedInteger(periodIntervalController.text)
-                                    .clamp(1, 365)
-                                    .toInt(),
-                              );
-                            }
-                          });
+                          if (x != null) {
+                            set(() {
+                              received = x;
+                              if (!firstDueManuallySet) {
+                                first = _firstLoanDueDate(
+                                  received,
+                                  period,
+                                  parseLocalizedInteger(periodIntervalController.text)
+                                      .clamp(1, 365)
+                                      .toInt(),
+                                );
+                              }
+                            });
+                          }
                         }),
                     ListTile(
                         title: const Text('اولین سررسید'),
@@ -1344,10 +1349,12 @@ class _LoansPageState extends State<LoansPage> {
                         onTap: () async {
                           final x = await showDarmaJalaliDatePicker(c,
                               initialDate: first);
-                          if (x != null) set(() {
-                            first = x;
-                            firstDueManuallySet = true;
-                          });
+                          if (x != null) {
+                            set(() {
+                              first = x;
+                              firstDueManuallySet = true;
+                            });
+                          }
                         }),
                     ListTile(
                         title: const Text('تاریخ آخرین پرداخت'),
