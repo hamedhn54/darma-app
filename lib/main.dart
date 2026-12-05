@@ -693,10 +693,25 @@ class _DarmaHomeState extends State<DarmaHome> {
                         ..._cashAccounts.map(
                           (account) => DropdownMenuItem<int?>(
                             value: account['id'] as int,
-                            child: Text(
-                              '${account['name']}${account['bank_name'] == null ? '' : ' • ${account['bank_name']}'}',
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                            child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  account['name'].toString(),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                _moneyText((account['raw_balance'] as num?)?.toInt() ?? 0),
+                                style: const TextStyle(
+                                  color: Color(0xFFD6B36A),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
                           ),
                         ),
                       ],
@@ -870,15 +885,17 @@ class _DarmaHomeState extends State<DarmaHome> {
     await _refresh();
   }
 
-  Future<void> _openLoans() async {
-    await Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const LoansPage()));
+  Future<void> _openLoans({bool openRegistration = false}) async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => LoansPage(openRegistration: openRegistration),
+    ));
     await _refresh();
   }
 
-  Future<void> _openCreditPurchases() async {
-    await Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const CreditPurchasesPage()));
+  Future<void> _openCreditPurchases({bool openRegistration = false}) async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => CreditPurchasesPage(openRegistration: openRegistration),
+    ));
     await _refresh();
   }
 
@@ -2375,10 +2392,10 @@ class _DarmaHomeState extends State<DarmaHome> {
         await _newTransfer();
         break;
       case 'loan':
-        await _openLoans();
+        await _openLoans(openRegistration: true);
         break;
       case 'credit':
-        await _openCreditPurchases();
+        await _openCreditPurchases(openRegistration: true);
         break;
       case 'reconciliation':
         await _openBalanceReconciliation();

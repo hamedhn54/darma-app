@@ -398,7 +398,7 @@ void main() {
     expect(restoredHistory.single['movement_type'], 'funding');
     expect(
         Sqflite.firstIntValue(await upgraded.rawQuery('PRAGMA user_version')),
-        23);
+        24);
     expect(
         await upgraded
             .query('financial_goals', where: 'id=?', whereArgs: [goalId]),

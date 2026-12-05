@@ -261,7 +261,6 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
       return;
     }
 
-    final name = TextEditingController();
     final bank = TextEditingController();
     final card = TextEditingController();
     final opening = TextEditingController(text: '0');
@@ -307,16 +306,6 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                           setSheet(() => kind = value ?? 'bank'),
                     ),
                     const SizedBox(height: 12),
-                    TextFormField(
-                      controller: name,
-                      decoration: const InputDecoration(
-                          labelText: 'نام حساب (مثلاً حساب ملت اصلی)',
-                          border: OutlineInputBorder()),
-                      validator: (value) =>
-                          value == null || value.trim().isEmpty
-                              ? 'نام حساب را وارد کنید'
-                              : null,
-                    ),
                     if (kind == 'bank') ...[
                       const SizedBox(height: 12),
                       TextFormField(
@@ -359,7 +348,13 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                         try {
                           final openingValue = _parseInteger(opening.text)!;
                           await DarmaDatabase.instance.createAccount(
-                            name: name.text.trim(),
+                            name: kind == 'bank'
+                                ? bank.text.trim()
+                                : kind == 'cash'
+                                    ? 'صندوق وجه نقد'
+                                    : kind == 'wallet'
+                                        ? 'کیف پول الکترونیکی'
+                                        : 'سایر دارایی نقدی',
                             type: widget.type,
                             parentId: parentId,
                             accountKind: kind,
@@ -391,7 +386,6 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
         ),
       ),
     );
-    name.dispose();
     bank.dispose();
     card.dispose();
     opening.dispose();
@@ -399,9 +393,11 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
   }
 
   Future<void> _editFinancialAccount(Map<String, Object?> account) async {
-    final name = TextEditingController(text: account['name'] as String? ?? '');
-    final bank =
-        TextEditingController(text: account['bank_name'] as String? ?? '');
+    final bank = TextEditingController(
+      text: (account['bank_name'] as String?)?.trim().isNotEmpty == true
+          ? account['bank_name'] as String
+          : account['name'] as String? ?? '',
+    );
     final card =
         TextEditingController(text: account['card_number'] as String? ?? '');
     final opening = TextEditingController(
@@ -451,15 +447,6 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                           setSheet(() => kind = value ?? 'bank'),
                     ),
                     const SizedBox(height: 12),
-                    TextFormField(
-                      controller: name,
-                      decoration: const InputDecoration(
-                          labelText: 'نام حساب', border: OutlineInputBorder()),
-                      validator: (value) =>
-                          value == null || value.trim().isEmpty
-                              ? 'نام حساب را وارد کنید'
-                              : null,
-                    ),
                     if (kind == 'bank') ...[
                       const SizedBox(height: 12),
                       TextFormField(
@@ -504,7 +491,9 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
                         try {
                           await DarmaDatabase.instance.updateFinancialAccount(
                             id: account['id'] as int,
-                            name: name.text.trim(),
+                            name: kind == 'bank'
+                                ? bank.text.trim()
+                                : account['name'] as String,
                             accountKind: kind,
                             bankName: kind == 'bank' ? bank.text.trim() : null,
                             cardNumber:
@@ -534,7 +523,6 @@ class _AccountGroupPageState extends State<AccountGroupPage> {
         ),
       ),
     );
-    name.dispose();
     bank.dispose();
     card.dispose();
     opening.dispose();

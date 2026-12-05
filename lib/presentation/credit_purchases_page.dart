@@ -10,7 +10,8 @@ import 'widgets/amount_calculator.dart';
 import 'widgets/account_purpose_picker.dart';
 
 class CreditPurchasesPage extends StatefulWidget {
-  const CreditPurchasesPage({super.key});
+  const CreditPurchasesPage({super.key, this.openRegistration = false});
+  final bool openRegistration;
   @override
   State<CreditPurchasesPage> createState() => _CreditPurchasesPageState();
 }
@@ -29,6 +30,11 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
   void initState() {
     super.initState();
     _load();
+    if (widget.openRegistration) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _purchaseForm();
+      });
+    }
   }
 
   Future<void> _load() async {
@@ -516,7 +522,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                   title: Text(p['name'].toString(),
                       style: const TextStyle(fontWeight: FontWeight.w800)),
                   subtitle: Text(
-                      'مانده بدهی: ${_money(p['remaining_amount'])} • ${active ? 'فعال' : 'غیرفعال'}'),
+                      'سقف اعتبار: ${(p['credit_limit'] as num?)?.toInt() == 0 ? 'تعیین نشده' : _money(p['credit_limit'])} • قابل استفاده: ${p['available_credit'] == null ? 'نامحدود' : _money(p['available_credit'])} • مانده بدهی: ${_money(p['remaining_amount'])} • ${active ? 'فعال' : 'غیرفعال'}'),
                   trailing: IconButton(
                       icon: const Icon(Icons.edit_outlined),
                       onPressed: () => _platformForm(item: p)),
@@ -542,6 +548,9 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
 
   Future<void> _platformForm({Map<String, Object?>? item}) async {
     final name = TextEditingController(text: item?['name']?.toString() ?? '');
+    final creditLimit = TextEditingController(
+      text: formatPersianNumber(item?['credit_limit'] ?? 0),
+    );
     var active = item == null ? true : item['is_active'] == 1;
     final save = await showModalBottomSheet<bool>(
         context: context,
@@ -562,6 +571,12 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                             controller: name,
                             decoration:
                                 const InputDecoration(labelText: 'نام پلتفرم')),
+                        AmountCalculatorField(
+                          controller: creditLimit,
+                          label: 'سقف اعتبار پلتفرم (ریال)',
+                          helperText: 'با پرداخت اقساط، اعتبار قابل استفاده به همین میزان آزاد می‌شود. برای افزایش اعتبار، سقف جدید را وارد کنید.',
+                          onChanged: (_) => setS(() {}),
+                        ),
                         if (item != null)
                           SwitchListTile(
                               contentPadding: EdgeInsets.zero,
@@ -570,17 +585,31 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                               onChanged: (v) => setS(() => active = v)),
                         const SizedBox(height: 12),
                         FilledButton(
-                            onPressed: () => Navigator.pop(s, true),
+                            onPressed: parseLocalizedInteger(creditLimit.text) > 0
+                                ? () => Navigator.pop(s, true)
+                                : null,
                             child: const Text('ذخیره')),
                       ]),
                 )));
+    final platformName = name.text.trim();
+    final parsedCreditLimit = parseLocalizedInteger(creditLimit.text);
+    name.dispose();
+    creditLimit.dispose();
     if (save != true) return;
+    if (parsedCreditLimit <= 0) {
+      _notice('سقف اعتبار باید بیشتر از صفر باشد.');
+      return;
+    }
     try {
       if (item == null) {
-        await _db.createCreditPlatform(name: name.text);
+        await _db.createCreditPlatform(
+            name: platformName, initialCreditLimit: parsedCreditLimit);
       } else {
         await _db.updateCreditPlatform(
-            platformId: item['id'] as int, name: name.text, isActive: active);
+            platformId: item['id'] as int,
+            name: platformName,
+            isActive: active,
+            creditLimit: parsedCreditLimit);
       }
       await _load();
     } catch (e) {
@@ -707,7 +736,10 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                               items: platforms
                                   .map((p) => DropdownMenuItem(
                                       value: p['id'] as int,
-                                      child: Text(p['name'].toString())))
+                                      child: Text(
+                                        '${p['name']} • اعتبار قابل استفاده: ${p['available_credit'] == null ? 'نامحدود' : formatPersianNumber(p['available_credit'])} ریال',
+                                        overflow: TextOverflow.ellipsis,
+                                      )))
                                   .toList(),
                               onChanged: (v) {
                                 if (v != null) setS(() => platformId = v);
