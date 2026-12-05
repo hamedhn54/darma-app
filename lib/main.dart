@@ -2808,39 +2808,41 @@ class _DarmaHomeState extends State<DarmaHome> {
                           });
                         },
                       ),
-                      const SizedBox(height: 14),
-                      DropdownButtonFormField<String>(
-                        key: ValueKey('entry-mode-$selected-$entryMode'),
-                        initialValue: entryMode,
-                        decoration: InputDecoration(
-                          labelText: selected == 'income'
-                              ? 'نوع دریافت'
-                              : 'نوع پرداخت',
-                          border: const OutlineInputBorder(),
+                      if (existing == null) ...[
+                        const SizedBox(height: 14),
+                        DropdownButtonFormField<String>(
+                          key: ValueKey('entry-mode-$selected-$entryMode'),
+                          initialValue: entryMode,
+                          decoration: InputDecoration(
+                            labelText: selected == 'income'
+                                ? 'نوع دریافت'
+                                : 'نوع پرداخت',
+                            border: const OutlineInputBorder(),
+                          ),
+                          items: [
+                            DropdownMenuItem(
+                              value: 'standard',
+                              child: Text(selected == 'income'
+                                  ? 'دریافت عادی'
+                                  : 'پرداخت عادی'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'person',
+                              child: Text(selected == 'income'
+                                  ? 'قرض گرفتن'
+                                  : 'قرض دادن'),
+                            ),
+                          ],
+                          onChanged: (value) {
+                            if (value == 'person' && people.isEmpty) {
+                              _notice(
+                                  'ابتدا از بخش اشخاص، یک شخص فعال تعریف کنید.');
+                              return;
+                            }
+                            setSheet(() => entryMode = value ?? 'standard');
+                          },
                         ),
-                        items: [
-                          DropdownMenuItem(
-                            value: 'standard',
-                            child: Text(selected == 'income'
-                                ? 'دریافت عادی'
-                                : 'پرداخت عادی'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'person',
-                            child: Text(selected == 'income'
-                                ? 'قرض گرفتن'
-                                : 'قرض دادن'),
-                          ),
-                        ],
-                        onChanged: (value) {
-                          if (value == 'person' && people.isEmpty) {
-                            _notice(
-                                'ابتدا از بخش اشخاص، یک شخص فعال تعریف کنید.');
-                            return;
-                          }
-                          setSheet(() => entryMode = value ?? 'standard');
-                        },
-                      ),
+                      ],
                       const SizedBox(height: 14),
                       _transactionDateField(transactionDate, () async {
                         final picked =
