@@ -1027,25 +1027,11 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
 
   DateTime _firstDueDate(DateTime purchased, String period, int interval) {
     final safeInterval = interval.clamp(1, 365);
-    if (period == 'daily') {
-      return purchased.add(Duration(days: safeInterval));
-    }
-    final monthIndex =
-        purchased.year * 12 + purchased.month - 1 + safeInterval;
-    final year = monthIndex ~/ 12;
-    final month = monthIndex % 12 + 1;
-    final nextMonth = month == 12
-        ? DateTime(year + 1, 1, 1)
-        : DateTime(year, month + 1, 1);
-    final lastDay = nextMonth.subtract(const Duration(days: 1)).day;
-    return DateTime(
-      year,
-      month,
-      purchased.day > lastDay ? lastDay : purchased.day,
-      purchased.hour,
-      purchased.minute,
-      purchased.second,
-    );
+    final jalali = Jalali.fromDateTime(purchased);
+    final due = period == 'daily'
+        ? jalali.addDays(safeInterval)
+        : jalali.addMonths(safeInterval);
+    return due.toDateTime();
   }
 
   List<int> _equalPlan(int total, int count) {
@@ -1058,26 +1044,13 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
   List<DateTime> _planDates(
       DateTime first, int count, String period, int interval) {
     if (count <= 0 || interval <= 0) return [];
+    final jalaliFirst = Jalali.fromDateTime(first);
     return List.generate(count, (index) {
       final offset = interval * index;
-      if (period == 'daily') {
-        return first.add(Duration(days: offset));
-      }
-      final monthIndex = first.year * 12 + first.month - 1 + offset;
-      final year = monthIndex ~/ 12;
-      final month = monthIndex % 12 + 1;
-      final nextMonth = month == 12
-          ? DateTime(year + 1, 1, 1)
-          : DateTime(year, month + 1, 1);
-      final lastDay = nextMonth.subtract(const Duration(days: 1)).day;
-      return DateTime(
-        year,
-        month,
-        first.day > lastDay ? lastDay : first.day,
-        first.hour,
-        first.minute,
-        first.second,
-      );
+      final due = period == 'daily'
+          ? jalaliFirst.addDays(offset)
+          : jalaliFirst.addMonths(offset);
+      return due.toDateTime();
     });
   }
 
