@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
@@ -13,7 +14,8 @@ import '../data/darma_database.dart';
 import '../services/loan_notification_service.dart';
 
 class LoansPage extends StatefulWidget {
-  const LoansPage({super.key});
+  const LoansPage({super.key, this.openRegistration = false});
+  final bool openRegistration;
   @override
   State<LoansPage> createState() => _LoansPageState();
 }
@@ -66,23 +68,30 @@ class _LoansPageState extends State<LoansPage> {
   void initState() {
     super.initState();
     refresh();
+    if (widget.openRegistration) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) addLoan();
+      });
+    }
   }
 
   Future<void> refresh() async {
     if (mounted) setState(() => busy = true);
     try {
-      final a = await DarmaDatabase.instance.getLoanDashboard();
-      final b = await DarmaDatabase.instance.getLoans();
-      final c = await DarmaDatabase.instance
-          .getLoanInstallmentsOverview(status: filter);
-      await LoanNotificationService.instance.syncAllReminders();
+      final results = await Future.wait<dynamic>([
+        DarmaDatabase.instance.getLoanDashboard(),
+        DarmaDatabase.instance.getLoans(),
+        DarmaDatabase.instance.getLoanInstallmentsOverview(status: filter),
+      ]);
       if (!mounted) return;
       setState(() {
-        summary = a;
-        loans = b;
-        installments = c;
+        summary = results[0] as Map<String, Object?>;
+        loans = results[1] as List<Map<String, Object?>>;
+        installments = results[2] as List<Map<String, Object?>>;
         busy = false;
       });
+      unawaited(LoanNotificationService.instance
+          .syncAllReminders().catchError((_) {}));
     } catch (e) {
       if (mounted) setState(() => busy = false);
       message(e.toString());
@@ -412,7 +421,7 @@ class _LoansPageState extends State<LoansPage> {
                               received = x;
                               if (!firstDueManuallySet) {
                                 first = _firstLoanDueDate(received, period,
-                                    parseLocalizedInteger(periodIntervalController.text).clamp(1, 365));
+                                    parseLocalizedInteger(periodIntervalController.text).clamp(1, 365).toInt());
                               }
                             });
                           }),
