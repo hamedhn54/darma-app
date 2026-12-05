@@ -2810,29 +2810,36 @@ class _DarmaHomeState extends State<DarmaHome> {
                       ),
                       if (existing == null) ...[
                         const SizedBox(height: 14),
-                        SegmentedButton<String>(
-                          segments: [
-                            const ButtonSegment(
+                        DropdownButtonFormField<String>(
+                          key: ValueKey('entry-mode-$selected-$entryMode'),
+                          initialValue: entryMode,
+                          decoration: InputDecoration(
+                            labelText: selected == 'income'
+                                ? 'نوع دریافت'
+                                : 'نوع پرداخت',
+                            border: const OutlineInputBorder(),
+                          ),
+                          items: [
+                            DropdownMenuItem(
                               value: 'standard',
-                              label: Text('تراکنش عادی'),
-                              icon: Icon(Icons.receipt_long_outlined),
+                              child: Text(selected == 'income'
+                                  ? 'دریافت عادی'
+                                  : 'پرداخت عادی'),
                             ),
-                            ButtonSegment(
+                            DropdownMenuItem(
                               value: 'person',
-                              label: Text(selected == 'income'
-                                  ? 'دریافت از شخص'
-                                  : 'پرداخت به شخص'),
-                              icon: const Icon(Icons.people_alt_outlined),
+                              child: Text(selected == 'income'
+                                  ? 'قرض گرفتن'
+                                  : 'قرض دادن'),
                             ),
                           ],
-                          selected: {entryMode},
-                          onSelectionChanged: (values) {
-                            if (values.first == 'person' && people.isEmpty) {
+                          onChanged: (value) {
+                            if (value == 'person' && people.isEmpty) {
                               _notice(
                                   'ابتدا از بخش اشخاص، یک شخص فعال تعریف کنید.');
                               return;
                             }
-                            setSheet(() => entryMode = values.first);
+                            setSheet(() => entryMode = value ?? 'standard');
                           },
                         ),
                       ],
@@ -2864,8 +2871,8 @@ class _DarmaHomeState extends State<DarmaHome> {
                           decoration: InputDecoration(
                             labelText: 'شخص',
                             helperText: selected == 'income'
-                                ? 'دریافت از شخص، بدهی ما به او را افزایش می‌دهد.'
-                                : 'پرداخت به شخص، طلب ما از او را افزایش می‌دهد.',
+                                ? 'قرض گرفتن از این شخص ثبت می‌شود.'
+                                : 'قرض دادن به این شخص ثبت می‌شود.',
                             border: const OutlineInputBorder(),
                           ),
                           items: people
@@ -2908,17 +2915,6 @@ class _DarmaHomeState extends State<DarmaHome> {
                           },
                         ),
                       ],
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: title,
-                        decoration: InputDecoration(
-                            labelText: entryMode == 'person'
-                                ? 'شرح یا یادداشت (اختیاری)'
-                                : 'شرح تراکنش (اختیاری)',
-                            border: const OutlineInputBorder()),
-                        validator: (_) => null,
-                      ),
-                      const SizedBox(height: 12),
                       AmountCalculatorField(
                         controller: amount,
                         label: 'مبلغ به ریال',
@@ -2938,6 +2934,17 @@ class _DarmaHomeState extends State<DarmaHome> {
                           },
                         ),
                       ],
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: title,
+                        decoration: InputDecoration(
+                          labelText: entryMode == 'person'
+                              ? 'شرح یا یادداشت (اختیاری)'
+                              : 'شرح تراکنش (اختیاری)',
+                          border: const OutlineInputBorder(),
+                        ),
+                        validator: (_) => null,
+                      ),
                       const SizedBox(height: 18),
                       FilledButton(
                         onPressed: isSaving

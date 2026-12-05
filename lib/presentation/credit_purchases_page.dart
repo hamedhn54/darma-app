@@ -651,9 +651,11 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
     DateTime purchased =
         DateTime.tryParse(item?['purchased_at']?.toString() ?? '') ??
             DateTime.now();
+    var periodInterval = parseLocalizedInteger(interval.text);
     DateTime firstDue =
         DateTime.tryParse(item?['first_due_date']?.toString() ?? '') ??
-            DateTime.now().add(const Duration(days: 30));
+            _firstDueDate(purchased, period, periodInterval);
+    var firstDueManuallySet = item != null;
     final existingPlan = item == null
         ? <Map<String, Object?>>[]
         : (await _db.getCreditPurchaseInstallments(
@@ -664,7 +666,6 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                 })
             .toList();
     var planCount = parseLocalizedInteger(count.text);
-    var periodInterval = parseLocalizedInteger(interval.text);
     List<int> planAmounts = existingPlan.isNotEmpty
         ? existingPlan.map((e) => (e['amount'] as num).toInt()).toList()
         : _equalPlan(parseLocalizedInteger(amount.text), planCount);
@@ -784,6 +785,10 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                                 if (v != null) {
                                   setS(() {
                                     period = v;
+                                    if (!firstDueManuallySet) {
+                                      firstDue = _firstDueDate(
+                                          purchased, period, periodInterval);
+                                    }
                                     planDates = _planDates(
                                         firstDue, planCount, period, periodInterval);
                                   });
@@ -806,18 +811,31 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                                     final parsed = parseLocalizedInteger(value);
                                     if (parsed >= 1 && parsed <= 365) {
                                       periodInterval = parsed;
+                                      if (!firstDueManuallySet) {
+                                        firstDue = _firstDueDate(
+                                            purchased, period, periodInterval);
+                                      }
                                       planDates = _planDates(
                                           firstDue, planCount, period, periodInterval);
                                     }
                                   })),
                           _dateTile('تاریخ خرید', purchased, s,
-                              (d) => setS(() => purchased = d)),
+                              (d) => setS(() {
+                                    purchased = d;
+                                    if (!firstDueManuallySet) {
+                                      firstDue = _firstDueDate(
+                                          purchased, period, periodInterval);
+                                      planDates = _planDates(
+                                          firstDue, planCount, period, periodInterval);
+                                    }
+                                  })),
                           _dateTile(
                               'اولین سررسید',
                               firstDue,
                               s,
                               (d) => setS(() {
                                     firstDue = d;
+                                    firstDueManuallySet = true;
                                     planDates = _planDates(
                                         d, planCount, period, periodInterval);
                                   })),
@@ -1005,6 +1023,29 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
         controller.dispose();
       }
     }
+  }
+
+  DateTime _firstDueDate(DateTime purchased, String period, int interval) {
+    final safeInterval = interval.clamp(1, 365);
+    if (period == 'daily') {
+      return purchased.add(Duration(days: safeInterval));
+    }
+    final monthIndex =
+        purchased.year * 12 + purchased.month - 1 + safeInterval;
+    final year = monthIndex ~/ 12;
+    final month = monthIndex % 12 + 1;
+    final nextMonth = month == 12
+        ? DateTime(year + 1, 1, 1)
+        : DateTime(year, month + 1, 1);
+    final lastDay = nextMonth.subtract(const Duration(days: 1)).day;
+    return DateTime(
+      year,
+      month,
+      purchased.day > lastDay ? lastDay : purchased.day,
+      purchased.hour,
+      purchased.minute,
+      purchased.second,
+    );
   }
 
   List<int> _equalPlan(int total, int count) {
