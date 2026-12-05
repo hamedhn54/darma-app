@@ -62,12 +62,13 @@ class DarmaDatabase {
     final path = _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
     _db = await openDatabase(
       path,
-      version: 24,
+      version: 25,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: (db, version) async {
         await _createSchema(db);
+        await _createFinancePerformanceIndexes(db);
         await _createFinancialGoalsSchema(db);
         await _createFinancialPlanningV2Schema(db);
         await _createFinancialGoalMovementTriggers(db);
@@ -310,9 +311,25 @@ class DarmaDatabase {
               AND TRIM(bank_name) <> ''
           """);
         }
+        if (oldVersion < 25) await _createFinancePerformanceIndexes(db);
       },
     );
     return _db!;
+  }
+
+  Future<void> _createFinancePerformanceIndexes(DatabaseExecutor db) async {
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_loan_installments_loan_status_due ON loan_installments(loan_id, status, due_date)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_loan_installments_status_due_loan ON loan_installments(status, due_date, loan_id)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_credit_installments_purchase_paid ON credit_purchase_installments(purchase_id, paid_amount, amount)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_credit_installments_status_due_purchase ON credit_purchase_installments(status, due_date, purchase_id)',
+    );
   }
 
   Future<void> _createFinancialYearSchema(DatabaseExecutor db) async {
@@ -3314,14 +3331,26 @@ class DarmaDatabase {
     final db = await database;
     return db.rawQuery('''
       SELECT l.*,
-      COALESCE((SELECT SUM(i.principal_due-i.paid_principal+i.interest_due-i.paid_interest) FROM loan_installments i WHERE i.loan_id=l.id),0) AS remaining_amount,
-      COALESCE((SELECT SUM(i.principal_due-i.paid_principal) FROM loan_installments i WHERE i.loan_id=l.id),0) AS remaining_principal,
-      COALESCE((SELECT SUM(i.interest_due-i.paid_interest) FROM loan_installments i WHERE i.loan_id=l.id),0) AS remaining_interest,
-      (SELECT COUNT(*) FROM loan_installments i WHERE i.loan_id=l.id AND i.status='paid') AS paid_installment_count,
-      (SELECT COUNT(*) FROM loan_installments i WHERE i.loan_id=l.id AND i.status!='paid') AS remaining_installments,
-      (SELECT MAX(i.due_date) FROM loan_installments i WHERE i.loan_id=l.id) AS final_due_date,
-      (SELECT MIN(i.due_date) FROM loan_installments i WHERE i.loan_id=l.id AND i.status!='paid') AS next_due_date
-      FROM loans l WHERE (?=1 OR l.status='active') ORDER BY l.status,l.first_due_date
+        COALESCE(a.remaining_amount, 0) AS remaining_amount,
+        COALESCE(a.remaining_principal, 0) AS remaining_principal,
+        COALESCE(a.remaining_interest, 0) AS remaining_interest,
+        COALESCE(a.paid_installment_count, 0) AS paid_installment_count,
+        COALESCE(a.remaining_installments, 0) AS remaining_installments,
+        a.final_due_date, a.next_due_date
+      FROM loans l
+      LEFT JOIN (
+        SELECT loan_id,
+          SUM(principal_due-paid_principal+interest_due-paid_interest) AS remaining_amount,
+          SUM(principal_due-paid_principal) AS remaining_principal,
+          SUM(interest_due-paid_interest) AS remaining_interest,
+          SUM(CASE WHEN status='paid' THEN 1 ELSE 0 END) AS paid_installment_count,
+          SUM(CASE WHEN status!='paid' THEN 1 ELSE 0 END) AS remaining_installments,
+          MAX(due_date) AS final_due_date,
+          MIN(CASE WHEN status!='paid' THEN due_date END) AS next_due_date
+        FROM loan_installments GROUP BY loan_id
+      ) a ON a.loan_id=l.id
+      WHERE (?=1 OR l.status='active')
+      ORDER BY l.status,l.first_due_date
     ''', [includeClosed ? 1 : 0]);
   }
 
@@ -3457,23 +3486,55 @@ class DarmaDatabase {
   Future<List<Map<String, Object?>>> getLoanInstallmentsOverview(
       {String status = 'all', int? loanId}) async {
     final db = await database;
-    final rows = await db.rawQuery('''
-      SELECT i.*,l.id AS loan_id,l.title AS loan_title,
-      i.principal_due-i.paid_principal AS remaining_principal,
-      i.interest_due-i.paid_interest AS remaining_interest,
-      i.principal_due-i.paid_principal+i.interest_due-i.paid_interest AS remaining_amount
+    final where = <String>["l.status='active'"];
+    final args = <Object?>[];
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final tomorrow = today.add(const Duration(days: 1));
+    final dueSoonEnd = today.add(const Duration(days: 8));
+    switch (status) {
+      case 'all':
+        where.add("i.status!='paid'");
+        break;
+      case 'partial':
+        where.add("i.status='partial'");
+        break;
+      case 'due':
+        where.add("i.status!='paid'");
+        where.add('i.due_date >= ? AND i.due_date < ?');
+        args..add(today.toIso8601String())..add(tomorrow.toIso8601String());
+        break;
+      case 'overdue':
+        where.add("i.status!='paid'");
+        where.add('i.due_date < ?');
+        args.add(today.toIso8601String());
+        break;
+      case 'upcoming':
+        where.add("i.status!='paid'");
+        where.add('i.due_date >= ?');
+        args.add(tomorrow.toIso8601String());
+        break;
+      case 'due_soon':
+        where.add("i.status!='paid'");
+        where.add('i.due_date >= ? AND i.due_date < ?');
+        args..add(today.toIso8601String())..add(dueSoonEnd.toIso8601String());
+        break;
+      default:
+        throw ArgumentError.value(status, 'status', 'فیلتر اقساط نامعتبر است');
+    }
+    if (loanId != null) {
+      where.add('l.id = ?');
+      args.add(loanId);
+    }
+    return db.rawQuery('''
+      SELECT i.*, l.id AS loan_id, l.title AS loan_title,
+        i.principal_due-i.paid_principal AS remaining_principal,
+        i.interest_due-i.paid_interest AS remaining_interest,
+        i.principal_due-i.paid_principal+i.interest_due-i.paid_interest AS remaining_amount
       FROM loan_installments i JOIN loans l ON l.id=i.loan_id
-      WHERE l.status='active' AND (
-        (?='all' AND i.status!='paid')
-        OR (?='partial' AND i.status='partial')
-        OR (?='due' AND i.status!='paid' AND date(i.due_date)=date('now','localtime'))
-        OR (?='overdue' AND i.status!='paid' AND date(i.due_date)<date('now','localtime'))
-        OR (?='upcoming' AND i.status!='paid' AND date(i.due_date)>date('now','localtime'))
-        OR (?='due_soon' AND i.status!='paid' AND date(i.due_date)>=date('now','localtime') AND date(i.due_date)<=date('now','localtime','+7 days'))
-      )
-      AND (? IS NULL OR l.id=?) ORDER BY i.due_date,l.title,i.installment_no
-    ''', [status, status, status, status, status, status, loanId, loanId]);
-    return rows;
+      WHERE ${where.join(' AND ')}
+      ORDER BY i.due_date,l.title,i.installment_no
+    ''', args);
   }
 
   Future<int> payLoanInstallment(
@@ -4157,28 +4218,60 @@ class DarmaDatabase {
   Future<List<Map<String, Object?>>> getCreditPurchases(
       {String status = 'all', int? platformId}) async {
     final db = await database;
-    return db.rawQuery(
-        '''SELECT c.*,p.name AS platform_name,p.liability_account_id,
-      COALESCE((SELECT SUM(i.paid_amount) FROM credit_purchase_installments i WHERE i.purchase_id=c.id),0) AS paid_amount,
-      COALESCE((SELECT SUM(i.amount-i.paid_amount) FROM credit_purchase_installments i WHERE i.purchase_id=c.id),0) AS remaining_amount,
-      (SELECT COUNT(*) FROM credit_purchase_installments i WHERE i.purchase_id=c.id AND i.paid_amount<i.amount) AS remaining_installments
+    final where = <String>[];
+    final args = <Object?>[];
+    if (status != 'all') {
+      where.add('c.status = ?');
+      args.add(status);
+    }
+    if (platformId != null) {
+      where.add('c.platform_id = ?');
+      args.add(platformId);
+    }
+    return db.rawQuery('''
+      SELECT c.*,p.name AS platform_name,p.liability_account_id,
+        COALESCE(a.paid_amount,0) AS paid_amount,
+        COALESCE(a.remaining_amount,0) AS remaining_amount,
+        COALESCE(a.remaining_installments,0) AS remaining_installments
       FROM credit_purchases c JOIN credit_platforms p ON p.id=c.platform_id
-      WHERE (?='all' OR c.status=?) AND (? IS NULL OR c.platform_id=?)
-      ORDER BY c.purchased_at DESC,c.id DESC''',
-        [status, status, platformId, platformId]);
+      LEFT JOIN (
+        SELECT purchase_id,SUM(paid_amount) AS paid_amount,
+          SUM(amount-paid_amount) AS remaining_amount,
+          SUM(CASE WHEN paid_amount<amount THEN 1 ELSE 0 END) AS remaining_installments
+        FROM credit_purchase_installments GROUP BY purchase_id
+      ) a ON a.purchase_id=c.id
+      ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}
+      ORDER BY c.purchased_at DESC,c.id DESC
+    ''', args);
   }
 
   Future<List<Map<String, Object?>>> getCreditPurchaseInstallments(
       {String status = 'all', int? purchaseId, int? platformId}) async {
     final db = await database;
-    return db.rawQuery(
-        '''SELECT i.*,c.title AS purchase_title,c.platform_id,p.name AS platform_name,
-      c.purchase_amount,c.status AS purchase_status,(i.amount-i.paid_amount) AS remaining_amount
-      FROM credit_purchase_installments i JOIN credit_purchases c ON c.id=i.purchase_id
+    final where = <String>[];
+    final args = <Object?>[];
+    if (status != 'all') {
+      where.add('i.status = ?');
+      args.add(status);
+    }
+    if (purchaseId != null) {
+      where.add('c.id = ?');
+      args.add(purchaseId);
+    }
+    if (platformId != null) {
+      where.add('c.platform_id = ?');
+      args.add(platformId);
+    }
+    return db.rawQuery('''
+      SELECT i.*,c.title AS purchase_title,c.platform_id,p.name AS platform_name,
+        c.purchase_amount,c.status AS purchase_status,
+        (i.amount-i.paid_amount) AS remaining_amount
+      FROM credit_purchase_installments i
+      JOIN credit_purchases c ON c.id=i.purchase_id
       JOIN credit_platforms p ON p.id=c.platform_id
-      WHERE (?='all' OR i.status=?) AND (? IS NULL OR c.id=?) AND (? IS NULL OR c.platform_id=?)
-      ORDER BY i.due_date,p.name,c.title,i.installment_no''',
-        [status, status, purchaseId, purchaseId, platformId, platformId]);
+      ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}
+      ORDER BY i.due_date,p.name,c.title,i.installment_no
+    ''', args);
   }
 
   Future<int> payCreditPurchase({
