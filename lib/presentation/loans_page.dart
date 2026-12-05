@@ -1242,16 +1242,42 @@ class _LoansPageState extends State<LoansPage> {
                             const InputDecoration(labelText: 'عنوان وام')),
                     AmountCalculatorField(
                         controller: principal,
-                        label: 'اصل وام (ریال)'),
+                        label: 'اصل وام (ریال)',
+                        onChanged: (_) => set(() {})),
                     AmountCalculatorField(
                         controller: totalPayable,
-                        label: 'مبلغ قابل پرداخت (اصل و سود، ریال)'),
+                        label: 'مبلغ قابل پرداخت (اصل و سود، ریال)',
+                        onChanged: (_) => set(() {})),
+                    Builder(builder: (_) {
+                      final principalValue = parseLocalizedInteger(principal.text);
+                      final payable = parseLocalizedInteger(totalPayable.text);
+                      final countValue = parseLocalizedInteger(count.text);
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'سود کل محاسبه‌شده: ' +
+                                money((payable - principalValue).clamp(0, 1 << 62)) +
+                                ' ریال',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                          ),
+                          if (countValue > 0 && payable >= principalValue)
+                            Text(
+                              'مبلغ هر قسط عادی: ' +
+                                  money(payable ~/ countValue) +
+                                  ' ریال؛ باقیمانده در قسط آخر اعمال می‌شود.',
+                              style: const TextStyle(fontSize: 11, color: Colors.grey),
+                            ),
+                        ],
+                      );
+                    }),
                     DarmaNumericField(
                         controller: count,
                         keyboardType: TextInputType.number,
                         inputFormatters: [PersianAmountInputFormatter()],
                         decoration:
-                            const InputDecoration(labelText: 'تعداد اقساط')),
+                            const InputDecoration(labelText: 'تعداد اقساط'),
+                        onChanged: (_) => set(() {})),
                     DarmaNumericField(
                         controller: paid,
                         keyboardType: TextInputType.number,
