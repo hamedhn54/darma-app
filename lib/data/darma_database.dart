@@ -4081,6 +4081,20 @@ class DarmaDatabase {
         throw StateError('برای خرید، حساب تفصیلی هزینه را انتخاب کنید');
       }
       final platform = platforms.first;
+      final creditLimit = (platform['credit_limit'] as num?)?.toInt() ?? 0;
+      if (creditLimit > 0) {
+        final outstanding = Sqflite.firstIntValue(await txn.rawQuery('''
+          SELECT COALESCE(SUM(i.amount - i.paid_amount), 0)
+          FROM credit_purchase_installments i
+          JOIN credit_purchases c ON c.id = i.purchase_id
+          WHERE c.platform_id = ?
+        ''', [platformId])) ?? 0;
+        if (purchaseAmount > creditLimit - outstanding) {
+          throw StateError(
+            'مبلغ خرید از اعتبار قابل استفاده این پلتفرم بیشتر است. اعتبار قابل استفاده: ${(creditLimit - outstanding).clamp(0, creditLimit)} ریال',
+          );
+        }
+      }
       final date = purchasedAt.toIso8601String();
       final txId = await txn.insert('journal_transactions', {
         'title': 'خرید اعتباری: $name',
