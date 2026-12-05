@@ -1159,6 +1159,7 @@ class _LoansPageState extends State<LoansPage> {
           feeAmount: parseLocalizedInteger(fee.text),
           interestDiscountAmount: parseLocalizedInteger(discount.text),
           paidAt: paidAt);
+      await LoanNotificationService.instance.syncAllReminders();
       await refresh();
       message('وام به‌طور کامل تسویه شد');
     } catch (e) {
@@ -1410,6 +1411,7 @@ class _LoansPageState extends State<LoansPage> {
                                   parseLocalizedInteger(paid.text),
                               lastPaymentDate: last,
                             );
+                            await LoanNotificationService.instance.syncAllReminders();
                             if (d.mounted) Navigator.pop(d, true);
                           } catch (e) {
                             if (!c.mounted) return;
@@ -1575,6 +1577,7 @@ class _LoansPageState extends State<LoansPage> {
         feeAmount: payment.feeAmount,
         paidAt: payment.paidAt,
       );
+      await LoanNotificationService.instance.syncAllReminders();
       for (final file in files) {
         final path = await _persistAttachment(file);
         if (path != null) {
