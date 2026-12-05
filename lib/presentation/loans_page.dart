@@ -312,6 +312,7 @@ class _LoansPageState extends State<LoansPage> {
         periodIntervalController = TextEditingController(text: '1');
     String kind = 'current', period = 'monthly';
     int step = 0;
+    bool submitting = false;
     DateTime received = DateTime.now();
     DateTime first = _firstLoanDueDate(received, period, 1);
     bool firstDueManuallySet = false;
@@ -345,14 +346,15 @@ class _LoansPageState extends State<LoansPage> {
           'فهرست حساب‌های دریافت‌کننده بارگذاری نشد؛ فرم باز می‌شود، اما برای ثبت وام جدید باید حساب نقدی یا بانکی در دسترس باشد.');
     }
     if (!mounted) return;
-    final ok = await showDialog<bool>(
-        context: context,
+    final ok = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
         builder: (d) => StatefulBuilder(
-            builder: (c, set) => AlertDialog(
-                    title: const Text('ثبت وام'),
-                    content: SingleChildScrollView(
-                        child:
-                            Column(mainAxisSize: MainAxisSize.min, children: [
+          builder: (c, set) => Scaffold(
+            appBar: AppBar(title: const Text('ثبت وام جدید')),
+            body: SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
                       Card(
                         elevation: 0,
                         color: Theme.of(c).colorScheme.surfaceContainerHighest,
@@ -613,15 +615,22 @@ class _LoansPageState extends State<LoansPage> {
                       const Text(
                           'سود کل = مبلغ قابل پرداخت − اصل وام. مبلغ هر قسط بر اساس تعداد اقساط محاسبه می‌شود و باقیمانده در قسط آخر منظور خواهد شد.',
                           style: TextStyle(fontSize: 10, color: Colors.grey))
-                    ])),
-                    actions: [
+                ]),
+              ),
+            ),
+            bottomNavigationBar: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
                       TextButton(
                           onPressed: step == 0
                               ? () => Navigator.pop(d, false)
                               : () => set(() => step--),
                           child: Text(step == 0 ? 'انصراف' : 'مرحله قبل')),
                       FilledButton(
-                          onPressed: step < 2
+                          onPressed: submitting ? null : step < 2
                               ? () {
                                   if (step == 0 && title.text.trim().isEmpty) {
                                     ScaffoldMessenger.of(c).showSnackBar(
@@ -657,6 +666,7 @@ class _LoansPageState extends State<LoansPage> {
                               : kind == 'current' && cash == null
                                   ? null
                                   : () async {
+                                  set(() => submitting = true);
                                   try {
                                     final loanId = await DarmaDatabase
                                         .instance
@@ -720,12 +730,20 @@ class _LoansPageState extends State<LoansPage> {
                                     if (d.mounted) Navigator.pop(d, true);
                                   } catch (e) {
                                     if (!c.mounted) return;
+                                    set(() => submitting = false);
                                     ScaffoldMessenger.of(c).showSnackBar(
                                         SnackBar(content: Text(e.toString())));
                                   }
                                 },
                           child: Text(step == 2 ? 'ثبت نهایی وام' : 'ادامه'))
-                    ])));
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
     title.dispose();
     p.dispose();
     totalPayable.dispose();
