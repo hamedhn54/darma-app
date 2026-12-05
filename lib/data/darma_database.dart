@@ -3492,6 +3492,12 @@ class DarmaDatabase {
     final today = DateTime(now.year, now.month, now.day);
     final tomorrow = today.add(const Duration(days: 1));
     final dueSoonEnd = today.add(const Duration(days: 8));
+    // Date-only boundaries preserve SQLite date() semantics for both legacy
+    // YYYY-MM-DD values and current ISO timestamps, while keeping the column
+    // sargable (no date() wrapper around due_date).
+    final todayKey = today.toIso8601String().substring(0, 10);
+    final tomorrowKey = tomorrow.toIso8601String().substring(0, 10);
+    final dueSoonEndKey = dueSoonEnd.toIso8601String().substring(0, 10);
     switch (status) {
       case 'all':
         where.add("i.status!='paid'");
@@ -3502,22 +3508,22 @@ class DarmaDatabase {
       case 'due':
         where.add("i.status!='paid'");
         where.add('i.due_date >= ? AND i.due_date < ?');
-        args..add(today.toIso8601String())..add(tomorrow.toIso8601String());
+        args..add(todayKey)..add(tomorrowKey);
         break;
       case 'overdue':
         where.add("i.status!='paid'");
         where.add('i.due_date < ?');
-        args.add(today.toIso8601String());
+        args.add(todayKey);
         break;
       case 'upcoming':
         where.add("i.status!='paid'");
         where.add('i.due_date >= ?');
-        args.add(tomorrow.toIso8601String());
+        args.add(tomorrowKey);
         break;
       case 'due_soon':
         where.add("i.status!='paid'");
         where.add('i.due_date >= ? AND i.due_date < ?');
-        args..add(today.toIso8601String())..add(dueSoonEnd.toIso8601String());
+        args..add(todayKey)..add(dueSoonEndKey);
         break;
       default:
         throw ArgumentError.value(status, 'status', 'فیلتر اقساط نامعتبر است');
