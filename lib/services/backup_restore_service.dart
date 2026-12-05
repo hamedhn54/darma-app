@@ -20,7 +20,7 @@ class BackupArchiveData {
 
 class BackupArchiveCodec {
   static const formatVersion = 1;
-  static const databaseVersion = 21;
+  static const databaseVersion = DarmaDatabase.currentVersion;
   static const _manifestPath = 'manifest.json';
 
   static Uint8List encode(Map<String, Uint8List> files) {
