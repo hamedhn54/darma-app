@@ -590,8 +590,9 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                             child: const Text('ذخیره')),
                       ]),
                 )));
-    name.dispose();
+    final platformName = name.text.trim();
     final parsedCreditLimit = parseLocalizedInteger(creditLimit.text);
+    name.dispose();
     creditLimit.dispose();
     if (save != true) return;
     if (parsedCreditLimit <= 0) {
@@ -601,11 +602,11 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
     try {
       if (item == null) {
         await _db.createCreditPlatform(
-            name: name.text, initialCreditLimit: parsedCreditLimit);
+            name: platformName, initialCreditLimit: parsedCreditLimit);
       } else {
         await _db.updateCreditPlatform(
             platformId: item['id'] as int,
-            name: name.text,
+            name: platformName,
             isActive: active,
             creditLimit: parsedCreditLimit);
       }
