@@ -4596,6 +4596,19 @@ class DarmaDatabase {
       final platform = await txn.query('credit_platforms',
           where: 'id=?', whereArgs: [platformId], limit: 1);
       if (platform.isEmpty) throw StateError('پلتفرم خرید پیدا نشد');
+      final creditLimit =
+          (platform.first['credit_limit'] as num?)?.toInt() ?? 0;
+      if (creditLimit > 0) {
+        final outstandingOther = Sqflite.firstIntValue(await txn.rawQuery('''
+          SELECT COALESCE(SUM(i.amount - i.paid_amount), 0)
+          FROM credit_purchase_installments i
+          JOIN credit_purchases c ON c.id = i.purchase_id
+          WHERE c.platform_id = ? AND c.id <> ?
+        ''', [platformId, purchaseId])) ?? 0;
+        if (purchaseAmount > creditLimit - outstandingOther) {
+          throw StateError('مبلغ خرید از اعتبار قابل استفاده این پلتفرم بیشتر است.');
+        }
+      }
       final txId = purchase['transaction_id'] as int;
       await txn.update(
           'journal_transactions',
