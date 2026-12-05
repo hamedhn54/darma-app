@@ -450,4 +450,60 @@ void main() {
         (await db.getAccountSummaries()).singleWhere((a) => a['id'] == bankId);
     expect(bank['balance'], 970000);
   });
+
+  test('platform credit limit decreases with purchases, is restored by payments, and can be increased', () async {
+    final platformId = await db.createCreditPlatform(
+      name: 'سقف اعتبار آزمایشی',
+      initialCreditLimit: 150000,
+    );
+    final purchaseId = await db.createCreditPurchase(
+      platformId: platformId,
+      title: 'خرید در محدوده اعتبار',
+      purchaseAmount: 100000,
+      categoryAccountId: expenseId,
+      installmentCount: 2,
+      period: 'monthly',
+      purchasedAt: DateTime(2026, 1, 1),
+      firstDueDate: DateTime(2026, 2, 1),
+    );
+    var platform = (await db.getCreditPlatforms()).single;
+    expect(platform['credit_limit'], 150000);
+    expect(platform['remaining_amount'], 100000);
+    expect(platform['available_credit'], 50000);
+
+    await expectLater(
+      db.createCreditPurchase(
+        platformId: platformId,
+        title: 'خرید بیشتر از اعتبار',
+        purchaseAmount: 60000,
+        categoryAccountId: expenseId,
+        installmentCount: 2,
+        period: 'monthly',
+        purchasedAt: DateTime(2026, 1, 2),
+        firstDueDate: DateTime(2026, 2, 2),
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    await db.payCreditPurchase(
+      purchaseId: purchaseId,
+      amount: 50000,
+      financialAccountId: bankId,
+      paidAt: DateTime(2026, 2, 2),
+    );
+    platform = (await db.getCreditPlatforms()).single;
+    expect(platform['remaining_amount'], 50000);
+    expect(platform['available_credit'], 100000);
+
+    await db.updateCreditPlatform(
+      platformId: platformId,
+      name: 'سقف اعتبار آزمایشی',
+      isActive: true,
+      creditLimit: 200000,
+    );
+    platform = (await db.getCreditPlatforms()).single;
+    expect(platform['credit_limit'], 200000);
+    expect(platform['available_credit'], 150000);
+  });
+
 }
