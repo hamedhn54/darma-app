@@ -43,17 +43,6 @@ class _LoansPageState extends State<LoansPage> {
     return '${fa(j.year.toString())}/${fa(j.month.toString().padLeft(2, '0'))}/${fa(j.day.toString().padLeft(2, '0'))}';
   }
 
-  DateTime _nextJalaliMonthDate(DateTime value) {
-    final j = Jalali.fromDateTime(value);
-    var year = j.year, month = j.month + 1;
-    if (month > 12) {
-      month = 1;
-      year++;
-    }
-    final day = j.day.clamp(1, Jalali(year, month, 1).monthLength).toInt();
-    return Jalali(year, month, day).toDateTime();
-  }
-
   DateTime _firstLoanDueDate(DateTime received, String period, int interval) {
     if (period == 'daily') return received.add(Duration(days: interval));
     final j = Jalali.fromDateTime(received);
