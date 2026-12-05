@@ -62,7 +62,7 @@ class DarmaDatabase {
     final path = _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
     _db = await openDatabase(
       path,
-      version: 23,
+      version: 24,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -290,6 +290,25 @@ class DarmaDatabase {
               'ALTER TABLE credit_purchases ADD COLUMN period_interval INTEGER NOT NULL DEFAULT 1 CHECK(period_interval > 0)',
             );
           }
+        }
+        if (oldVersion < 24) {
+          final platformColumns =
+              await db.rawQuery('PRAGMA table_info(credit_platforms)');
+          final platformColumnNames =
+              platformColumns.map((column) => column['name'] as String).toSet();
+          if (!platformColumnNames.contains('credit_limit')) {
+            await db.execute(
+              'ALTER TABLE credit_platforms ADD COLUMN credit_limit INTEGER NOT NULL DEFAULT 0 CHECK(credit_limit >= 0)',
+            );
+          }
+          // The bank name becomes the canonical display name for existing bank accounts.
+          await db.execute("""
+            UPDATE accounts
+            SET name = TRIM(bank_name)
+            WHERE account_kind = 'bank'
+              AND bank_name IS NOT NULL
+              AND TRIM(bank_name) <> ''
+          """);
         }
       },
     );
@@ -861,7 +880,7 @@ class DarmaDatabase {
 
   Future<void> _createCreditPurchaseSchema(DatabaseExecutor db) async {
     await db.execute(
-        '''CREATE TABLE credit_platforms (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL COLLATE NOCASE UNIQUE, liability_account_id INTEGER NOT NULL UNIQUE, is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, FOREIGN KEY(liability_account_id) REFERENCES accounts(id) ON DELETE RESTRICT)''');
+        '''CREATE TABLE credit_platforms (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL COLLATE NOCASE UNIQUE, liability_account_id INTEGER NOT NULL UNIQUE, credit_limit INTEGER NOT NULL DEFAULT 0 CHECK(credit_limit >= 0), is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, FOREIGN KEY(liability_account_id) REFERENCES accounts(id) ON DELETE RESTRICT)''');
     await db.execute(
         '''CREATE TABLE credit_purchases (id INTEGER PRIMARY KEY AUTOINCREMENT, platform_id INTEGER NOT NULL, title TEXT NOT NULL, purchase_amount INTEGER NOT NULL CHECK(purchase_amount > 0), category_account_id INTEGER NOT NULL, installment_count INTEGER NOT NULL CHECK(installment_count > 0), period TEXT NOT NULL CHECK(period IN ('monthly','weekly')), period_interval INTEGER NOT NULL DEFAULT 1 CHECK(period_interval > 0), first_due_date TEXT NOT NULL, purchased_at TEXT NOT NULL, transaction_id INTEGER NOT NULL UNIQUE, status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, FOREIGN KEY(platform_id) REFERENCES credit_platforms(id) ON DELETE RESTRICT, FOREIGN KEY(category_account_id) REFERENCES accounts(id) ON DELETE RESTRICT, FOREIGN KEY(transaction_id) REFERENCES journal_transactions(id) ON DELETE RESTRICT)''');
     await db.execute(
@@ -3867,9 +3886,10 @@ class DarmaDatabase {
     await db.delete('accounts', where: 'id = ?', whereArgs: [id]);
   }
 
-  Future<int> createCreditPlatform({required String name}) async {
+  Future<int> createCreditPlatform({required String name, int initialCreditLimit = 0}) async {
     final normalized = name.trim();
     if (normalized.isEmpty) throw ArgumentError('نام پلتفرم الزامی است');
+    if (initialCreditLimit < 0) throw ArgumentError('اعتبار اولیه نمی‌تواند منفی باشد');
     final db = await database;
     return db.transaction((txn) async {
       final duplicate = Sqflite.firstIntValue(await txn.rawQuery(
@@ -3900,6 +3920,7 @@ class DarmaDatabase {
       return txn.insert('credit_platforms', {
         'name': normalized,
         'liability_account_id': accountId,
+        'credit_limit': initialCreditLimit,
         'is_active': 1,
         'created_at': now,
         'updated_at': now
@@ -3911,8 +3932,9 @@ class DarmaDatabase {
       {bool activeOnly = false}) async {
     final db = await database;
     final where = activeOnly ? 'WHERE p.is_active=1' : '';
-    return db.rawQuery('''SELECT p.id,p.name,p.is_active,p.liability_account_id,
+    return db.rawQuery('''SELECT p.id,p.name,p.is_active,p.liability_account_id,p.credit_limit,
       COALESCE((SELECT SUM(i.amount-i.paid_amount) FROM credit_purchase_installments i JOIN credit_purchases c ON c.id=i.purchase_id WHERE c.platform_id=p.id),0) AS remaining_amount,
+      CASE WHEN p.credit_limit <= 0 THEN NULL ELSE p.credit_limit - COALESCE((SELECT SUM(i.amount-i.paid_amount) FROM credit_purchase_installments i JOIN credit_purchases c ON c.id=i.purchase_id WHERE c.platform_id=p.id),0) END AS available_credit,
       (SELECT COUNT(*) FROM credit_purchases c WHERE c.platform_id=p.id AND c.status!='settled') AS open_purchase_count
       FROM credit_platforms p $where ORDER BY p.is_active DESC,p.name COLLATE NOCASE''');
   }
@@ -3920,7 +3942,8 @@ class DarmaDatabase {
   Future<void> updateCreditPlatform(
       {required int platformId,
       required String name,
-      required bool isActive}) async {
+      required bool isActive,
+      int? creditLimit}) async {
     final normalized = name.trim();
     if (normalized.isEmpty) throw ArgumentError('نام پلتفرم الزامی است');
     final db = await database;
@@ -3935,11 +3958,15 @@ class DarmaDatabase {
       if (duplicate > 0) {
         throw StateError('نام این پلتفرم قبلاً استفاده شده است');
       }
+      if (creditLimit != null && creditLimit < 0) {
+        throw ArgumentError('سقف اعتبار نمی‌تواند منفی باشد');
+      }
       final now = DateTime.now().toIso8601String();
       await txn.update(
           'credit_platforms',
           {
             'name': normalized,
+            if (creditLimit != null) 'credit_limit': creditLimit,
             'is_active': isActive ? 1 : 0,
             'updated_at': now
           },
