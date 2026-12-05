@@ -43,7 +43,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
       if (!mounted) return;
       setState(() {
         _summary = v[0] as Map<String, Object?>;
-        _purchases = (v[1] as List).cast<Map<String, Object?>>()
+        _purchases = (v[1] as List).cast<Map<String, Object?>>().toList()
           ..sort((a, b) {
             final ad = DateTime.tryParse(a['purchased_at']?.toString() ?? '') ??
                 DateTime(1970);
