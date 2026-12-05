@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'presentation/widgets/darma_formatters.dart';
@@ -20,15 +21,8 @@ import 'presentation/backup_restore_page.dart';
 import 'presentation/bank_sms_inbox_page.dart';
 import 'services/loan_notification_service.dart';
 
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  await DarmaDatabase.instance.database;
-  try {
-    await LoanNotificationService.instance.initialize();
-    await LoanNotificationService.instance.syncAllReminders();
-  } catch (_) {
-    // A reminder subsystem failure must not prevent access to financial data.
-  }
   runApp(const DarmaApp());
 }
 
@@ -76,6 +70,19 @@ class DarmaApp extends StatefulWidget {
 
 class _DarmaAppState extends State<DarmaApp> {
   String _theme = 'Executive Dark';
+  late final Future<void> _databaseReady = _prepareDatabase();
+
+  Future<void> _prepareDatabase() async {
+    await DarmaDatabase.instance.database;
+    unawaited(Future<void>(() async {
+      try {
+        await LoanNotificationService.instance.initialize();
+        await LoanNotificationService.instance.syncAllReminders();
+      } catch (_) {
+        // Reminder failures must not block access to financial data.
+      }
+    }));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -189,12 +196,148 @@ class _DarmaAppState extends State<DarmaApp> {
           ),
         ),
       ),
-      home: DarmaHome(
-        themeName: _theme,
-        onThemeChanged: (v) => setState(() => _theme = v),
+      home: FutureBuilder<void>(
+        future: _databaseReady,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const DarmaStartupScreen();
+          }
+          if (snapshot.hasError) {
+            return DarmaStartupError(onRetry: () {
+              setState(() {});
+            });
+          }
+          return DarmaHome(
+            themeName: _theme,
+            onThemeChanged: (v) => setState(() => _theme = v),
+          );
+        },
       ),
     );
   }
+}
+
+class DarmaStartupScreen extends StatefulWidget {
+  const DarmaStartupScreen({super.key});
+
+  @override
+  State<DarmaStartupScreen> createState() => _DarmaStartupScreenState();
+}
+
+class _DarmaStartupScreenState extends State<DarmaStartupScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1250),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: const Color(0xFF0A1220),
+        body: Center(
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, child) => Opacity(
+              opacity: .78 + (_controller.value * .22),
+              child: Transform.scale(
+                scale: .96 + (_controller.value * .04),
+                child: child,
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 82,
+                  height: 82,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(25),
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFFD6B36A), Color(0xFF35B7B0)],
+                      begin: Alignment.topRight,
+                      end: Alignment.bottomLeft,
+                    ),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x4435B7B0),
+                        blurRadius: 28,
+                        spreadRadius: 2,
+                      ),
+                    ],
+                  ),
+                  child: const Text(
+                    'D',
+                    style: TextStyle(
+                      color: Color(0xFF101827),
+                      fontSize: 48,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                const Text(
+                  'دارما',
+                  style: TextStyle(
+                    color: Color(0xFFF1F4F8),
+                    fontSize: 27,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                const Text(
+                  'مدیریت هوشمند مالی',
+                  style: TextStyle(color: Color(0xFF9AA8B8), fontSize: 12),
+                ),
+                const SizedBox(height: 26),
+                const SizedBox(
+                  width: 92,
+                  child: LinearProgressIndicator(
+                    minHeight: 3,
+                    backgroundColor: Color(0xFF263448),
+                    color: Color(0xFFD6B36A),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+class DarmaStartupError extends StatelessWidget {
+  const DarmaStartupError({super.key, required this.onRetry});
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: const Color(0xFF0A1220),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline, color: Color(0xFFD6B36A), size: 42),
+                const SizedBox(height: 14),
+                const Text(
+                  'راه‌اندازی پایگاه داده انجام نشد',
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 14),
+                FilledButton(onPressed: onRetry, child: const Text('تلاش دوباره')),
+              ],
+            ),
+          ),
+        ),
+      );
 }
 
 class DarmaHome extends StatefulWidget {
