@@ -651,6 +651,7 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
     DateTime purchased =
         DateTime.tryParse(item?['purchased_at']?.toString() ?? '') ??
             DateTime.now();
+    var periodInterval = parseLocalizedInteger(interval.text);
     DateTime firstDue =
         DateTime.tryParse(item?['first_due_date']?.toString() ?? '') ??
             _firstDueDate(purchased, period, periodInterval);
@@ -665,7 +666,6 @@ class _CreditPurchasesPageState extends State<CreditPurchasesPage> {
                 })
             .toList();
     var planCount = parseLocalizedInteger(count.text);
-    var periodInterval = parseLocalizedInteger(interval.text);
     List<int> planAmounts = existingPlan.isNotEmpty
         ? existingPlan.map((e) => (e['amount'] as num).toInt()).toList()
         : _equalPlan(parseLocalizedInteger(amount.text), planCount);
