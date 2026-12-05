@@ -1187,10 +1187,12 @@ class _LoansPageState extends State<LoansPage> {
     final title = TextEditingController(text: loan['title'] as String? ?? '');
     final principal = TextEditingController(
         text: formatPersianNumber(loan['principal_amount']));
-    final interest = TextEditingController(
-        text: formatPersianNumber(loan['total_interest']));
-    final installment = TextEditingController(
-        text: formatPersianNumber(loan['installment_amount']));
+    final totalPayable = TextEditingController(
+      text: formatPersianNumber(
+        (loan['principal_amount'] as num).toInt() +
+            (loan['total_interest'] as num).toInt(),
+      ),
+    );
     final count = TextEditingController(
         text: formatPersianNumber(loan['installment_count']));
     final paid = TextEditingController(
@@ -1210,6 +1212,8 @@ class _LoansPageState extends State<LoansPage> {
             DateTime.now();
     DateTime? last =
         DateTime.tryParse(loan['last_payment_date'] as String? ?? '');
+    bool firstDueManuallySet = false;
+    bool submittingEdit = false;
     final ok = await showDialog<bool>(
         context: context,
         builder: (d) => StatefulBuilder(
@@ -1225,11 +1229,8 @@ class _LoansPageState extends State<LoansPage> {
                         controller: principal,
                         label: 'اصل وام (ریال)'),
                     AmountCalculatorField(
-                        controller: interest,
-                        label: 'سود کل (ریال)'),
-                    AmountCalculatorField(
-                        controller: installment,
-                        label: 'مبلغ هر قسط (ریال)'),
+                        controller: totalPayable,
+                        label: 'مبلغ قابل پرداخت (اصل و سود، ریال)'),
                     DarmaNumericField(
                         controller: count,
                         keyboardType: TextInputType.number,
@@ -1262,7 +1263,18 @@ class _LoansPageState extends State<LoansPage> {
                           DropdownMenuItem(
                               value: 'daily', child: Text('روزانه')),
                         ],
-                        onChanged: (v) => set(() => period = v ?? period)),
+                        onChanged: (v) => set(() {
+                          period = v ?? period;
+                          if (!firstDueManuallySet) {
+                            first = _firstLoanDueDate(
+                              received,
+                              period,
+                              parseLocalizedInteger(periodIntervalController.text)
+                                  .clamp(1, 365)
+                                  .toInt(),
+                            );
+                          }
+                        })),
                     DarmaNumericField(
                         controller: periodIntervalController,
                         keyboardType: TextInputType.number,
@@ -1270,14 +1282,31 @@ class _LoansPageState extends State<LoansPage> {
                         decoration: InputDecoration(
                             labelText: period == 'monthly'
                                 ? 'هر چند ماه یک‌بار؟'
-                                : 'هر چند روز یک‌بار؟')),
+                                : 'هر چند روز یک‌بار؟'),
+                        onChanged: (value) => set(() {
+                          final interval = parseLocalizedInteger(value);
+                          if (interval > 0 && !firstDueManuallySet) {
+                            first = _firstLoanDueDate(received, period, interval);
+                          }
+                        })),
                     ListTile(
                         title: const Text('تاریخ دریافت'),
                         subtitle: Text(date(received.toIso8601String())),
                         onTap: () async {
                           final x = await showDarmaJalaliDatePicker(c,
                               initialDate: received);
-                          if (x != null) set(() => received = x);
+                          if (x != null) set(() {
+                            received = x;
+                            if (!firstDueManuallySet) {
+                              first = _firstLoanDueDate(
+                                received,
+                                period,
+                                parseLocalizedInteger(periodIntervalController.text)
+                                    .clamp(1, 365)
+                                    .toInt(),
+                              );
+                            }
+                          });
                         }),
                     ListTile(
                         title: const Text('اولین سررسید'),
@@ -1285,7 +1314,10 @@ class _LoansPageState extends State<LoansPage> {
                         onTap: () async {
                           final x = await showDarmaJalaliDatePicker(c,
                               initialDate: first);
-                          if (x != null) set(() => first = x);
+                          if (x != null) set(() {
+                            first = x;
+                            firstDueManuallySet = true;
+                          });
                         }),
                     ListTile(
                         title: const Text('تاریخ آخرین پرداخت'),
@@ -1309,18 +1341,25 @@ class _LoansPageState extends State<LoansPage> {
                         onPressed: () => Navigator.pop(d, false),
                         child: const Text('انصراف')),
                     FilledButton(
-                        onPressed: () async {
+                        onPressed: submittingEdit ? null : () async {
+                          set(() => submittingEdit = true);
                           try {
+                            final payable = parseLocalizedInteger(totalPayable.text);
+                            final principalValue = parseLocalizedInteger(principal.text);
+                            final installmentCount = parseLocalizedInteger(count.text);
+                            if (payable < principalValue ||
+                                installmentCount <= 0 ||
+                                payable < installmentCount) {
+                              throw ArgumentError('مبلغ قابل پرداخت و تعداد اقساط معتبر نیست.');
+                            }
                             await DarmaDatabase.instance.updateLoan(
                               loanId: loan['id'] as int,
                               title: title.text,
                               loanKind: kind,
                               principalAmount:
                                   parseLocalizedInteger(principal.text),
-                              totalInterest:
-                                  parseLocalizedInteger(interest.text),
-                              installmentAmount:
-                                  parseLocalizedInteger(installment.text),
+                              totalInterest: payable - principalValue,
+                              installmentAmount: payable ~/ installmentCount,
                               installmentCount:
                                   parseLocalizedInteger(count.text),
                               period: period,
@@ -1335,6 +1374,7 @@ class _LoansPageState extends State<LoansPage> {
                             if (d.mounted) Navigator.pop(d, true);
                           } catch (e) {
                             if (!c.mounted) return;
+                            set(() => submittingEdit = false);
                             ScaffoldMessenger.of(c).showSnackBar(
                                 SnackBar(content: Text(e.toString())));
                           }
@@ -1344,8 +1384,7 @@ class _LoansPageState extends State<LoansPage> {
                 )));
     title.dispose();
     principal.dispose();
-    interest.dispose();
-    installment.dispose();
+    totalPayable.dispose();
     count.dispose();
     paid.dispose();
     periodIntervalController.dispose();
