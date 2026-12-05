@@ -3451,34 +3451,39 @@ class DarmaDatabase {
   Future<Map<String, Object?>> getLoanDashboard() async {
     final db = await database;
     final j = Jalali.fromDateTime(DateTime.now());
-    final from = Jalali(j.year, j.month, 1).toDateTime().toIso8601String();
+    final from = Jalali(j.year, j.month, 1).toDateTime();
     final to = (j.month == 12
             ? Jalali(j.year + 1, 1, 1)
             : Jalali(j.year, j.month + 1, 1))
-        .toDateTime()
-        .toIso8601String();
-    final summary = (await db.rawQuery(
-            "SELECT COUNT(DISTINCT l.id) AS active_count,COALESCE(SUM(i.principal_due-i.paid_principal+i.interest_due-i.paid_interest),0) AS remaining_total FROM loans l JOIN loan_installments i ON i.loan_id=l.id WHERE l.status='active'"))
-        .first;
-    final month = (await db.rawQuery(
-            "SELECT COALESCE(SUM(i.principal_due-i.paid_principal+i.interest_due-i.paid_interest),0) AS amount,COUNT(*) AS installment_count FROM loan_installments i JOIN loans l ON l.id=i.loan_id WHERE l.status='active' AND i.status!='paid' AND i.due_date>=? AND i.due_date<?",
-            [from, to]))
-        .first;
+        .toDateTime();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final dueSoonEnd = today.add(const Duration(days: 8));
+    final fromKey = from.toIso8601String().substring(0, 10);
+    final toKey = to.toIso8601String().substring(0, 10);
+    final todayKey = today.toIso8601String().substring(0, 10);
+    final dueSoonEndKey = dueSoonEnd.toIso8601String().substring(0, 10);
+    // One aggregate scan replaces three independent scans of active installments.
+    final summary = (await db.rawQuery("""
+      SELECT COUNT(DISTINCT l.id) AS active_count,
+        COALESCE(SUM(i.principal_due-i.paid_principal+i.interest_due-i.paid_interest),0) AS remaining_total,
+        COALESCE(SUM(CASE WHEN i.status!='paid' AND i.due_date>=? AND i.due_date<? THEN
+          i.principal_due-i.paid_principal+i.interest_due-i.paid_interest ELSE 0 END),0) AS month_amount,
+        COUNT(CASE WHEN i.status!='paid' AND i.due_date>=? AND i.due_date<? THEN 1 END) AS month_count,
+        COUNT(CASE WHEN i.status!='paid' AND i.due_date<? THEN 1 END) AS overdue_count,
+        COUNT(CASE WHEN i.status!='paid' AND i.due_date>=? AND i.due_date<? THEN 1 END) AS due_soon_count
+      FROM loans l JOIN loan_installments i ON i.loan_id=l.id
+      WHERE l.status='active'
+    """, [fromKey, toKey, fromKey, toKey, todayKey, todayKey, dueSoonEndKey])).first;
     final next = await db.rawQuery(
         "SELECT i.id AS installment_id,i.due_date,i.installment_no,i.principal_due-i.paid_principal+i.interest_due-i.paid_interest AS remaining_amount,l.id AS loan_id,l.title AS loan_title FROM loan_installments i JOIN loans l ON l.id=i.loan_id WHERE l.status='active' AND i.status!='paid' ORDER BY i.due_date,i.installment_no LIMIT 1");
-    final dueCounts = (await db.rawQuery("""
-      SELECT COUNT(CASE WHEN date(i.due_date)<date('now','localtime') THEN 1 END) AS overdue_count,
-        COUNT(CASE WHEN date(i.due_date)>=date('now','localtime') AND date(i.due_date)<=date('now','localtime','+7 days') THEN 1 END) AS due_soon_count
-      FROM loan_installments i JOIN loans l ON l.id=i.loan_id
-      WHERE l.status='active' AND i.status!='paid'
-    """)).first;
     return {
       'active_count': (summary['active_count'] as num?)?.toInt() ?? 0,
       'remaining_total': (summary['remaining_total'] as num?)?.toInt() ?? 0,
-      'month_amount': (month['amount'] as num?)?.toInt() ?? 0,
-      'month_count': (month['installment_count'] as num?)?.toInt() ?? 0,
-      'overdue_count': (dueCounts['overdue_count'] as num?)?.toInt() ?? 0,
-      'due_soon_count': (dueCounts['due_soon_count'] as num?)?.toInt() ?? 0,
+      'month_amount': (summary['month_amount'] as num?)?.toInt() ?? 0,
+      'month_count': (summary['month_count'] as num?)?.toInt() ?? 0,
+      'overdue_count': (summary['overdue_count'] as num?)?.toInt() ?? 0,
+      'due_soon_count': (summary['due_soon_count'] as num?)?.toInt() ?? 0,
       'next_installment': next.isEmpty ? null : next.first
     };
   }
@@ -4787,12 +4792,20 @@ class DarmaDatabase {
 
   Future<Map<String, Object?>> getCreditPurchaseSummary() async {
     final db = await database;
-    final rows = await db.rawQuery('''SELECT
-      COALESCE(SUM(i.amount-i.paid_amount),0) AS remaining_amount,
-      COALESCE(SUM(i.paid_amount),0) AS paid_amount,
-      COALESCE(SUM(CASE WHEN i.paid_amount<i.amount AND date(i.due_date)<date('now','localtime') THEN 1 ELSE 0 END),0) AS overdue_count,
-      COALESCE(SUM(CASE WHEN i.paid_amount<i.amount AND date(i.due_date)>=date('now','localtime') AND date(i.due_date)<=date('now','localtime','+7 day') THEN 1 ELSE 0 END),0) AS due_soon_count
-      FROM credit_purchase_installments i JOIN credit_purchases c ON c.id=i.purchase_id WHERE c.status!='cancelled' ''');
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final dueSoonEnd = today.add(const Duration(days: 8));
+    final todayKey = today.toIso8601String().substring(0, 10);
+    final dueSoonEndKey = dueSoonEnd.toIso8601String().substring(0, 10);
+    final rows = await db.rawQuery('''
+      SELECT COALESCE(SUM(i.amount-i.paid_amount),0) AS remaining_amount,
+        COALESCE(SUM(i.paid_amount),0) AS paid_amount,
+        COALESCE(SUM(CASE WHEN i.paid_amount<i.amount AND i.due_date<? THEN 1 ELSE 0 END),0) AS overdue_count,
+        COALESCE(SUM(CASE WHEN i.paid_amount<i.amount AND i.due_date>=? AND i.due_date<? THEN 1 ELSE 0 END),0) AS due_soon_count
+      FROM credit_purchase_installments i
+      JOIN credit_purchases c ON c.id=i.purchase_id
+      WHERE c.status!='cancelled'
+    ''', [todayKey, todayKey, dueSoonEndKey]);
     return rows.isEmpty ? <String, Object?>{} : rows.first;
   }
 
