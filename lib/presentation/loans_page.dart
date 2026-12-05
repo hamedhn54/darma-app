@@ -79,8 +79,7 @@ class _LoansPageState extends State<LoansPage> {
         installments = results[2] as List<Map<String, Object?>>;
         busy = false;
       });
-      unawaited(LoanNotificationService.instance
-          .syncAllReminders().catchError((_) {}));
+
     } catch (e) {
       if (mounted) setState(() => busy = false);
       message(e.toString());
