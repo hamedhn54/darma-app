@@ -6,6 +6,7 @@ import 'package:shamsi_date/shamsi_date.dart';
 import '../domain/ledger_entry.dart';
 
 class DarmaDatabase {
+  static const int currentVersion = 25;
   DarmaDatabase._({String? databasePath}) : _databasePath = databasePath;
   static final DarmaDatabase instance = DarmaDatabase._();
 
@@ -62,7 +63,7 @@ class DarmaDatabase {
     final path = _databasePath ?? p.join(await getDatabasesPath(), 'darma.db');
     _db = await openDatabase(
       path,
-      version: 25,
+      version: currentVersion,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
