@@ -408,11 +408,25 @@ class _LoansPageState extends State<LoansPage> {
                           onChanged: (v) => set(() => kind = v ?? kind)),
                       AmountCalculatorField(
                           controller: p,
-                          label: 'اصل وام (ریال)'),
+                          label: 'اصل وام (ریال)',
+                          onChanged: (_) => set(() {})),
                       AmountCalculatorField(
                           controller: totalPayable,
                           label: 'مبلغ قابل پرداخت (اصل و سود، ریال)',
-                          helperText: 'سود کل به‌صورت خودکار از تفاضل مبلغ قابل پرداخت و اصل وام محاسبه می‌شود.'),
+                          helperText: 'سود کل به‌صورت خودکار از تفاضل مبلغ قابل پرداخت و اصل وام محاسبه می‌شود.',
+                          onChanged: (_) => set(() {})),
+                      Builder(builder: (_) {
+                        final calculatedInterest =
+                            parseLocalizedInteger(totalPayable.text) -
+                                parseLocalizedInteger(p.text);
+                        return Text(
+                          'سود کل محاسبه‌شده: ' +
+                              money(calculatedInterest < 0 ? 0 : calculatedInterest) +
+                              ' ریال',
+                          style: const TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.w700),
+                        );
+                      }),
                       ListTile(
                           title: const Text('تاریخ دریافت'),
                           subtitle: Text(date(received.toIso8601String())),
@@ -435,17 +449,18 @@ class _LoansPageState extends State<LoansPage> {
                           keyboardType: TextInputType.number,
                           inputFormatters: [PersianAmountInputFormatter()],
                           decoration: const InputDecoration(
-                              labelText: 'تعداد کل اقساط')),
+                              labelText: 'تعداد کل اقساط'),
+                          onChanged: (_) => set(() {})),
                       Builder(builder: (_) {
                         final principal = parseLocalizedInteger(p.text);
                         final payable = parseLocalizedInteger(totalPayable.text);
                         final installments = parseLocalizedInteger(count.text);
                         final average = installments > 0 && payable >= principal
-                            ? (payable + installments - 1) ~/ installments
+                            ? payable ~/ installments
                             : 0;
                         return Text(
                           average > 0
-                              ? 'مبلغ تقریبی هر قسط: ' + money(average) + ' ریال؛ اختلاف احتمالی در قسط آخر اعمال می‌شود.'
+                              ? 'مبلغ هر یک از اقساط عادی: ' + money(average) + ' ریال؛ باقیمانده در قسط آخر اعمال می‌شود.'
                               : 'با واردکردن مبلغ قابل پرداخت و تعداد اقساط، مبلغ اقساط خودکار محاسبه می‌شود.',
                           style: const TextStyle(fontSize: 11, color: Colors.grey),
                         );
