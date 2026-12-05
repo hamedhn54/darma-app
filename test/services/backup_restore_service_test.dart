@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:darma/data/darma_database.dart';
 import 'package:darma/services/backup_restore_service.dart';
 
 void main() {
@@ -20,7 +21,34 @@ void main() {
       expect(
           decoded.files['attachments/receipt_1.jpg'], orderedEquals([9, 8, 7]));
       expect(decoded.manifest['format'], 'DARMA_BACKUP');
-      expect(decoded.manifest['database_version'], 21);
+      expect(decoded.manifest['database_version'], DarmaDatabase.currentVersion);
+    });
+
+
+    test('accepts a legacy version 23 archive', () {
+      final archive = Archive();
+      final payload = <int>[1, 2, 3, 4];
+      archive
+          .addFile(ArchiveFile('database/darma.db', payload.length, payload));
+      final manifest = {
+        'format': 'DARMA_BACKUP',
+        'format_version': 1,
+        'database_version': 23,
+        'created_at': '2026-12-01T00:00:00Z',
+        'files': [
+          {
+            'path': 'database/darma.db',
+            'size': payload.length,
+            'sha256': sha256.convert(payload).toString(),
+          },
+        ],
+      };
+      final manifestBytes = utf8.encode(jsonEncode(manifest));
+      archive.addFile(
+          ArchiveFile('manifest.json', manifestBytes.length, manifestBytes));
+      final encoded = Uint8List.fromList(ZipEncoder().encode(archive));
+      final decoded = BackupArchiveCodec.decode(encoded);
+      expect(decoded.manifest['database_version'], 23);
     });
 
     test('accepts a legacy version 16 archive', () {
