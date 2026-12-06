@@ -173,11 +173,20 @@ class BackupArchiveCodec {
 }
 
 class BackupRestoreService {
-  BackupRestoreService._();
+  BackupRestoreService._({DarmaDatabase? database})
+      : _database = database ?? DarmaDatabase.instance;
+
   static final instance = BackupRestoreService._();
 
+  /// Creates an isolated service for backup/restore integration tests.
+  factory BackupRestoreService.forTesting({required DarmaDatabase database}) {
+    return BackupRestoreService._(database: database);
+  }
+
+  final DarmaDatabase _database;
+
   Future<Uint8List> createBackup() async {
-    final dbPath = await DarmaDatabase.instance.prepareForBackup();
+    final dbPath = await _database.prepareForBackup();
     try {
       final databaseFile = File(dbPath);
       if (!await databaseFile.exists()) {
@@ -214,7 +223,7 @@ class BackupRestoreService {
           Uint8List.fromList(utf8.encode(jsonEncode(settings)));
       return BackupArchiveCodec.encode(files);
     } finally {
-      await DarmaDatabase.instance.reopenAfterMaintenance();
+      await _database.reopenAfterMaintenance();
     }
   }
 
@@ -254,7 +263,7 @@ class BackupRestoreService {
       restoredPreferences = Map<String, Object?>.from(decodedSettings);
     }
 
-    final dbPath = await DarmaDatabase.instance.prepareForBackup();
+    final dbPath = await _database.prepareForBackup();
     final dbDirectory = Directory(p.dirname(dbPath));
     final stamp = DateTime.now().microsecondsSinceEpoch;
     final staging =
@@ -291,7 +300,7 @@ class BackupRestoreService {
         await target.writeAsBytes(entry.value, flush: true);
       }
 
-      await DarmaDatabase.instance.closeForMaintenance();
+      await _database.closeForMaintenance();
       if (await currentDb.exists()) {
         await currentDb.rename(rollbackDb.path);
         oldDbMoved = true;
@@ -306,7 +315,7 @@ class BackupRestoreService {
         await stagedAttachments.rename(currentAttachments.path);
         newAttachmentsMoved = true;
       }
-      await DarmaDatabase.instance.reopenAfterMaintenance();
+      await _database.reopenAfterMaintenance();
       if (settingsBytes != null) {
         await preferences.clear();
       }
@@ -336,7 +345,7 @@ class BackupRestoreService {
         // Keep the successful restore even if stale rollback files cannot be cleaned.
       }
     } catch (_) {
-      await DarmaDatabase.instance.closeForMaintenance();
+      await _database.closeForMaintenance();
       if (newAttachmentsMoved && await currentAttachments.exists()) {
         await currentAttachments.delete(recursive: true);
       }
@@ -349,7 +358,7 @@ class BackupRestoreService {
       if (oldAttachmentsMoved && await rollbackAttachments.exists()) {
         await rollbackAttachments.rename(currentAttachments.path);
       }
-      await DarmaDatabase.instance.reopenAfterMaintenance();
+      await _database.reopenAfterMaintenance();
       if (settingsBytes != null) {
         await preferences.clear();
       }
@@ -390,7 +399,7 @@ class BackupRestoreService {
     } catch (_) {}
 
     // The database reset is essential and must report its own errors.
-    await DarmaDatabase.instance.resetToDefaults();
+    await _database.resetToDefaults();
 
     final preferences = await SharedPreferences.getInstance();
     await preferences.remove('last_backup_at');
