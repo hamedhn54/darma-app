@@ -25,8 +25,10 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final root = await getDatabasesPath();
       final stamp = DateTime.now().microsecondsSinceEpoch;
-      final sourcePath = p.join(root, 'darma_legacy_source_$stamp.db');
-      final targetPath = p.join(root, 'darma_restore_target_$stamp.db');
+      final testDirectory = Directory(p.join(root, 'backup_restore_$stamp'));
+      await testDirectory.create(recursive: true);
+      final sourcePath = p.join(testDirectory.path, 'legacy_source.db');
+      final targetPath = p.join(testDirectory.path, 'restore_target.db');
       final sourceDatabase =
           DarmaDatabase.forTesting(databasePath: sourcePath);
       final targetDatabase =
@@ -35,11 +37,8 @@ void main() {
       addTearDown(() async {
         await sourceDatabase.closeForMaintenance();
         await targetDatabase.closeForMaintenance();
-        for (final path in [sourcePath, targetPath]) {
-          for (final suffix in ['', '-wal', '-shm', '-journal']) {
-            final file = File('$path$suffix');
-            if (await file.exists()) await file.delete();
-          }
+        if (await testDirectory.exists()) {
+          await testDirectory.delete(recursive: true);
         }
       });
 
@@ -164,10 +163,9 @@ void main() {
         ]),
       );
 
-      expect(
-        await restored.rawQuery('PRAGMA integrity_check'),
-        isNotEmpty,
-      );
+      final integrity = await restored.rawQuery('PRAGMA integrity_check');
+      expect(integrity, isNotEmpty);
+      expect(integrity.first.values.first, 'ok');
       expect(
         await restored.rawQuery('PRAGMA foreign_key_check'),
         isEmpty,
