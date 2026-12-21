@@ -3,10 +3,12 @@ import '../data/darma_database.dart';
 
 /// Read-only accounting queries built directly from the double-entry journal.
 class AccountingLedgerService {
-  AccountingLedgerService._();
-  static final AccountingLedgerService instance = AccountingLedgerService._();
+  AccountingLedgerService({DarmaDatabase? database})
+      : _database = database ?? DarmaDatabase.instance;
+  static final AccountingLedgerService instance = AccountingLedgerService();
 
-  Future<Database> get _db => DarmaDatabase.instance.database;
+  final DarmaDatabase _database;
+  Future<Database> get _db => _database.database;
 
   String _date(DateTime value) =>
       DateTime(value.year, value.month, value.day).toIso8601String();
