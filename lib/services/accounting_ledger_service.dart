@@ -38,7 +38,11 @@ class AccountingLedgerService {
     return db.rawQuery('''
       SELECT id, name, type, parent_id, opening_balance
       FROM accounts
-      WHERE parent_id IS NOT NULL AND person_id IS NULL
+      WHERE parent_id IS NOT NULL
+        AND person_id IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM accounts child WHERE child.parent_id = accounts.id
+        )
       ORDER BY type, name COLLATE NOCASE
     ''');
   }
