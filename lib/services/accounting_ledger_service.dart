@@ -114,7 +114,7 @@ class AccountingLedgerService {
       FROM journal_entries e
       JOIN accounts a ON a.id = e.account_id
       JOIN journal_transactions t ON t.id = e.transaction_id
-      WHERE (e.person_id = ? OR a.person_id = ?) AND t.created_at < ?
+      WHERE a.person_id = ? AND e.person_id = ? AND t.created_at < ?
     ''', [personId, personId, _date(startDate)]);
     var balance = (opening.first['balance'] as num).toInt();
     final rows = await db.rawQuery('''
@@ -125,7 +125,7 @@ class AccountingLedgerService {
       FROM journal_entries e
       JOIN accounts a ON a.id = e.account_id
       JOIN journal_transactions t ON t.id = e.transaction_id
-      WHERE (e.person_id = ? OR a.person_id = ?)
+      WHERE a.person_id = ? AND e.person_id = ?
         AND t.created_at >= ? AND t.created_at < ?
       ORDER BY datetime(t.created_at), t.id, e.id
     ''', [personId, personId, _date(startDate), _date(endDate)]);
@@ -133,8 +133,9 @@ class AccountingLedgerService {
     for (final row in rows) {
       final debit = (row['debit'] as num).toInt();
       final credit = (row['credit'] as num).toInt();
-      final normalDebit = row['account_type'] == 'asset' || row['account_type'] == 'expense';
-      balance += normalDebit ? debit - credit : credit - debit;
+      // Person balances are shown as receivable minus payable. Both control
+      // account types therefore contribute debit minus credit to the net.
+      balance += debit - credit;
       movements.add({...row, 'running_balance': balance});
     }
     return {
