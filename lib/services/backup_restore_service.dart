@@ -227,6 +227,53 @@ class BackupRestoreService {
     }
   }
 
+  /// Creates at most one private local backup per calendar day.
+  /// The seven newest automatic backups are retained.
+  Future<File?> createAutomaticBackupIfDue({DateTime? now}) async {
+    final current = now ?? DateTime.now();
+    final preferences = await SharedPreferences.getInstance();
+    final previousRaw = preferences.getString('last_auto_backup_at');
+    final previous = previousRaw == null ? null : DateTime.tryParse(previousRaw);
+    if (previous != null &&
+        previous.year == current.year &&
+        previous.month == current.month &&
+        previous.day == current.day) {
+      return null;
+    }
+
+    final database = await _database.database;
+    final backupDirectory =
+        Directory(p.join(p.dirname(database.path), 'automatic_backups'));
+    await backupDirectory.create(recursive: true);
+
+    final bytes = await createBackup();
+    final stamp = current.toUtc().toIso8601String().replaceAll(':', '-');
+    final destination =
+        File(p.join(backupDirectory.path, 'DARMA_Auto_$stamp.darma'));
+    final temporary = File('${destination.path}.tmp');
+    try {
+      await temporary.writeAsBytes(bytes, flush: true);
+      await temporary.rename(destination.path);
+    } finally {
+      if (await temporary.exists()) await temporary.delete();
+    }
+
+    await preferences.setString(
+        'last_auto_backup_at', current.toIso8601String());
+
+    final backups = <File>[];
+    await for (final entity in backupDirectory.list(followLinks: false)) {
+      if (entity is File && entity.path.endsWith('.darma')) {
+        backups.add(entity);
+      }
+    }
+    backups.sort((a, b) => b.path.compareTo(a.path));
+    for (final obsolete in backups.skip(7)) {
+      await obsolete.delete();
+    }
+    return destination;
+  }
+
   Future<Map<String, Object?>> inspectBackup(Uint8List bytes) async {
     final data = BackupArchiveCodec.decode(bytes);
     final actualDatabaseVersion =
