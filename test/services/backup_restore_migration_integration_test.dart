@@ -113,6 +113,29 @@ void main() {
 
       final service =
           BackupRestoreService.forTesting(database: targetDatabase);
+
+      final mismatchedArchive = Archive();
+      mismatchedArchive.addFile(ArchiveFile(
+        'database/darma.db',
+        databaseBytes.length,
+        databaseBytes,
+      ));
+      final mismatchedManifest = Map<String, Object?>.from(manifest)
+        ..['database_version'] = 24;
+      final mismatchedManifestBytes =
+          utf8.encode(jsonEncode(mismatchedManifest));
+      mismatchedArchive.addFile(ArchiveFile(
+        'manifest.json',
+        mismatchedManifestBytes.length,
+        mismatchedManifestBytes,
+      ));
+      await expectLater(
+        service.inspectBackup(
+          Uint8List.fromList(ZipEncoder().encode(mismatchedArchive)),
+        ),
+        throwsFormatException,
+      );
+
       final summary = await service.inspectBackup(backupBytes);
       expect(summary['database_version'], 23);
 
