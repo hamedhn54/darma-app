@@ -260,6 +260,7 @@ class BackupRestoreService {
 
     await preferences.setString(
         'last_auto_backup_at', current.toIso8601String());
+    await preferences.setString('last_backup_at', current.toIso8601String());
 
     final backups = <File>[];
     await for (final entity in backupDirectory.list(followLinks: false)) {
@@ -459,6 +460,7 @@ class BackupRestoreService {
 
     final preferences = await SharedPreferences.getInstance();
     await preferences.remove('last_backup_at');
+    await preferences.remove('last_auto_backup_at');
 
     // Rebuild reminders without turning notification errors into reset failures.
     try {
