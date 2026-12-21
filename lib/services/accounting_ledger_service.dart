@@ -109,8 +109,7 @@ class AccountingLedgerService {
         where: 'id = ?', whereArgs: [personId], limit: 1);
     if (people.isEmpty) throw StateError('شخص انتخاب‌شده پیدا نشد');
     final opening = await db.rawQuery('''
-      SELECT COALESCE(SUM(CASE WHEN a.type IN ('asset','expense')
-        THEN e.debit - e.credit ELSE e.credit - e.debit END), 0) AS balance
+      SELECT COALESCE(SUM(e.debit - e.credit), 0) AS balance
       FROM journal_entries e
       JOIN accounts a ON a.id = e.account_id
       JOIN journal_transactions t ON t.id = e.transaction_id
