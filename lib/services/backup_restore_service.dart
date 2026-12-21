@@ -220,7 +220,12 @@ class BackupRestoreService {
 
   Future<Map<String, Object?>> inspectBackup(Uint8List bytes) async {
     final data = BackupArchiveCodec.decode(bytes);
-    await _validateDatabase(data.files['database/darma.db']!);
+    final actualDatabaseVersion =
+        await _validateDatabase(data.files['database/darma.db']!);
+    if (actualDatabaseVersion != data.manifest['database_version']) {
+      throw const FormatException(
+          'نسخه ثبت‌شده در شناسنامه پشتیبان با نسخه واقعی پایگاه داده مطابقت ندارد');
+    }
     final attachmentCount =
         data.files.keys.where((path) => path.startsWith('attachments/')).length;
     return {
@@ -235,7 +240,11 @@ class BackupRestoreService {
   Future<void> restoreBackup(Uint8List bytes) async {
     final data = BackupArchiveCodec.decode(bytes);
     final databaseBytes = data.files['database/darma.db']!;
-    await _validateDatabase(databaseBytes);
+    final actualDatabaseVersion = await _validateDatabase(databaseBytes);
+    if (actualDatabaseVersion != data.manifest['database_version']) {
+      throw const FormatException(
+          'نسخه ثبت‌شده در شناسنامه پشتیبان با نسخه واقعی پایگاه داده مطابقت ندارد');
+    }
 
     final preferences = await SharedPreferences.getInstance();
     final previousPreferences = <String, Object?>{};
@@ -401,7 +410,7 @@ class BackupRestoreService {
     } catch (_) {}
   }
 
-  Future<void> _validateDatabase(Uint8List bytes) async {
+  Future<int> _validateDatabase(Uint8List bytes) async {
     final root = await getDatabasesPath();
     final temp = File(p.join(
         root, '.darma_validate_${DateTime.now().microsecondsSinceEpoch}.db'));
@@ -414,7 +423,8 @@ class BackupRestoreService {
       );
       try {
         final integrity = await db.rawQuery('PRAGMA integrity_check');
-        if (integrity.isEmpty || integrity.first.values.first != 'ok') {
+        if (integrity.length != 1 ||
+            integrity.first.values.first != 'ok') {
           throw const FormatException('سلامت پایگاه داده پشتیبان تأیید نشد');
         }
         final foreignKeyErrors = await db.rawQuery('PRAGMA foreign_key_check');
@@ -436,6 +446,7 @@ class BackupRestoreService {
           throw FormatException(
               'نسخه پایگاه داده داخل فایل پشتیبان با نسخه برنامه سازگار نیست: $version');
         }
+        return version;
       } finally {
         await db.close();
       }
