@@ -470,6 +470,7 @@ class BackupRestoreService {
 
   Future<int> _validateDatabase(Uint8List bytes) async {
     final root = await getDatabasesPath();
+    await Directory(root).create(recursive: true);
     final temp = File(p.join(
         root, '.darma_validate_${DateTime.now().microsecondsSinceEpoch}.db'));
     try {
