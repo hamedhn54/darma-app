@@ -20,6 +20,7 @@ import 'presentation/notification_settings_page.dart';
 import 'presentation/backup_restore_page.dart';
 import 'presentation/bank_sms_inbox_page.dart';
 import 'services/loan_notification_service.dart';
+import 'services/backup_restore_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -80,6 +81,13 @@ class _DarmaAppState extends State<DarmaApp> {
 
   Future<void> _prepareDatabase() async {
     await DarmaDatabase.instance.database;
+    unawaited(Future<void>(() async {
+      try {
+        await BackupRestoreService.instance.createAutomaticBackupIfDue();
+      } catch (_) {
+        // Automatic backup failures must not block access to financial data.
+      }
+    }));
     unawaited(Future<void>(() async {
       try {
         await LoanNotificationService.instance.initialize();
