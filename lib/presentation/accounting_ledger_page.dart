@@ -195,11 +195,21 @@ class _AccountingLedgerPageState extends State<AccountingLedgerPage>
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
+        surfaceTintColor: Colors.transparent,
         title: const Text('دفاتر حسابداری'),
-        bottom: TabBar(controller: _tabs, tabs: const [
-          Tab(text: 'روزنامه'), Tab(text: 'کل'), Tab(text: 'معین'),
-        ]),
+        bottom: TabBar(
+          controller: _tabs,
+          labelColor: Theme.of(context).colorScheme.primary,
+          unselectedLabelColor: Theme.of(context).colorScheme.onSurfaceVariant,
+          indicatorColor: Theme.of(context).colorScheme.primary,
+          tabs: const [
+            Tab(text: 'روزنامه'), Tab(text: 'کل'), Tab(text: 'معین'),
+          ],
+        ),
         actions: [IconButton(onPressed: _load, icon: const Icon(Icons.refresh))],
       ),
       body: Column(children: [
@@ -239,7 +249,13 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
-      appBar: AppBar(title: const Text('جزئیات سند')),
+      appBar: AppBar(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
+        surfaceTintColor: Colors.transparent,
+        title: const Text('جزئیات سند'),
+      ),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: FutureBuilder<Map<String,Object?>>(
         future: _future,
         builder: (context, snapshot) {
