@@ -3546,10 +3546,21 @@ class DarmaDatabase {
   }
 
   Future<List<Map<String, Object?>>> getLoanInstallmentsOverview(
-      {String status = 'all', int? loanId}) async {
+      {String status = 'all', int? loanId, DateTime? month}) async {
     final db = await database;
     final where = <String>["l.status='active'"];
     final args = <Object?>[];
+    if (month != null) {
+      final selected = Jalali.fromDateTime(month);
+      final monthStart = Jalali(selected.year, selected.month, 1)
+          .toDateTime().toIso8601String().substring(0, 10);
+      final nextMonth = selected.month == 12
+          ? Jalali(selected.year + 1, 1, 1)
+          : Jalali(selected.year, selected.month + 1, 1);
+      final monthEnd = nextMonth.toDateTime().toIso8601String().substring(0, 10);
+      where.add('i.due_date >= ? AND i.due_date < ?');
+      args..add(monthStart)..add(monthEnd);
+    }
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final tomorrow = today.add(const Duration(days: 1));
