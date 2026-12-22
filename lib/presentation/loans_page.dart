@@ -25,6 +25,7 @@ class _LoansPageState extends State<LoansPage> {
   bool busy = true;
   String filter = 'all';
   DateTime _selectedInstallmentMonth = DateTime.now();
+  bool _showSelectedMonthInstallments = false;
   Map<String, Object?> summary = {};
   List<Map<String, Object?>> loans = [], installments = [];
   String fa(String s) {
@@ -71,7 +72,10 @@ class _LoansPageState extends State<LoansPage> {
       final results = await Future.wait<dynamic>([
         DarmaDatabase.instance.getLoanDashboard(month: _selectedInstallmentMonth),
         DarmaDatabase.instance.getLoans(),
-        DarmaDatabase.instance.getLoanInstallmentsOverview(status: filter),
+        DarmaDatabase.instance.getLoanInstallmentsOverview(
+          status: filter,
+          month: _showSelectedMonthInstallments ? _selectedInstallmentMonth : null,
+        ),
       ]);
       if (!mounted) return;
       setState(() {
@@ -149,6 +153,9 @@ class _LoansPageState extends State<LoansPage> {
     if (picked == null) return;
     setState(() {
       _selectedInstallmentMonth = DateTime(picked.year, picked.month, 1);
+      _showSelectedMonthInstallments = true;
+      filter = 'all';
+      tab = 2;
     });
     await refresh();
   }
