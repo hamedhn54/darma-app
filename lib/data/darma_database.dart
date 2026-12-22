@@ -1856,6 +1856,8 @@ class DarmaDatabase {
         t.transaction_type, t.note, t.created_at, t.recorded_at,
         (SELECT p.id FROM loan_payments p WHERE p.transaction_id=t.id LIMIT 1) AS loan_payment_id,
         (SELECT p.id FROM credit_purchase_payments p WHERE p.transaction_id=t.id LIMIT 1) AS credit_payment_id,
+        (SELECT i.id FROM counterparty_items i WHERE i.created_transaction_id=t.id LIMIT 1) AS counterparty_item_id,
+        (SELECT s.id FROM counterparty_settlements s WHERE s.transaction_id=t.id LIMIT 1) AS counterparty_settlement_id,
         br.difference AS bank_difference,
         br.actual_balance AS bank_actual_balance,
         br.book_balance_before AS bank_book_balance_before,
@@ -1898,6 +1900,28 @@ class DarmaDatabase {
     );
     if (creditPayments.isNotEmpty) {
       await deleteCreditPurchasePayment(creditPayments.first['id'] as int);
+      return;
+    }
+    final settlements = await db.query(
+      'counterparty_settlements',
+      columns: ['id'],
+      where: 'transaction_id = ?',
+      whereArgs: [transactionId],
+      limit: 1,
+    );
+    if (settlements.isNotEmpty) {
+      await deleteCounterpartySettlement(settlements.first['id'] as int);
+      return;
+    }
+    final counterpartyItems = await db.query(
+      'counterparty_items',
+      columns: ['id'],
+      where: 'created_transaction_id = ?',
+      whereArgs: [transactionId],
+      limit: 1,
+    );
+    if (counterpartyItems.isNotEmpty) {
+      await deleteCounterpartyItem(counterpartyItems.first['id'] as int);
       return;
     }
     await db.transaction((txn) async {
