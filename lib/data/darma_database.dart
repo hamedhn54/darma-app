@@ -3449,9 +3449,9 @@ class DarmaDatabase {
         [loanId]);
   }
 
-  Future<Map<String, Object?>> getLoanDashboard() async {
+  Future<Map<String, Object?>> getLoanDashboard({DateTime? month}) async {
     final db = await database;
-    final j = Jalali.fromDateTime(DateTime.now());
+    final j = Jalali.fromDateTime(month ?? DateTime.now());
     final from = Jalali(j.year, j.month, 1).toDateTime();
     final to = (j.month == 12
             ? Jalali(j.year + 1, 1, 1)
