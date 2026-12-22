@@ -87,7 +87,7 @@ class _RecentAccountPickerState extends State<RecentAccountPicker> {
               account['parent_name'],
             ].whereType<Object>().join(' ').toLowerCase();
             return fields.contains(query);
-          }).toList();
+          }).take(4).toList();
           final groups = <String, List<Map<String, Object?>>>{};
           for (final account in filtered) {
             final group = account['parent_name'] as String? ?? 'سایر حساب‌ها';
