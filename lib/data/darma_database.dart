@@ -1854,6 +1854,11 @@ class DarmaDatabase {
       SELECT t.id, t.title, t.amount, t.fee,
         CASE WHEN t.transaction_type = 'standard' THEN t.kind ELSE t.transaction_type END AS kind,
         t.transaction_type, t.note, t.created_at, t.recorded_at,
+        (SELECT p.id FROM loan_payments p WHERE p.transaction_id=t.id LIMIT 1) AS loan_payment_id,
+        (SELECT p.id FROM credit_purchase_payments p WHERE p.transaction_id=t.id LIMIT 1) AS credit_payment_id,
+        (SELECT i.id FROM counterparty_items i WHERE i.created_transaction_id=t.id LIMIT 1) AS counterparty_item_id,
+        (SELECT s.id FROM counterparty_settlements s WHERE s.transaction_id=t.id LIMIT 1) AS counterparty_settlement_id,
+        (SELECT p.id FROM credit_purchases p WHERE p.transaction_id=t.id LIMIT 1) AS credit_purchase_id,
         br.difference AS bank_difference,
         br.actual_balance AS bank_actual_balance,
         br.book_balance_before AS bank_book_balance_before,
@@ -1876,6 +1881,61 @@ class DarmaDatabase {
 
   Future<void> deleteTransaction(int transactionId) async {
     final db = await database;
+    final loanPayments = await db.query(
+      'loan_payments',
+      columns: ['id'],
+      where: 'transaction_id = ?',
+      whereArgs: [transactionId],
+      limit: 1,
+    );
+    if (loanPayments.isNotEmpty) {
+      await deleteLoanPayment(loanPayments.first['id'] as int);
+      return;
+    }
+    final creditPayments = await db.query(
+      'credit_purchase_payments',
+      columns: ['id'],
+      where: 'transaction_id = ?',
+      whereArgs: [transactionId],
+      limit: 1,
+    );
+    if (creditPayments.isNotEmpty) {
+      await deleteCreditPurchasePayment(creditPayments.first['id'] as int);
+      return;
+    }
+    final settlements = await db.query(
+      'counterparty_settlements',
+      columns: ['id'],
+      where: 'transaction_id = ?',
+      whereArgs: [transactionId],
+      limit: 1,
+    );
+    if (settlements.isNotEmpty) {
+      await deleteCounterpartySettlement(settlements.first['id'] as int);
+      return;
+    }
+    final counterpartyItems = await db.query(
+      'counterparty_items',
+      columns: ['id'],
+      where: 'created_transaction_id = ?',
+      whereArgs: [transactionId],
+      limit: 1,
+    );
+    if (counterpartyItems.isNotEmpty) {
+      await deleteCounterpartyItem(counterpartyItems.first['id'] as int);
+      return;
+    }
+    final creditPurchases = await db.query(
+      'credit_purchases',
+      columns: ['id'],
+      where: 'transaction_id = ?',
+      whereArgs: [transactionId],
+      limit: 1,
+    );
+    if (creditPurchases.isNotEmpty) {
+      await deleteCreditPurchase(creditPurchases.first['id'] as int);
+      return;
+    }
     await db.transaction((txn) async {
       final count = Sqflite.firstIntValue(await txn.rawQuery(
         'SELECT COUNT(*) FROM journal_transactions WHERE id = ?',
@@ -1885,14 +1945,10 @@ class DarmaDatabase {
       final linked = Sqflite.firstIntValue(await txn.rawQuery('''
         SELECT (SELECT COUNT(*) FROM counterparty_items WHERE created_transaction_id = ?) +
                (SELECT COUNT(*) FROM counterparty_settlements WHERE transaction_id = ?) +
-               (SELECT COUNT(*) FROM loan_payments WHERE transaction_id = ?) +
                (SELECT COUNT(*) FROM credit_purchases WHERE transaction_id = ?) +
-               (SELECT COUNT(*) FROM credit_purchase_payments WHERE transaction_id = ?) +
                (SELECT COUNT(*) FROM bank_reconciliations WHERE transaction_id = ?) +
                (SELECT COUNT(*) FROM journal_transactions WHERE id = ? AND transaction_type = 'loan_received')
       ''', [
-            transactionId,
-            transactionId,
             transactionId,
             transactionId,
             transactionId,
@@ -3449,9 +3505,9 @@ class DarmaDatabase {
         [loanId]);
   }
 
-  Future<Map<String, Object?>> getLoanDashboard() async {
+  Future<Map<String, Object?>> getLoanDashboard({DateTime? month}) async {
     final db = await database;
-    final j = Jalali.fromDateTime(DateTime.now());
+    final j = Jalali.fromDateTime(month ?? DateTime.now());
     final from = Jalali(j.year, j.month, 1).toDateTime();
     final to = (j.month == 12
             ? Jalali(j.year + 1, 1, 1)
@@ -3490,10 +3546,21 @@ class DarmaDatabase {
   }
 
   Future<List<Map<String, Object?>>> getLoanInstallmentsOverview(
-      {String status = 'all', int? loanId}) async {
+      {String status = 'all', int? loanId, DateTime? month}) async {
     final db = await database;
     final where = <String>["l.status='active'"];
     final args = <Object?>[];
+    if (month != null) {
+      final selected = Jalali.fromDateTime(month);
+      final monthStart = Jalali(selected.year, selected.month, 1)
+          .toDateTime().toIso8601String().substring(0, 10);
+      final nextMonth = selected.month == 12
+          ? Jalali(selected.year + 1, 1, 1)
+          : Jalali(selected.year, selected.month + 1, 1);
+      final monthEnd = nextMonth.toDateTime().toIso8601String().substring(0, 10);
+      where.add('i.due_date >= ? AND i.due_date < ?');
+      args..add(monthStart)..add(monthEnd);
+    }
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final tomorrow = today.add(const Duration(days: 1));

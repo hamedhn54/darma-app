@@ -24,6 +24,8 @@ class _LoansPageState extends State<LoansPage> {
   int tab = 0;
   bool busy = true;
   String filter = 'all';
+  DateTime _selectedInstallmentMonth = DateTime.now();
+  bool _showSelectedMonthInstallments = false;
   Map<String, Object?> summary = {};
   List<Map<String, Object?>> loans = [], installments = [];
   String fa(String s) {
@@ -68,9 +70,12 @@ class _LoansPageState extends State<LoansPage> {
     if (mounted) setState(() => busy = true);
     try {
       final results = await Future.wait<dynamic>([
-        DarmaDatabase.instance.getLoanDashboard(),
+        DarmaDatabase.instance.getLoanDashboard(month: _selectedInstallmentMonth),
         DarmaDatabase.instance.getLoans(),
-        DarmaDatabase.instance.getLoanInstallmentsOverview(status: filter),
+        DarmaDatabase.instance.getLoanInstallmentsOverview(
+          status: filter,
+          month: _showSelectedMonthInstallments ? _selectedInstallmentMonth : null,
+        ),
       ]);
       if (!mounted) return;
       setState(() {
@@ -122,14 +127,39 @@ class _LoansPageState extends State<LoansPage> {
               icon: const Icon(Icons.add),
               label: const Text('ثبت وام'))
           : null);
-  Widget metric(String t, String v, IconData i) => Card(
+  Widget metric(String t, String v, IconData i, {VoidCallback? onTap}) => Card(
       child: ListTile(
+          onTap: onTap,
           leading: Icon(i, color: Theme.of(context).colorScheme.primary),
           title:
               Text(t, style: const TextStyle(fontSize: 11, color: Colors.grey)),
           subtitle: Text(v,
               style:
                   const TextStyle(fontWeight: FontWeight.w900, fontSize: 16))));
+  String get _selectedMonthLabel {
+    final j = Jalali.fromDateTime(_selectedInstallmentMonth);
+    const names = [
+      'فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور',
+      'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'
+    ];
+    return 'اقساط ${names[j.month - 1]} ${fa(j.year.toString())}';
+  }
+
+  Future<void> _selectInstallmentMonth() async {
+    final picked = await showDarmaJalaliDatePicker(
+      context,
+      initialDate: _selectedInstallmentMonth,
+    );
+    if (picked == null) return;
+    setState(() {
+      _selectedInstallmentMonth = DateTime(picked.year, picked.month, 1);
+      _showSelectedMonthInstallments = true;
+      filter = 'all';
+      tab = 2;
+    });
+    await refresh();
+  }
+
   Widget dashboard() {
     final n = summary['next_installment'] as Map<String, Object?>?;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -144,8 +174,11 @@ class _LoansPageState extends State<LoansPage> {
                 fa((summary['active_count'] ?? 0).toString()),
                 Icons.account_balance)),
         Expanded(
-            child: metric('اقساط این ماه',
-                '${money(summary['month_amount'])} ریال', Icons.calendar_month))
+            child: metric(
+                _selectedMonthLabel,
+                '${money(summary['month_amount'])} ریال',
+                Icons.calendar_month,
+                onTap: _selectInstallmentMonth))
       ]),
       metric(
           'تعداد اقساط باقی‌مانده ماه',
@@ -206,7 +239,21 @@ class _LoansPageState extends State<LoansPage> {
         subtitle: Text(
             '${fa(l['remaining_installments'].toString())} قسط مانده • پایان ${date(l['final_due_date'])}'),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          Text('${money(l['remaining_amount'])} ریال'),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text('${money(l['remaining_amount'])} ریال'),
+              const SizedBox(height: 3),
+              Text(
+                'هر قسط: ${money(l['installment_amount'])} ریال',
+                style: TextStyle(
+                  fontSize: 10,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
           PopupMenuButton<String>(
               onSelected: (v) {
                 if (v == 'edit') _editLoan(l);
