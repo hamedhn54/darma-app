@@ -942,22 +942,30 @@ class _DarmaHomeState extends State<DarmaHome> {
           Row(
             children: [
               Expanded(
-                child: _dashboardMetric(
-                  title: 'دریافت این ماه',
-                  amount: monthlyIncome,
-                  icon: Icons.south_west_rounded,
-                  color: const Color(0xFF35B78A),
-                  dark: dark,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _tab = 1),
+                  child: _dashboardMetric(
+                    title: 'دریافت این ماه',
+                    amount: monthlyIncome,
+                    icon: Icons.south_west_rounded,
+                    color: const Color(0xFF35B78A),
+                    dark: dark,
+                  ),
                 ),
               ),
               const SizedBox(width: 11),
               Expanded(
-                child: _dashboardMetric(
-                  title: 'پرداخت این ماه',
-                  amount: monthlyExpense,
-                  icon: Icons.north_east_rounded,
-                  color: const Color(0xFFE16B70),
-                  dark: dark,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _tab = 1),
+                  child: _dashboardMetric(
+                    title: 'پرداخت این ماه',
+                    amount: monthlyExpense,
+                    icon: Icons.north_east_rounded,
+                    color: const Color(0xFFE16B70),
+                    dark: dark,
+                  ),
                 ),
               ),
             ],
@@ -1792,11 +1800,13 @@ class _DarmaHomeState extends State<DarmaHome> {
                 child: ListTile(
                   contentPadding:
                       const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
-                  onTap: special
-                      ? null
-                      : transfer
-                          ? () => _newTransfer(existing: transaction)
-                          : () => _newTransaction(existing: transaction),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => TransactionDetailPage(
+                        transactionId: transaction['id'] as int,
+                      ),
+                    ),
+                  ),
                   leading: CircleAvatar(
                     radius: 17,
                     backgroundColor: transactionColor.withValues(alpha: 0.14),
