@@ -8,6 +8,7 @@ import 'data/darma_database.dart';
 import 'presentation/accounts_page.dart';
 import 'presentation/bank_reconciliation_page.dart';
 import 'presentation/reports_page.dart';
+import 'presentation/accounting_ledger_page.dart';
 import 'presentation/people_page.dart';
 import 'presentation/loans_page.dart';
 import 'presentation/credit_purchases_page.dart';
@@ -20,6 +21,7 @@ import 'presentation/notification_settings_page.dart';
 import 'presentation/backup_restore_page.dart';
 import 'presentation/bank_sms_inbox_page.dart';
 import 'services/loan_notification_service.dart';
+import 'services/backup_restore_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -80,6 +82,13 @@ class _DarmaAppState extends State<DarmaApp> {
 
   Future<void> _prepareDatabase() async {
     await DarmaDatabase.instance.database;
+    unawaited(Future<void>(() async {
+      try {
+        await BackupRestoreService.instance.createAutomaticBackupIfDue();
+      } catch (_) {
+        // Automatic backup failures must not block access to financial data.
+      }
+    }));
     unawaited(Future<void>(() async {
       try {
         await LoanNotificationService.instance.initialize();
@@ -1310,6 +1319,9 @@ class _DarmaHomeState extends State<DarmaHome> {
     final date = _transactionDateText(r['created_at']);
     return Card(
       child: ListTile(
+        onTap: () => Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => TransactionDetailPage(transactionId: r['id'] as int),
+        )),
         leading: CircleAvatar(
           backgroundColor: (special || transfer
                   ? Colors.orange
@@ -1948,6 +1960,27 @@ class _DarmaHomeState extends State<DarmaHome> {
           ),
         ),
         const SizedBox(height: 25),
+        _moreSectionTitle('گزارش‌های حسابداری', 'دفاتر رسمی مبتنی بر ثبت دوطرفه'),
+        const SizedBox(height: 10),
+        _moreMenuGroup(
+          icon: Icons.menu_book_rounded,
+          color: const Color(0xFF35B7B0),
+          title: 'دفاتر حسابداری',
+          subtitle: 'دفتر روزنامه، دفتر کل و دفتر معین',
+          initiallyExpanded: true,
+          children: [
+            _moreMenuItem(
+              'مشاهده دفاتر حسابداری',
+              'گردش بدهکار و بستانکار و مانده حساب‌ها',
+              Icons.receipt_long_rounded,
+              true,
+              () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AccountingLedgerPage()),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
         _moreSectionTitle('مدیریت مالی', 'ساختار حساب‌ها و اطلاعات پایه'),
         const SizedBox(height: 10),
         _moreMenuGroup(

@@ -173,11 +173,20 @@ class BackupArchiveCodec {
 }
 
 class BackupRestoreService {
-  BackupRestoreService._();
+  BackupRestoreService._({DarmaDatabase? database})
+      : _database = database ?? DarmaDatabase.instance;
+
   static final instance = BackupRestoreService._();
 
+  /// Creates an isolated service for backup/restore integration tests.
+  factory BackupRestoreService.forTesting({required DarmaDatabase database}) {
+    return BackupRestoreService._(database: database);
+  }
+
+  final DarmaDatabase _database;
+
   Future<Uint8List> createBackup() async {
-    final dbPath = await DarmaDatabase.instance.prepareForBackup();
+    final dbPath = await _database.prepareForBackup();
     try {
       final databaseFile = File(dbPath);
       if (!await databaseFile.exists()) {
@@ -214,13 +223,66 @@ class BackupRestoreService {
           Uint8List.fromList(utf8.encode(jsonEncode(settings)));
       return BackupArchiveCodec.encode(files);
     } finally {
-      await DarmaDatabase.instance.reopenAfterMaintenance();
+      await _database.reopenAfterMaintenance();
     }
+  }
+
+  /// Creates at most one private local backup per calendar day.
+  /// The seven newest automatic backups are retained.
+  Future<File?> createAutomaticBackupIfDue({DateTime? now}) async {
+    final current = now ?? DateTime.now();
+    final preferences = await SharedPreferences.getInstance();
+    final previousRaw = preferences.getString('last_auto_backup_at');
+    final previous = previousRaw == null ? null : DateTime.tryParse(previousRaw);
+    if (previous != null &&
+        previous.year == current.year &&
+        previous.month == current.month &&
+        previous.day == current.day) {
+      return null;
+    }
+
+    final database = await _database.database;
+    final backupDirectory =
+        Directory(p.join(p.dirname(database.path), 'automatic_backups'));
+    await backupDirectory.create(recursive: true);
+
+    final bytes = await createBackup();
+    final stamp = current.toUtc().toIso8601String().replaceAll(':', '-');
+    final destination =
+        File(p.join(backupDirectory.path, 'DARMA_Auto_$stamp.darma'));
+    final temporary = File('${destination.path}.tmp');
+    try {
+      await temporary.writeAsBytes(bytes, flush: true);
+      await temporary.rename(destination.path);
+    } finally {
+      if (await temporary.exists()) await temporary.delete();
+    }
+
+    await preferences.setString(
+        'last_auto_backup_at', current.toIso8601String());
+    await preferences.setString('last_backup_at', current.toIso8601String());
+
+    final backups = <File>[];
+    await for (final entity in backupDirectory.list(followLinks: false)) {
+      if (entity is File && entity.path.endsWith('.darma')) {
+        backups.add(entity);
+      }
+    }
+    backups.sort((a, b) => b.path.compareTo(a.path));
+    for (final obsolete in backups.skip(7)) {
+      await obsolete.delete();
+    }
+    return destination;
   }
 
   Future<Map<String, Object?>> inspectBackup(Uint8List bytes) async {
     final data = BackupArchiveCodec.decode(bytes);
-    await _validateDatabase(data.files['database/darma.db']!);
+    final actualDatabaseVersion =
+        await _validateDatabase(data.files['database/darma.db']!);
+    if (actualDatabaseVersion != data.manifest['database_version']) {
+      throw const FormatException(
+          'نسخه ثبت‌شده در شناسنامه پشتیبان با نسخه واقعی پایگاه داده مطابقت ندارد');
+    }
     final attachmentCount =
         data.files.keys.where((path) => path.startsWith('attachments/')).length;
     return {
@@ -235,7 +297,11 @@ class BackupRestoreService {
   Future<void> restoreBackup(Uint8List bytes) async {
     final data = BackupArchiveCodec.decode(bytes);
     final databaseBytes = data.files['database/darma.db']!;
-    await _validateDatabase(databaseBytes);
+    final actualDatabaseVersion = await _validateDatabase(databaseBytes);
+    if (actualDatabaseVersion != data.manifest['database_version']) {
+      throw const FormatException(
+          'نسخه ثبت‌شده در شناسنامه پشتیبان با نسخه واقعی پایگاه داده مطابقت ندارد');
+    }
 
     final preferences = await SharedPreferences.getInstance();
     final previousPreferences = <String, Object?>{};
@@ -254,7 +320,7 @@ class BackupRestoreService {
       restoredPreferences = Map<String, Object?>.from(decodedSettings);
     }
 
-    final dbPath = await DarmaDatabase.instance.prepareForBackup();
+    final dbPath = await _database.prepareForBackup();
     final dbDirectory = Directory(p.dirname(dbPath));
     final stamp = DateTime.now().microsecondsSinceEpoch;
     final staging =
@@ -291,7 +357,7 @@ class BackupRestoreService {
         await target.writeAsBytes(entry.value, flush: true);
       }
 
-      await DarmaDatabase.instance.closeForMaintenance();
+      await _database.closeForMaintenance();
       if (await currentDb.exists()) {
         await currentDb.rename(rollbackDb.path);
         oldDbMoved = true;
@@ -306,7 +372,7 @@ class BackupRestoreService {
         await stagedAttachments.rename(currentAttachments.path);
         newAttachmentsMoved = true;
       }
-      await DarmaDatabase.instance.reopenAfterMaintenance();
+      await _database.reopenAfterMaintenance();
       if (settingsBytes != null) {
         await preferences.clear();
       }
@@ -336,7 +402,7 @@ class BackupRestoreService {
         // Keep the successful restore even if stale rollback files cannot be cleaned.
       }
     } catch (_) {
-      await DarmaDatabase.instance.closeForMaintenance();
+      await _database.closeForMaintenance();
       if (newAttachmentsMoved && await currentAttachments.exists()) {
         await currentAttachments.delete(recursive: true);
       }
@@ -349,7 +415,7 @@ class BackupRestoreService {
       if (oldAttachmentsMoved && await rollbackAttachments.exists()) {
         await rollbackAttachments.rename(currentAttachments.path);
       }
-      await DarmaDatabase.instance.reopenAfterMaintenance();
+      await _database.reopenAfterMaintenance();
       if (settingsBytes != null) {
         await preferences.clear();
       }
@@ -390,10 +456,11 @@ class BackupRestoreService {
     } catch (_) {}
 
     // The database reset is essential and must report its own errors.
-    await DarmaDatabase.instance.resetToDefaults();
+    await _database.resetToDefaults();
 
     final preferences = await SharedPreferences.getInstance();
     await preferences.remove('last_backup_at');
+    await preferences.remove('last_auto_backup_at');
 
     // Rebuild reminders without turning notification errors into reset failures.
     try {
@@ -401,8 +468,9 @@ class BackupRestoreService {
     } catch (_) {}
   }
 
-  Future<void> _validateDatabase(Uint8List bytes) async {
+  Future<int> _validateDatabase(Uint8List bytes) async {
     final root = await getDatabasesPath();
+    await Directory(root).create(recursive: true);
     final temp = File(p.join(
         root, '.darma_validate_${DateTime.now().microsecondsSinceEpoch}.db'));
     try {
@@ -414,7 +482,8 @@ class BackupRestoreService {
       );
       try {
         final integrity = await db.rawQuery('PRAGMA integrity_check');
-        if (integrity.isEmpty || integrity.first.values.first != 'ok') {
+        if (integrity.length != 1 ||
+            integrity.first.values.first != 'ok') {
           throw const FormatException('سلامت پایگاه داده پشتیبان تأیید نشد');
         }
         final foreignKeyErrors = await db.rawQuery('PRAGMA foreign_key_check');
@@ -436,6 +505,7 @@ class BackupRestoreService {
           throw FormatException(
               'نسخه پایگاه داده داخل فایل پشتیبان با نسخه برنامه سازگار نیست: $version');
         }
+        return version;
       } finally {
         await db.close();
       }

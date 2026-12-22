@@ -16,15 +16,32 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Configure persistent DARMA release signing
+        env:
+          DARMA_KEYSTORE_BASE64: ${{ secrets.DARMA_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$DARMA_KEYSTORE_BASE64" ]; then
+            echo "$DARMA_KEYSTORE_BASE64" | base64 --decode > android/app/darma-upload-keystore.jks
+          else
+            echo "Persistent signing is not configured yet; using temporary debug signing."
+          fi
       - run: flutter pub get
       - run: dart format lib test
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
-      - run: flutter build apk --release
+      - name: Build release APK
+        run: flutter build apk --release
+        env:
+          DARMA_KEYSTORE_PATH: ${{ secrets.DARMA_KEYSTORE_BASE64 != '' && format('{0}/android/app/darma-upload-keystore.jks', github.workspace) || '' }}
+          DARMA_KEYSTORE_PASSWORD: ${{ secrets.DARMA_KEYSTORE_PASSWORD }}
+          DARMA_KEY_ALIAS: ${{ secrets.DARMA_KEY_ALIAS }}
+          DARMA_KEY_PASSWORD: ${{ secrets.DARMA_KEY_PASSWORD }}
+      - name: Remove temporary signing key
+        if: always()
+        run: rm -f android/app/darma-upload-keystore.jks
       - uses: actions/upload-artifact@v4
         with:
           name: DARMA-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
-
