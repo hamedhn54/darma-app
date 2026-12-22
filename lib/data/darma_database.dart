@@ -1858,6 +1858,7 @@ class DarmaDatabase {
         (SELECT p.id FROM credit_purchase_payments p WHERE p.transaction_id=t.id LIMIT 1) AS credit_payment_id,
         (SELECT i.id FROM counterparty_items i WHERE i.created_transaction_id=t.id LIMIT 1) AS counterparty_item_id,
         (SELECT s.id FROM counterparty_settlements s WHERE s.transaction_id=t.id LIMIT 1) AS counterparty_settlement_id,
+        (SELECT p.id FROM credit_purchases p WHERE p.transaction_id=t.id LIMIT 1) AS credit_purchase_id,
         br.difference AS bank_difference,
         br.actual_balance AS bank_actual_balance,
         br.book_balance_before AS bank_book_balance_before,
@@ -1922,6 +1923,17 @@ class DarmaDatabase {
     );
     if (counterpartyItems.isNotEmpty) {
       await deleteCounterpartyItem(counterpartyItems.first['id'] as int);
+      return;
+    }
+    final creditPurchases = await db.query(
+      'credit_purchases',
+      columns: ['id'],
+      where: 'transaction_id = ?',
+      whereArgs: [transactionId],
+      limit: 1,
+    );
+    if (creditPurchases.isNotEmpty) {
+      await deleteCreditPurchase(creditPurchases.first['id'] as int);
       return;
     }
     await db.transaction((txn) async {
