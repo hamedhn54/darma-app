@@ -115,7 +115,7 @@ class _RecentAccountPickerState extends State<RecentAccountPicker> {
                       const SizedBox(height: 12),
                       TextField(
                         controller: search,
-                        autofocus: true,
+                        autofocus: false,
                         onChanged: (_) => setSheet(() {}),
                         decoration: InputDecoration(
                           hintText: 'جستجوی نام حساب، بانک یا معین',
@@ -157,7 +157,7 @@ class _RecentAccountPickerState extends State<RecentAccountPicker> {
                                         TextStyle(fontWeight: FontWeight.w900)),
                               ),
                               SizedBox(
-                                height: 82,
+                                height: 68,
                                 child: SingleChildScrollView(
                                   scrollDirection: Axis.horizontal,
                                   child: Row(
@@ -170,7 +170,7 @@ class _RecentAccountPickerState extends State<RecentAccountPicker> {
                                             left: index == 0 ? 0 : 8,
                                           ),
                                           child: SizedBox(
-                                            width: 190,
+                                            width: 154,
                                             child: Builder(
                                               builder: (context) {
                                                 final account = recentAccounts[index];
@@ -182,10 +182,10 @@ class _RecentAccountPickerState extends State<RecentAccountPicker> {
                                                     borderRadius: BorderRadius.circular(16),
                                                     onTap: () => Navigator.pop(sheetContext, account['id'] as int),
                                                     child: Padding(
-                                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
                                                       child: Row(
                                                         children: [
-                                                          Icon(Icons.history_rounded,
+                                                          Icon(Icons.history_rounded, size: 17,
                                                               color: selected ? Theme.of(sheetContext).colorScheme.primary : null),
                                                           const SizedBox(width: 8),
                                                           Expanded(
@@ -195,14 +195,14 @@ class _RecentAccountPickerState extends State<RecentAccountPicker> {
                                                               children: [
                                                                 Text(account['name'] as String,
                                                                     maxLines: 1, overflow: TextOverflow.ellipsis,
-                                                                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                                                                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 10)),
                                                                 if (bank != null && bank.isNotEmpty)
                                                                   Text(bank,
                                                                       maxLines: 1, overflow: TextOverflow.ellipsis,
-                                                                      style: TextStyle(fontSize: 10, color: Theme.of(sheetContext).colorScheme.onSurfaceVariant)),
+                                                                      style: TextStyle(fontSize: 9, color: Theme.of(sheetContext).colorScheme.onSurfaceVariant)),
                                                                 Text('مانده ${_balance(account['balance'])} ریال',
                                                                     maxLines: 1, overflow: TextOverflow.ellipsis,
-                                                                    style: const TextStyle(fontSize: 9)),
+                                                                    style: const TextStyle(fontSize: 8)),
                                                               ],
                                                             ),
                                                           ),
