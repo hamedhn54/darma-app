@@ -29,7 +29,7 @@ jobs:
       - name: Build release APK
         run: flutter build apk --release
         env:
-          DARMA_KEYSTORE_PATH: ${{ github.workspace }}/android/app/darma-upload-keystore.jks
+          DARMA_KEYSTORE_PATH: ${{ secrets.DARMA_KEYSTORE_BASE64 != '' && format('{0}/android/app/darma-upload-keystore.jks', github.workspace) || '' }}
           DARMA_KEYSTORE_PASSWORD: ${{ secrets.DARMA_KEYSTORE_PASSWORD }}
           DARMA_KEY_ALIAS: ${{ secrets.DARMA_KEY_ALIAS }}
           DARMA_KEY_PASSWORD: ${{ secrets.DARMA_KEY_PASSWORD }}
