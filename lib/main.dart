@@ -1873,12 +1873,14 @@ class _DarmaHomeState extends State<DarmaHome> {
                   ),
                   subtitle: Text(subtitle,
                       style: const TextStyle(fontSize: 10, height: 1.25)),
-                  trailing: special
-                      ? null
-                      : PopupMenuButton<String>(
+                  trailing: PopupMenuButton<String>(
                           onSelected: (value) async {
                             if (value == 'edit') {
-                              if (transfer) {
+                              if (special) {
+                                _notice(
+                                  'ویرایش این نوع تراکنش باید از پرونده مرتبط انجام شود؛ ویرایش عمومی برای جلوگیری از مغایرت مالی غیرفعال است.',
+                                );
+                              } else if (transfer) {
                                 await _newTransfer(existing: transaction);
                               } else {
                                 await _newTransaction(existing: transaction);
